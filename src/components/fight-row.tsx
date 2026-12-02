@@ -65,7 +65,7 @@ export function FightRow({
                 {{ house: "Sparring", ghost: "Ghost", card: "Fight card", live: "" }[fight.mode]}
               </span>
             ) : null}
-            {fight.status === "active" ? `Round ${fight.current_round}, ` : ""}
+            {fight.status === "active" ? `Turn ${fight.current_round}, ` : ""}
             {timeAgo(fight.last_action_at)}
           </span>
         </span>

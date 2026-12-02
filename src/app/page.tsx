@@ -17,7 +17,7 @@ export default async function Home() {
           <p className="chip mb-5 bg-volt px-3 py-1 text-sm">Invite-only fight club</p>
           <h1 className="display-pop text-[clamp(2.6rem,11.5vw,5.25rem)] lg:text-[clamp(3rem,6vw,5.25rem)]">Undercard</h1>
           <p className="mt-6 max-w-md text-xl font-medium leading-snug">
-            Fight your friends one move at a time. Lock in a card, wait for theirs, and find out who read who.
+            Fight your friends one combo at a time. Throw three moves, wait for theirs, and watch who read who.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/login?mode=signup" className="btn px-6 py-3.5 text-lg">Start fighting</Link>
@@ -64,8 +64,8 @@ export default async function Home() {
       <section aria-labelledby="hand">
         <h2 id="hand" className="panel">Your hand</h2>
         <p className="mb-8 max-w-xl text-lg font-medium">
-          Five moves, all in your hand every round. Each beats two and loses to two. Heavy hits hardest but drains your
-          stamina.
+          Five moves. Each beats two and loses to two. Every turn you chain three into a combo: land hits in a row for bonus
+          damage, block or feint to set up a counter, and find the secret combos nobody will tell you about.
         </p>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-5 sm:gap-3">
           {MOVES.map((m, i) => (
@@ -85,8 +85,8 @@ export default async function Home() {
         <Step n={1} title="Call someone out" color="#1a8cff">
           Challenge a fighter by handle. Fights are turn-based and asynchronous, so they can answer tonight or tomorrow.
         </Step>
-        <Step n={2} title="Lock in a card" color="#ffd21f">
-          Neither side sees the other&apos;s pick until both are in. Then the round resolves and the hits land.
+        <Step n={2} title="Throw a combo" color="#ffd21f">
+          Three moves a turn. Neither side sees the other&apos;s combo until both are in, then it plays out hit by hit.
         </Step>
         <Step n={3} title="Carry the bruises" color="#7a3ff2">
           Wins earn respect and rank. Every fight leaves bruises that cut your max health until they heal.

@@ -78,10 +78,10 @@ describe("UC-02 a failure between the round insert and the fight update deadlock
 
     const f = await fight(id);
     const rounds = await h.sql(`select * from fight_rounds where fight_id = $1`, [id]);
-    expect(rounds).toHaveLength(1); // round 1 is "resolved" in the log...
+    expect(rounds).toHaveLength(3); // turn 1's three beats are "resolved" in the log...
     expect(f.current_round).toBe(1); // ...but the fight never advanced
-    expect(rounds[0].exchange).toBe("a"); // strike beats heavy: the log says B took 12
-    expect(rounds[0].damage_to_b).toBe(12);
+    expect(rounds.find((r) => r.beat === 1)!.exchange).toBe("a"); // strike beats heavy: the log says B took 12
+    expect(rounds.find((r) => r.beat === 1)!.damage_to_b).toBe(12);
     expect(f.b_hp).toBe(100); // but the damage was never applied to the fight
 
     // Every way out is closed:
@@ -204,7 +204,7 @@ describe("UC-04 forfeit and a late move can both 'win' the race", () => {
     const rounds = await h.sql(`select * from fight_rounds where fight_id = $1`, [id]);
     expect(f.status).toBe("finished");
     expect(f.end_reason).toBe("forfeit");
-    expect(rounds).toHaveLength(1); // B "answered", and the log shows a round the result ignores
+    expect(rounds).toHaveLength(3); // B "answered", and the log shows a turn the result ignores
   });
 });
 

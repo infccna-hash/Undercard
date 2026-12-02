@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
-import { botMoveFor, ghostIsReady } from "./opponents";
+import { botComboFor, ghostIsReady } from "./opponents";
 import { awardScars } from "./scars";
 import { advanceCard } from "./cards";
 import { grantHouseSkill, usableSkills } from "./skills";
@@ -16,7 +16,9 @@ import {
   healBruises,
   isMove,
   loadout,
-  resolveRound,
+  resolveTurn,
+  RULES as R,
+  type Combo,
   type FighterState,
   type Move,
 } from "./engine";
@@ -135,8 +137,13 @@ export async function closeChallenge(user: Profile, fightId: string, how: "decli
   return data?.length ? { ok: true } : fail("That challenge is no longer open.");
 }
 
-export async function submitMove(user: Profile, fightId: string, move: string): Promise<Result> {
-  if (!isMove(move)) return fail("Pick a move.");
+/**
+ * Lock in this turn's combo: three moves, played beat by beat once both are in.
+ * A single move is accepted too and thrown three times (older clients, tests).
+ */
+export async function submitMove(user: Profile, fightId: string, move: string | string[]): Promise<Result> {
+  const combo = (Array.isArray(move) ? move : [move, move, move]) as string[];
+  if (combo.length !== R.beatsPerTurn || !combo.every(isMove)) return fail("Build a combo of three moves.");
   const db = createAdminClient();
   const fight = await loadFight(fightId);
   if (!fight) return fail("Fight not found.");
@@ -146,25 +153,27 @@ export async function submitMove(user: Profile, fightId: string, move: string): 
   const practice = fight.mode === "house" || fight.mode === "ghost";
   if (practice && side !== "a") return fail("Your ghost fights this one on its own.");
   const mySkills = loadout(side === "a" ? fight.a_skills : fight.b_skills);
-  if (!canAfford(stateFor(fight, side), move, mySkills)) return fail("You don't have the stamina for that.");
+  // You can overspend on later beats (and stumble), but you have to be able to open.
+  if (!canAfford(stateFor(fight, side), combo[0] as Move, mySkills)) return fail("You don't have the stamina to open with that.");
 
   const { error } = await db.from("fight_moves").insert({
     fight_id: fight.id,
     round: fight.current_round,
     fighter_id: user.id,
-    move,
+    move: combo[0],
+    beats: combo,
   });
-  if (error?.code === UNIQUE_VIOLATION) return fail("You've already locked in this round.");
-  if (error) return fail("Couldn't lock in your move. Try again.");
+  if (error?.code === UNIQUE_VIOLATION) return fail("You've already locked in this turn.");
+  if (error) return fail("Couldn't lock in your combo. Try again.");
 
   await db.from("fights").update({ last_action_at: new Date().toISOString() }).eq("id", fight.id);
 
   if (practice) {
-    // The house fighter or ghost answers at once, so the round resolves in this request.
+    // The house fighter or ghost answers at once, so the turn resolves in this request.
     const { data: opp } = await db.from("profiles").select("*").eq("id", fight.opponent_id).single<Profile>();
     if (opp) {
-      const answer = await botMoveFor(fight, opp, stateFor(fight, "b"));
-      await db.from("fight_moves").insert({ fight_id: fight.id, round: fight.current_round, fighter_id: opp.id, move: answer });
+      const answer = await botComboFor(fight, opp, stateFor(fight, "b"));
+      await db.from("fight_moves").insert({ fight_id: fight.id, round: fight.current_round, fighter_id: opp.id, move: answer[0], beats: answer });
     }
   }
   await resolveIfReady(fight.id);
@@ -253,56 +262,89 @@ export async function throwInTowel(user: Profile, fightId: string): Promise<Resu
   return done ? { ok: true } : fail("This fight already ended.");
 }
 
-/** If both moves for the current round are in, resolve it. Safe to call repeatedly. */
+/** If both combos for the current turn are in, play the turn. Safe to call repeatedly. */
 export async function resolveIfReady(fightId: string) {
   const db = createAdminClient();
   const fight = await loadFight(fightId);
   if (!fight || fight.status !== "active") return;
 
-  const round = fight.current_round;
+  const turn = fight.current_round;
   const { data: moves } = await db
     .from("fight_moves")
-    .select("fighter_id, move")
+    .select("fighter_id, move, beats")
     .eq("fight_id", fight.id)
-    .eq("round", round);
-  const moveA = moves?.find((m) => m.fighter_id === fight.challenger_id)?.move as Move | undefined;
-  const moveB = moves?.find((m) => m.fighter_id === fight.opponent_id)?.move as Move | undefined;
-  if (!moveA || !moveB) return;
+    .eq("round", turn);
+  const comboOf = (id: string) => {
+    const m = moves?.find((x) => x.fighter_id === id);
+    if (!m) return null;
+    return ((m.beats as string[] | null) ?? [m.move, m.move, m.move]) as Combo;
+  };
+  const comboA = comboOf(fight.challenger_id);
+  const comboB = comboOf(fight.opponent_id);
+  if (!comboA || !comboB) return;
 
-  const r = resolveRound(stateFor(fight, "a"), stateFor(fight, "b"), moveA, moveB, loadout(fight.a_skills), loadout(fight.b_skills));
+  const beatsBefore = (turn - 1) * R.beatsPerTurn;
+  const t = resolveTurn(
+    stateFor(fight, "a"),
+    stateFor(fight, "b"),
+    comboA,
+    comboB,
+    loadout(fight.a_skills),
+    loadout(fight.b_skills),
+    { counterA: fight.a_counter, counterB: fight.b_counter },
+    beatsBefore,
+  );
 
-  const { error: roundErr } = await db.from("fight_rounds").insert({
-    fight_id: fight.id,
-    round,
-    move_a: r.moveA,
-    move_b: r.moveB,
-    damage_to_a: r.damageToA,
-    damage_to_b: r.damageToB,
-    exchange: r.exchange,
-    narration: r.narration,
-    a_hp: r.after.a.hp,
-    b_hp: r.after.b.hp,
-    a_stamina: r.after.a.stamina,
-    b_stamina: r.after.b.stamina,
-  });
-  if (roundErr) return; // another request resolved this round first
+  // All beats of the turn go in as one insert; its primary key means a turn is only ever played once.
+  const { error: roundErr } = await db.from("fight_rounds").insert(
+    t.beats.map((b) => ({
+      fight_id: fight.id,
+      round: beatsBefore + b.beat,
+      turn,
+      beat: b.beat,
+      move_a: b.moveA,
+      move_b: b.moveB,
+      damage_to_a: b.damageToA,
+      damage_to_b: b.damageToB,
+      bonus_a: b.bonusToA,
+      bonus_b: b.bonusToB,
+      tags: b.tags,
+      exchange: b.exchange,
+      narration: b.narration,
+      a_hp: b.after.a.hp,
+      b_hp: b.after.b.hp,
+      a_stamina: b.after.a.stamina,
+      b_stamina: b.after.b.stamina,
+    })),
+  );
+  if (roundErr) return; // another request played this turn first
 
-  const outcome = checkOutcome(r.after.a, r.after.b, round);
+  await recordDiscoveries(fight, t.landed);
+
   const now = new Date().toISOString();
   const patch: Record<string, unknown> = {
-    a_hp: r.after.a.hp, a_stamina: r.after.a.stamina,
-    b_hp: r.after.b.hp, b_stamina: r.after.b.stamina,
+    a_hp: t.after.a.hp, a_stamina: t.after.a.stamina,
+    b_hp: t.after.b.hp, b_stamina: t.after.b.stamina,
+    a_counter: t.carry.counterA, b_counter: t.carry.counterB,
     last_action_at: now,
   };
 
+  const outcome = t.outcome.over || turn >= R.maxTurns ? t.outcome : { over: false as const };
   if (!outcome.over) {
-    patch.current_round = round + 1;
-    await db.from("fights").update(patch).eq("id", fight.id).eq("current_round", round).eq("status", "active");
+    patch.current_round = turn + 1;
+    await db.from("fights").update(patch).eq("id", fight.id).eq("current_round", turn).eq("status", "active");
     return;
   }
+  await finishFight(fight, outcome.winner, outcome.reason, patch, turn);
+}
 
-  const winnerSide = outcome.winner;
-  await finishFight(fight, winnerSide, outcome.reason, patch, round);
+/** A named combo landed by a real person (not a house fighter, not a ghost) is theirs to keep. */
+async function recordDiscoveries(fight: Fight, landed: { a: string | null; b: string | null }) {
+  const db = createAdminClient();
+  if (landed.a) await db.from("combo_discoveries").insert({ user_id: fight.challenger_id, combo: landed.a, fight_id: fight.id });
+  if (landed.b && fight.mode !== "house" && fight.mode !== "ghost") {
+    await db.from("combo_discoveries").insert({ user_id: fight.opponent_id, combo: landed.b, fight_id: fight.id });
+  }
 }
 
 /** A fighter who has locked in can claim the win if the other side goes silent. */

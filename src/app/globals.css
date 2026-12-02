@@ -173,3 +173,63 @@ body {
 .slam {
   animation: slam 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 1 both;
 }
+
+/* ------------------------------------------------------------------ */
+/* Arena replay                                                        */
+/* ------------------------------------------------------------------ */
+@keyframes lunge-right {
+  0% { transform: translateX(0) rotate(0); }
+  35% { transform: translateX(46px) rotate(4deg) scale(1.06); }
+  100% { transform: translateX(0) rotate(0); }
+}
+@keyframes lunge-left {
+  0% { transform: translateX(0) rotate(0); }
+  35% { transform: translateX(-46px) rotate(-4deg) scale(1.06); }
+  100% { transform: translateX(0) rotate(0); }
+}
+@keyframes recoil {
+  0%, 100% { transform: translateX(0); filter: none; }
+  25% { transform: translateX(var(--recoil, 10px)) rotate(var(--tilt, 3deg)); filter: brightness(1.6) saturate(0.4); }
+  50% { transform: translateX(calc(var(--recoil, 10px) * -0.5)); }
+}
+@keyframes float-up {
+  0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+  15% { transform: translate(-50%, -8px) scale(1.25); opacity: 1; }
+  100% { transform: translate(-50%, -64px) scale(1); opacity: 0; }
+}
+@keyframes fly-in-left {
+  0% { transform: translateX(-120px) rotate(-30deg) scale(0.4); opacity: 0; }
+  60% { transform: translateX(6px) rotate(6deg) scale(1.1); opacity: 1; }
+  100% { transform: translateX(0) rotate(0) scale(1); }
+}
+@keyframes fly-in-right {
+  0% { transform: translateX(120px) rotate(30deg) scale(0.4); opacity: 0; }
+  60% { transform: translateX(-6px) rotate(-6deg) scale(1.1); opacity: 1; }
+  100% { transform: translateX(0) rotate(0) scale(1); }
+}
+@keyframes banner-drop {
+  0% { transform: translate(-50%, -30px) rotate(-6deg) scale(1.6); opacity: 0; }
+  50% { transform: translate(-50%, 0) rotate(-3deg) scale(0.95); opacity: 1; }
+  100% { transform: translate(-50%, 0) rotate(-3deg) scale(1); opacity: 1; }
+}
+@keyframes stage-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 2px); }
+  40% { transform: translate(4px, -2px); }
+  60% { transform: translate(-2px, 1px); }
+}
+@keyframes ko-slam {
+  0% { transform: scale(3) rotate(-12deg); opacity: 0; }
+  55% { transform: scale(0.9) rotate(-6deg); opacity: 1; }
+  75% { transform: scale(1.05) rotate(-6deg); }
+  100% { transform: scale(1) rotate(-6deg); opacity: 1; }
+}
+.a-lunge-right { animation: lunge-right 520ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.a-lunge-left { animation: lunge-left 520ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.a-recoil { animation: recoil 420ms ease-out 160ms both; }
+.a-float { animation: float-up 1100ms ease-out 180ms both; }
+.a-fly-left { animation: fly-in-left 360ms cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+.a-fly-right { animation: fly-in-right 360ms cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+.a-banner { animation: banner-drop 420ms cubic-bezier(0.3, 1.4, 0.5, 1) 250ms both; }
+.a-shake { animation: stage-shake 320ms ease-out 180ms both; }
+.a-ko { animation: ko-slam 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }

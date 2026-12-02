@@ -75,11 +75,11 @@ export function StaminaBar({ stamina, side = "p1" }: { stamina: number; side?: "
       aria-valuenow={stamina}
     >
       <Bolt size={11} />
-      <div className={`flex gap-[3px] ${mirror ? "flex-row-reverse" : ""}`}>
+      <div className={`flex gap-[2px] sm:gap-[3px] ${mirror ? "flex-row-reverse" : ""}`}>
         {Array.from({ length: 10 }, (_, i) => (
           <span
             key={i}
-            className={`h-2.5 w-3 -skew-x-[20deg] rounded-[2px] border-[1.5px] border-ink ${i < full ? "bg-stamina" : "bg-card"}`}
+            className={`h-2 w-1.5 -skew-x-[20deg] rounded-[2px] border-[1.5px] border-ink sm:h-2.5 sm:w-3 ${i < full ? "bg-stamina" : "bg-card"}`}
           />
         ))}
       </div>

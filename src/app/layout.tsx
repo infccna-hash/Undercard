@@ -8,7 +8,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Undercard", template: "%s · Undercard" },
-  description: "An invite-only fight club you play with friends. Lock in a move, wait for theirs, find out who read who.",
+  description: "An invite-only fight club you play with friends. Throw a combo, wait for theirs, watch who read who.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

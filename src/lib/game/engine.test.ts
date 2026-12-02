@@ -9,9 +9,13 @@ import {
   eloDelta,
   freshFighter,
   healBruises,
+  NAMED_COMBO_BONUS,
+  comboCost,
   loadout,
   maxHpFor,
+  namedComboFor,
   resolveRound,
+  resolveTurn,
   type FighterState,
 } from "./engine";
 
@@ -130,17 +134,90 @@ describe("skills", () => {
     const ok: FighterState = { hp: 31, maxHp: 100, stamina: 100 };
     expect(resolveRound(fresh(), ok, "strike", "grapple", ["finisher"]).damageToB).toBe(12);
   });
-  it("deep lungs makes heavy cheaper", () => {
-    const tired: FighterState = { hp: 100, maxHp: 100, stamina: 20 };
-    expect(resolveRound(tired, fresh(), "heavy", "block", ["deep_lungs"]).moveA).toBe("heavy");
-    expect(resolveRound(tired, fresh(), "heavy", "block").moveA).toBe("stumble");
+  it("ring general doubles counters", () => {
+    const carry = { counterA: true, counterB: false };
+    const t = resolveTurn(fresh(), fresh(), ["strike", "block", "block"], ["grapple", "block", "block"], ["ring_general"], [], carry);
+    expect(t.beats[0].damageToB).toBe(12 + 12);
+    const plain = resolveTurn(fresh(), fresh(), ["strike", "block", "block"], ["grapple", "block", "block"], [], [], carry);
+    expect(plain.beats[0].damageToB).toBe(12 + 6);
   });
-  it("thick skin softens bruises but never lifts you above 100", () => {
+  it("thick skin ignores the first bruise and never lifts you above 100", () => {
     expect(freshFighter(0, ["thick_skin"]).maxHp).toBe(100);
-    expect(freshFighter(5, ["thick_skin"]).maxHp).toBe(85);
+    expect(freshFighter(1, ["thick_skin"]).maxHp).toBe(100);
+    expect(freshFighter(5, ["thick_skin"]).maxHp).toBe(84);
     expect(freshFighter(5).maxHp).toBe(80);
   });
   it("loadout keeps known skills, no repeats, at most two", () => {
     expect(loadout(["iron_guard", "iron_guard", "nonsense", "slippery", "finisher"])).toEqual(["iron_guard", "slippery"]);
+  });
+});
+
+describe("turns and combos", () => {
+  const fresh = (): FighterState => freshFighter(0);
+
+  it("plays three beats and builds flow on consecutive hits", () => {
+    // A strikes three times into three grapples: three wins in a row.
+    const t = resolveTurn(fresh(), fresh(), ["strike", "strike", "strike"], ["grapple", "grapple", "grapple"]);
+    expect(t.beats.map((x) => x.damageToB)).toEqual([12, 12 + 3, 12 + 6]);
+    expect(t.beats[2].tags).toContainEqual({ kind: "flow", side: "a", streak: 3 });
+  });
+
+  it("a broken streak resets the flow", () => {
+    const t = resolveTurn(fresh(), fresh(), ["strike", "block", "strike"], ["grapple", "grapple", "grapple"]);
+    // win, lose (grapple beats block), win again: no flow on the third
+    expect(t.beats[2].damageToB).toBe(12);
+  });
+
+  it("landing all three beats of a named combo adds its bonus", () => {
+    const t = resolveTurn(fresh(), fresh(), ["strike", "strike", "heavy"], ["grapple", "heavy", "block"]);
+    expect(t.landed.a).toBe("one_two_bomb");
+    expect(t.beats[2].damageToB).toBe(24 + 6 + NAMED_COMBO_BONUS);
+    expect(t.beats[2].tags).toContainEqual({ kind: "combo", side: "a", combo: "one_two_bomb" });
+  });
+
+  it("a named combo that doesn't fully land gives nothing extra", () => {
+    const t = resolveTurn(fresh(), fresh(), ["strike", "strike", "heavy"], ["block", "heavy", "block"]);
+    expect(t.landed.a).toBeNull();
+  });
+
+  it("winning with block or feint earns a counter on the next beat", () => {
+    // Beat 1: B's block beats A's strike (counter ready). Beat 2: B's grapple beats A's block: 14 + 7.
+    const t = resolveTurn(fresh(), fresh(), ["strike", "block", "feint"], ["block", "grapple", "feint"]);
+    expect(t.beats[0].tags).toContainEqual({ kind: "counter_ready", side: "b" });
+    expect(t.beats[1].tags).toContainEqual({ kind: "counter", side: "b" });
+    expect(t.beats[1].damageToA).toBe(14 + 7 + 3); // counter plus flow for a second hit in a row
+  });
+
+  it("a counter earned on the last beat carries into the next turn", () => {
+    const t1 = resolveTurn(fresh(), fresh(), ["feint", "feint", "strike"], ["feint", "feint", "block"]);
+    expect(t1.carry.counterB).toBe(true);
+    const t2 = resolveTurn(t1.after.a, t1.after.b, ["grapple", "block", "block"], ["strike", "block", "block"], [], [], t1.carry, 3);
+    expect(t2.beats[0].tags).toContainEqual({ kind: "counter", side: "b" });
+    expect(t2.beats[0].damageToA).toBe(12 + 6);
+  });
+
+  it("stops mid-turn on a knockout", () => {
+    const low: FighterState = { hp: 10, maxHp: 100, stamina: 100 };
+    const t = resolveTurn(fresh(), low, ["heavy", "heavy", "heavy"], ["block", "block", "block"]);
+    expect(t.beats).toHaveLength(1);
+    expect(t.outcome).toMatchObject({ over: true, winner: "a", reason: "knockout" });
+  });
+
+  it("a stamina-hungry combo stumbles on the beat it can't afford", () => {
+    const tired: FighterState = { hp: 100, maxHp: 100, stamina: 30 };
+    const t = resolveTurn(tired, fresh(), ["heavy", "heavy", "strike"], ["block", "block", "block"]);
+    expect(t.beats[0].moveA).toBe("heavy"); // 30 - 25 + 10 = 15 left
+    expect(t.beats[1].moveA).toBe("stumble"); // 15 < 25
+    expect(t.beats[2].moveA).toBe("strike"); // 15 + 10 = 25
+  });
+
+  it("the whole fight is five turns", () => {
+    expect(RULES.maxTurns * RULES.beatsPerTurn).toBe(RULES.maxRounds);
+  });
+
+  it("recognises named combos and costs combos", () => {
+    expect(namedComboFor(["feint", "block", "heavy"])).toBe("bait_and_break");
+    expect(namedComboFor(["feint", "block", "strike"])).toBeNull();
+    expect(comboCost(["heavy", "heavy", "heavy"])).toBe(75);
   });
 });

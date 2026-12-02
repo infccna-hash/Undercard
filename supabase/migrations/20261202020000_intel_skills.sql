@@ -12,7 +12,7 @@
 create table public.fighter_skills (
   user_id        uuid not null references public.profiles (id) on delete cascade,
   skill          text not null check (skill in ('iron_guard', 'heavy_hands', 'clinch_master', 'slippery',
-                                                'quick_jab', 'deep_lungs', 'thick_skin', 'finisher')),
+                                                'quick_jab', 'ring_general', 'thick_skin', 'finisher')),
   source         text not null check (source in ('house', 'taught')),
   taught_by      uuid references public.profiles (id) on delete set null,
   acquired_at    timestamptz not null default now(),
@@ -35,7 +35,7 @@ update public.profiles set equipped_skills = array['slippery']      where handle
 update public.profiles set equipped_skills = array['clinch_master'] where handle = 'clinch_king';
 update public.profiles set equipped_skills = array['thick_skin']    where handle = 'mirror_man';
 update public.profiles set equipped_skills = array['finisher']      where handle = 'counterpunch';
-update public.profiles set equipped_skills = array['deep_lungs']    where handle = 'old_timer';
+update public.profiles set equipped_skills = array['ring_general']    where handle = 'old_timer';
 
 -- ---------------------------------------------------------------------------
 -- Intel shares: a snapshot of what the giver saw, built by the server

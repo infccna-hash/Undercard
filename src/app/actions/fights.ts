@@ -43,9 +43,10 @@ export async function lockIn(_: ActionState, form: FormData): Promise<ActionStat
   const me = await currentFighter();
   if (!me) return { error: "Sign in first." };
   const id = String(form.get("fight_id"));
-  const res = await fights.submitMove(me, id, String(form.get("move") ?? ""));
+  const beats = form.getAll("beat").map(String);
+  const res = await fights.submitMove(me, id, beats.length ? beats : String(form.get("move") ?? ""));
   revalidatePath(`/fights/${id}`);
-  return res.ok ? { ok: "Locked in." } : { error: res.error };
+  return res.ok ? { ok: "Combo thrown." } : { error: res.error };
 }
 
 export async function forfeit(_: ActionState, form: FormData): Promise<ActionState> {

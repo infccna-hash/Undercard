@@ -17,7 +17,7 @@ export async function SiteHeader() {
   const { user, profile } = await getViewer();
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-4 py-2 sm:flex-nowrap sm:px-6 sm:py-2.5">
         <Link href={user ? "/dashboard" : "/"} className="group flex items-center gap-2" aria-label="Undercard home">
           <span
             className="game flex size-9 -rotate-6 items-center justify-center rounded-lg border-[3px] border-ink bg-p2 text-lg text-white transition-transform group-hover:rotate-0"
@@ -29,22 +29,22 @@ export async function SiteHeader() {
           <span className="game text-2xl leading-none">Undercard</span>
         </Link>
         {profile ? (
-          <nav className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
+          <nav className="-mx-1 flex w-full flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] sm:mx-0 sm:w-auto sm:gap-1.5 sm:overflow-visible">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="rounded-lg border-2 border-transparent px-2.5 py-1 hover:border-ink hover:bg-volt">
+              <Link key={n.href} href={n.href} className="shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1">
                 {n.label}
               </Link>
             ))}
             <Link
               href={`/fighters/${profile.handle}`}
-              className="ml-1 flex items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-2 hover:bg-volt-soft"
+              className="ml-1 flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-2 hover:bg-volt-soft"
             >
               <FighterAvatar handle={profile.handle} size={30} />
               <span className="tabular-nums">{profile.respect}</span>
               <RankBadge respect={profile.respect} size="sm" />
             </Link>
             <form action={signOut}>
-              <button className="px-2 text-muted hover:text-p2">Sign out</button>
+              <button className="shrink-0 whitespace-nowrap px-2 text-muted hover:text-p2">Sign out</button>
             </form>
           </nav>
         ) : user ? (

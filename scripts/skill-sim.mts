@@ -5,11 +5,12 @@
  *
  * For every single skill and every pair of skills, side A carries the loadout and
  * side B carries nothing. Both sides play the SAME strategy, so any gap is the
- * skill's edge. Prints JSON; exits 1 if a loadout breaks its ceiling.
+ * skill's edge. Fights are real three-move turns (resolveTurn). Prints JSON;
+ * exits 1 if a loadout breaks its ceiling.
  */
 import {
-  BEATS, MOVES, SKILLS, affordableMoves, checkOutcome, freshFighter, resolveRound,
-  type FighterState, type Move, type Skill,
+  BEATS, MOVES, NAMED_COMBOS, RULES, SKILLS, freshFighter, moveCost, resolveTurn, staminaRegen,
+  type FighterState, type Move, type Skill, type TurnCarry,
 } from "../src/lib/game/engine.ts";
 
 const N = Number(process.argv[2] ?? 2000);
@@ -26,45 +27,63 @@ function rngFrom(seed: number) {
   };
 }
 type Rng = () => number;
-interface View { me: FighterState; skills: readonly Skill[]; oppMoves: (Move | "stumble")[] }
-type Strategy = (v: View, r: Rng) => Move;
+type Combo = [Move, Move, Move];
+interface View { me: FighterState; skills: readonly Skill[]; oppTurns: Combo[] }
+type Strategy = (v: View, r: Rng) => Combo;
 
-const pick = <T,>(xs: T[], r: Rng) => xs[Math.floor(r() * xs.length)];
-// One-exchange equilibrium of the base game (from scripts/balance-sim.mts).
-const EQ: Record<Move, number> = { strike: 0.366, heavy: 0.023, block: 0.052, grapple: 0.257, feint: 0.302 };
+const pick = <T,>(xs: readonly T[], r: Rng) => xs[Math.floor(r() * xs.length)];
+
+/** Builds a combo beat by beat, only choosing moves it can afford as stamina drains within the turn. */
+function build(v: View, chooser: (i: number, ok: Move[]) => Move): Combo {
+  let st = v.me.stamina;
+  const out: Move[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ok = MOVES.filter((m) => moveCost(m, v.skills) <= st);
+    const m = chooser(i, ok.length ? ok : ["block"]);
+    out.push(m);
+    st = Math.min(RULES.maxStamina, st - Math.min(st, moveCost(m, v.skills)) + staminaRegen(v.skills));
+  }
+  return out as Combo;
+}
+
+const COMBO_LIST: Combo[] = Object.values(NAMED_COMBOS).map((c) => [...c.moves] as Combo);
 
 const STRATS: Record<string, Strategy> = {
-  random: (v, r) => pick(affordableMoves(v.me, v.skills), r),
-  "equilibrium-mix": (v, r) => {
-    const ok = affordableMoves(v.me, v.skills);
-    const total = ok.reduce((s, m) => s + EQ[m], 0);
-    let x = r() * total;
-    for (const m of ok) { x -= EQ[m]; if (x <= 0) return m; }
-    return ok[ok.length - 1] ?? "block";
-  },
-  "counter-last": (v, r) => {
-    const last = v.oppMoves.at(-1);
-    const ok = affordableMoves(v.me, v.skills);
-    if (!last || last === "stumble") return pick(ok, r);
+  // Throws named combos without planning stamina, like an excited human.
+  "combo-thrower": (_, r) => [...pick(COMBO_LIST, r)] as Combo,
+  random: (v, r) => build(v, (_, ok) => pick(ok, r)),
+  "counter-last-turn": (v, r) => build(v, (i, ok) => {
+    const last = v.oppTurns.at(-1)?.[i];
+    if (!last) return pick(ok, r);
     const opts = MOVES.filter((m) => BEATS[m].includes(last) && ok.includes(m));
-    return opts.length ? pick(opts, r) : "block";
-  },
-  "heavy-when-able": (v) => (affordableMoves(v.me, v.skills).includes("heavy") ? "heavy" : "strike"),
+    return opts.length ? pick(opts, r) : pick(ok, r);
+  }),
+  aggressive: (v, r) => build(v, (_, ok) => (ok.includes("heavy") && r() < 0.6 ? "heavy" : ok.includes("strike") ? "strike" : pick(ok, r))),
+  mixed: (v, r) => build(v, (_, ok) => {
+    const w: Record<Move, number> = { strike: 3, feint: 3, grapple: 2, block: 1, heavy: 1 };
+    const es = ok.map((m) => [m, w[m]] as const);
+    let x = r() * es.reduce((s2, [, q]) => s2 + q, 0);
+    for (const [m, q] of es) { x -= q; if (x <= 0) return m; }
+    return es[es.length - 1][0];
+  }),
 };
 
 // Both fighters carry 5 bruises in half of the fights, so bruise-related skills are measured too.
 function fight(sa: Strategy, sb: Strategy, skA: Skill[], r: Rng, bruises = 0) {
   let a = freshFighter(bruises, skA), b = freshFighter(bruises);
-  const ma: (Move | "stumble")[] = [], mb: (Move | "stumble")[] = [];
-  for (let round = 1; ; round++) {
-    const pa = sa({ me: a, skills: skA, oppMoves: mb }, r);
-    const pb = sb({ me: b, skills: [], oppMoves: ma }, r);
-    const res = resolveRound(a, b, pa, pb, skA, []);
-    ma.push(res.moveA); mb.push(res.moveB);
-    a = res.after.a; b = res.after.b;
-    const o = checkOutcome(a, b, round);
-    if (o.over) return o.winner === "a" ? 1 : o.winner === null ? 0.5 : 0;
+  let carry: TurnCarry = { counterA: false, counterB: false };
+  const ta: Combo[] = [], tb: Combo[] = [];
+  let beats = 0;
+  for (let turn = 0; turn < RULES.maxTurns; turn++) {
+    const ca = sa({ me: a, skills: skA, oppTurns: tb }, r);
+    const cb = sb({ me: b, skills: [], oppTurns: ta }, r);
+    const t = resolveTurn(a, b, ca, cb, skA, [], carry, beats);
+    ta.push(ca); tb.push(cb);
+    beats += t.beats.length;
+    a = t.after.a; b = t.after.b; carry = t.carry;
+    if (t.outcome.over) return t.outcome.winner === "a" ? 1 : t.outcome.winner === null ? 0.5 : 0;
   }
+  throw new Error("fight did not end");
 }
 
 const loadouts: Skill[][] = [[]];

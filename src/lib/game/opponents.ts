@@ -11,7 +11,7 @@ import {
   type GhostModel,
   type GhostSample,
 } from "./bots";
-import type { FighterState, Move } from "./engine";
+import { RULES, moveCost, type Combo, type FighterState, type Move } from "./engine";
 
 /**
  * Builds a player's ghost from the rounds they actually played: live fights,
@@ -99,4 +99,35 @@ export async function botMoveFor(fight: Fight, opponent: Profile, bState: Fighte
   }
   const model = await loadGhostModel(opponent.id);
   return ghostMove(model, view, rng);
+}
+
+/**
+ * The three-move combo side B throws this turn in a house or ghost fight. Each
+ * beat is chosen as if the earlier beats of this turn had already been played,
+ * with stamina projected as it drains, so bots don't plan moves they can't afford.
+ */
+export async function botComboFor(fight: Fight, opponent: Profile, bState: FighterState): Promise<Combo> {
+  const db = createAdminClient();
+  const { data } = await db
+    .from("fight_rounds")
+    .select("round, move_a, move_b")
+    .eq("fight_id", fight.id)
+    .order("round", { ascending: true });
+  const rounds = (data ?? []) as Pick<FightRound, "round" | "move_a" | "move_b">[];
+  const myMoves: (Move | "stumble")[] = rounds.map((r) => r.move_b);
+  const oppMoves: (Move | "stumble")[] = rounds.map((r) => r.move_a);
+  const model = fight.mode === "ghost" ? await loadGhostModel(opponent.id) : null;
+  const style = isHouseStyle(opponent.house_style) ? opponent.house_style : "random";
+
+  let stamina = bState.stamina;
+  const combo: Move[] = [];
+  for (let i = 0; i < RULES.beatsPerTurn; i++) {
+    const rng = seededRng(`${fight.id}:${fight.current_round}:${i}`);
+    const view = { me: { ...bState, stamina }, opp: bState, myMoves, oppMoves };
+    const m = model ? ghostMove(model, view, rng) : houseMove(style, view, rng);
+    combo.push(m);
+    myMoves.push(m);
+    stamina = Math.min(RULES.maxStamina, stamina - Math.min(stamina, moveCost(m)) + RULES.staminaRegen);
+  }
+  return combo as Combo;
 }

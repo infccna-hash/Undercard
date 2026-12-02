@@ -5,8 +5,10 @@
  * and the client (to explain matchups) import from here, so the rules live
  * in exactly one place. Tests: engine.test.ts
  *
- * Each round both fighters lock in a move without seeing the other's.
- * Five moves, every move beats two and loses to two:
+ * Each turn both fighters lock in a three-move combo without seeing the
+ * other's. The combos play out beat by beat (resolveTurn). Each beat is a
+ * simultaneous exchange (resolveRound). Five moves, every move beats two and
+ * loses to two:
  *
  *   strike  beats grapple, heavy   (fast hands interrupt slow commitments)
  *   heavy   beats block, grapple   (breaks a guard, shrugs off a clinch)
@@ -57,8 +59,10 @@ export const RULES = {
   maxBruises: 10,
   bruiseHealHours: 8,
   maxStamina: 100,
-  staminaRegen: 15,
-  maxRounds: 12,
+  staminaRegen: 10, // per beat, so 30 per turn
+  maxRounds: 15, // beats: five turns of three
+  beatsPerTurn: 3,
+  maxTurns: 5,
   forfeitHours: 24,
   eloK: 32,
   startingRespect: 1000,
@@ -83,7 +87,7 @@ export const SKILLS = [
   "clinch_master",
   "slippery",
   "quick_jab",
-  "deep_lungs",
+  "ring_general",
   "thick_skin",
   "finisher",
 ] as const;
@@ -96,8 +100,8 @@ export const SKILL_INFO: Record<Skill, { label: string; blurb: string; teacher: 
   clinch_master: { label: "Clinch master", blurb: "Your grapple lands for 17 instead of 14.", teacher: "clinch_king" },
   slippery: { label: "Slippery", blurb: "When a feint goes wrong, you take 4 less damage.", teacher: "the_liar" },
   quick_jab: { label: "Quick jab", blurb: "Your strike lands for 14 instead of 12.", teacher: "coin_flip" },
-  deep_lungs: { label: "Deep lungs", blurb: "Heavy costs 18 stamina instead of 25.", teacher: "old_timer" },
-  thick_skin: { label: "Thick skin", blurb: "Each bruise costs you 3 max health instead of 4.", teacher: "mirror_man" },
+  ring_general: { label: "Ring general", blurb: "Your counters hit twice as hard: +100% instead of +50%.", teacher: "old_timer" },
+  thick_skin: { label: "Thick skin", blurb: "Your first bruise costs you no health.", teacher: "mirror_man" },
   finisher: { label: "Finisher", blurb: "Deal 6 extra when your opponent is at 30% health or less.", teacher: "counterpunch" },
 };
 
@@ -110,12 +114,12 @@ export function loadout(skills: readonly string[] | null | undefined): Skill[] {
   return [...new Set((skills ?? []).filter(isSkill))].slice(0, MAX_EQUIPPED);
 }
 
-export function moveCost(move: Move, skills: readonly Skill[] = []): number {
-  if (move === "heavy" && skills.includes("deep_lungs")) return 18;
+export function moveCost(move: Move, _skills: readonly Skill[] = []): number {
   return MOVE_INFO[move].cost;
 }
 
-export function staminaRegen(_skills: readonly Skill[] = []): number {
+export function staminaRegen(skills: readonly Skill[] = []): number {
+  void skills;
   return RULES.staminaRegen;
 }
 
@@ -149,10 +153,8 @@ export function maxHpFor(bruises: number): number {
 }
 
 export function freshFighter(bruises: number, skills: readonly Skill[] = []): FighterState {
-  // Thick skin: each bruise costs 3 max health instead of 4.
-  const maxHp = skills.includes("thick_skin")
-    ? Math.max(RULES.minMaxHp, RULES.baseHp - clamp(Math.floor(bruises), 0, RULES.maxBruises) * (RULES.hpPerBruise - 1))
-    : maxHpFor(bruises);
+  // Thick skin: the first bruise costs nothing.
+  const maxHp = skills.includes("thick_skin") ? maxHpFor(Math.max(0, bruises - 1)) : maxHpFor(bruises);
   return { hp: maxHp, maxHp, stamina: RULES.maxStamina };
 }
 
@@ -269,6 +271,160 @@ export function bruisesGained(result: "win" | "loss" | "draw"): number {
 
 export function addBruises(current: number, gained: number): number {
   return clamp(current + gained, 0, RULES.maxBruises);
+}
+
+/* ------------------------------------------------------------------ */
+/* Turns and combos                                                    */
+/* ------------------------------------------------------------------ */
+
+export type Combo = [Move, Move, Move];
+
+export function isCombo(v: unknown): v is Combo {
+  return Array.isArray(v) && v.length === RULES.beatsPerTurn && v.every(isMove);
+}
+
+/** Bonus damage for consecutive hits inside one turn: the 2nd in a row and the 3rd in a row. */
+export const FLOW_BONUS = [0, 3, 6] as const;
+export const COUNTER_MULTIPLIER = 0.5; // extra share of the hit
+export const NAMED_COMBO_BONUS = 6;
+
+/**
+ * Named combos are secret: the game never lists them. You find one by landing
+ * all three of its beats, and then it's yours to see on your loadout.
+ */
+export const NAMED_COMBOS = {
+  one_two_bomb: { label: "One-Two Bomb", moves: ["strike", "strike", "heavy"] },
+  shell_and_shove: { label: "Shell & Shove", moves: ["block", "block", "grapple"] },
+  smoke_and_mirrors: { label: "Smoke & Mirrors", moves: ["feint", "feint", "strike"] },
+  the_vice: { label: "The Vice", moves: ["grapple", "grapple", "heavy"] },
+  bait_and_break: { label: "Bait & Break", moves: ["feint", "block", "heavy"] },
+} as const satisfies Record<string, { label: string; moves: readonly [Move, Move, Move] }>;
+export type NamedCombo = keyof typeof NAMED_COMBOS;
+
+export function namedComboFor(combo: readonly Move[]): NamedCombo | null {
+  for (const [k, v] of Object.entries(NAMED_COMBOS)) {
+    if (v.moves.every((m, i) => combo[i] === m)) return k as NamedCombo;
+  }
+  return null;
+}
+
+export function comboCost(combo: readonly Move[], skills: readonly Skill[] = []) {
+  return combo.reduce((s, m) => s + moveCost(m, skills), 0);
+}
+
+export interface TurnCarry {
+  counterA: boolean;
+  counterB: boolean;
+}
+
+/** What made a beat special, for narration and the replay. */
+export type BeatTag =
+  | { kind: "flow"; side: "a" | "b"; streak: number }
+  | { kind: "counter"; side: "a" | "b" }
+  | { kind: "counter_ready"; side: "a" | "b" }
+  | { kind: "combo"; side: "a" | "b"; combo: NamedCombo };
+
+export interface BeatResult extends RoundResult {
+  beat: number; // 1..3 within the turn
+  bonusToA: number; // extra damage A took from bonuses
+  bonusToB: number;
+  tags: BeatTag[];
+}
+
+export interface TurnResult {
+  beats: BeatResult[]; // may stop early on a knockout
+  after: { a: FighterState; b: FighterState };
+  carry: TurnCarry;
+  outcome: FightOutcome;
+  landed: { a: NamedCombo | null; b: NamedCombo | null };
+}
+
+/**
+ * Play one turn: both three-move combos, beat by beat.
+ *   flow: the 2nd and 3rd hits in a row in a turn deal +3 and +6
+ *   named combo: land all three beats of one and the third hits +6 harder
+ *   counter: win a beat with block or feint and your next beat, if it lands,
+ *            hits 50% harder; it carries into the next turn
+ * The fight can end mid-turn; remaining beats aren't played.
+ */
+export function resolveTurn(
+  a: FighterState,
+  b: FighterState,
+  comboA: readonly Move[],
+  comboB: readonly Move[],
+  skillsA: readonly Skill[] = [],
+  skillsB: readonly Skill[] = [],
+  carry: TurnCarry = { counterA: false, counterB: false },
+  beatsBefore = 0,
+): TurnResult {
+  let sa = a, sb = b;
+  let { counterA, counterB } = carry;
+  let streakA = 0, streakB = 0;
+  const beats: BeatResult[] = [];
+  let outcome: FightOutcome = { over: false };
+  const named = { a: namedComboFor(comboA), b: namedComboFor(comboB) };
+
+  for (let i = 0; i < RULES.beatsPerTurn; i++) {
+    const r = resolveRound(sa, sb, comboA[i], comboB[i], skillsA, skillsB);
+    const tags: BeatTag[] = [];
+    let bonusToA = 0, bonusToB = 0;
+
+    const aWon = r.exchange === "a";
+    const bWon = r.exchange === "b";
+    streakA = aWon ? streakA + 1 : 0;
+    streakB = bWon ? streakB + 1 : 0;
+
+    for (const side of ["a", "b"] as const) {
+      const won = side === "a" ? aWon : bWon;
+      const hadCounter = side === "a" ? counterA : counterB;
+      if (!won) continue;
+      const base = side === "a" ? r.damageToB : r.damageToA;
+      const streak = side === "a" ? streakA : streakB;
+      let extra = FLOW_BONUS[Math.min(streak, 3) - 1] ?? 0;
+      if (extra) tags.push({ kind: "flow", side, streak });
+      if (hadCounter) {
+        const sk = side === "a" ? skillsA : skillsB;
+        extra += Math.floor(base * (sk.includes("ring_general") ? 1 : COUNTER_MULTIPLIER));
+        tags.push({ kind: "counter", side });
+      }
+      const combo = named[side];
+      if (i === 2 && combo && streak === 3) {
+        extra += NAMED_COMBO_BONUS;
+        tags.push({ kind: "combo", side, combo });
+      }
+      if (side === "a") bonusToB += extra;
+      else bonusToA += extra;
+    }
+
+    // Counters are spent on the next beat whether it lands or not; a defensive win earns a new one.
+    counterA = aWon && (r.moveA === "block" || r.moveA === "feint");
+    counterB = bWon && (r.moveB === "block" || r.moveB === "feint");
+    if (counterA) tags.push({ kind: "counter_ready", side: "a" });
+    if (counterB) tags.push({ kind: "counter_ready", side: "b" });
+
+    const after = {
+      a: { ...r.after.a, hp: Math.max(0, r.after.a.hp - bonusToA) },
+      b: { ...r.after.b, hp: Math.max(0, r.after.b.hp - bonusToB) },
+    };
+    beats.push({
+      ...r,
+      beat: i + 1,
+      damageToA: r.damageToA + bonusToA,
+      damageToB: r.damageToB + bonusToB,
+      bonusToA,
+      bonusToB,
+      tags,
+      after,
+    });
+    sa = after.a;
+    sb = after.b;
+    outcome = checkOutcome(sa, sb, beatsBefore + i + 1);
+    if (outcome.over) break;
+  }
+
+  const landedA = beats.some((x) => x.tags.some((t) => t.kind === "combo" && t.side === "a")) ? named.a : null;
+  const landedB = beats.some((x) => x.tags.some((t) => t.kind === "combo" && t.side === "b")) ? named.b : null;
+  return { beats, after: { a: sa, b: sb }, carry: { counterA, counterB }, outcome, landed: { a: landedA, b: landedB } };
 }
 
 function clamp(n: number, lo: number, hi: number) {

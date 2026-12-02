@@ -86,6 +86,8 @@ export interface Fight {
   card_id: string | null;
   a_skills: string[];
   b_skills: string[];
+  a_counter: boolean;
+  b_counter: boolean;
   respect_delta_a: number | null;
   respect_delta_b: number | null;
   created_at: string;
@@ -103,6 +105,11 @@ export interface FightRound {
   damage_to_b: number;
   exchange: "a" | "b" | "trade" | "standoff";
   narration: string;
+  turn: number | null;
+  beat: number | null;
+  bonus_a: number;
+  bonus_b: number;
+  tags: import("@/lib/game/engine").BeatTag[];
   a_hp: number;
   b_hp: number;
   a_stamina: number;

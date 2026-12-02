@@ -171,10 +171,11 @@ describe("skills", () => {
     const c = await svc.createChallenge(fresh, opp.handle);
     await svc.acceptChallenge(opp, c.fightId!);
     expect((await fight(c.fightId!)).a_skills).toEqual(["iron_guard", "slippery"]);
-    // Iron guard applies in the round: block beats strike for 9.
+    // Iron guard applies in the turn: block beats strike for 9 on the first beat.
     await svc.submitMove(fresh, c.fightId!, "block");
     await svc.submitMove(opp, c.fightId!, "strike");
-    expect((await fight(c.fightId!)).b_hp).toBe(91);
+    const [first] = await h.sql<{ damage_to_b: number }>(`select damage_to_b from fight_rounds where fight_id = $1 and beat = 1`, [c.fightId]);
+    expect(first.damage_to_b).toBe(9);
   });
 
   it("teaching gives the student the skill for good and benches the teacher's copy for 24 hours", async () => {

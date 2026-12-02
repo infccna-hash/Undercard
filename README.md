@@ -2,7 +2,9 @@
 
 An invite-only fight club you play with friends. Asynchronous, turn-based, social.
 
-- **Fights**: call someone out by handle. Each round both fighters secretly lock in one of five moves (strike, heavy, block, grapple, feint). Every move beats two and loses to two. Moves cost stamina; a move you can't afford becomes a stumble. First to zero health loses; after 12 rounds it goes to a decision.
+- **Fights**: call someone out by handle. Each turn both fighters secretly build a three-move combo from five moves (strike, heavy, block, grapple, feint), then the two combos play out beat by beat. Every move beats two and loses to two. Moves cost stamina; a move you can't afford becomes a stumble. First to zero health loses; after 5 turns it goes to a decision.
+- **Combos and counters**: landing beats in a row builds flow (+3, then +6 damage). Win a beat with a block or a feint and you earn a counter: your next beat hits 50% harder if it lands, even across turns, so a combo you stuff sets up your answer. Five secret named combos (e.g. strike, strike, heavy) add +6 when the whole thing lands; their names stay hidden until you pull one off. `npm run sim:combos` checks that no fixed combo is safe to spam and that mixing it up beats random play without being unbeatable.
+- **Arena**: every resolved turn replays in a full-width ring, beat by beat: lunges, hit sparks, damage numbers, combo and counter banners, a KO screen. A turn you haven't seen plays on its own the first time; Replay runs it again. Reduced-motion settings skip straight to the result.
 - **Bruises**: every fight leaves bruises (losers get more). Each bruise lowers your max health by 4 until it heals (one every 8 hours). Shown as the purple hatched part of the health bar.
 - **Respect**: Elo rating, starts at 1000. Weekly assignments add a little on top.
 - **Chapters**: invite-only clubs with a leader, house rules and a rotating invite code. One chapter per fighter.
@@ -28,14 +30,14 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **Rumours**: claims built from fixed pieces (opens with, answers X with, throws X whenever they can, folds to X). They can be bluffs. After 72 hours each is graded against how the subject really fights, and the author's tip record shows it. Five a day. Told to one fighter or to your whole chapter.
 - **Skills**: eight small edges, two equipped at a time. Each house fighter teaches one the first time you beat them. Teaching another fighter gives them the skill for good and benches your copy for 24 hours. A fight locks in both sides' skills when it starts.
 - **Deals**: offer a file or a lesson, and optionally ask for a file or a lesson back. Gifts go through at once; trades wait for the other fighter, and both sides are checked again when they accept.
-- **Skill balance**: `npm run sim:skills` plays 296,000 fights of every skill and every pair against equal, unskilled play. Single skills win 50.5% to 57.8%, the strongest pair 62.3%; the script fails if any single skill passes 58% or any pair passes 65%.
+- **Skill balance**: `npm run sim:skills` plays 296,000 fights of every skill and every pair against equal, unskilled play. Against the turn-based combo engine with several opponent strategies, the script fails if any single skill passes 58% or any pair passes 65%.
 
 Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, Auth, Realtime, RLS), Tailwind CSS 4, Vitest.
 
 ## Run it
 
 1. **Create a Supabase project** at supabase.com (free tier is fine).
-2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`), then `supabase/seed.sql`.
+2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`), then `supabase/seed.sql`.
    With the Supabase CLI instead: `supabase link` then `supabase db push`, and run the seed.
 3. **Configure env.** `cp .env.example .env.local` and fill in values from Project Settings > API.
    `SUPABASE_SERVICE_ROLE_KEY` is server-only. Never expose it to the browser.
@@ -57,6 +59,7 @@ Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, 
 | `npm test` | All tests: engine, house fighters and ghosts, the daily loop against an in-memory Supabase, and the audit suite |
 | `npm run audit` | The security and gameplay audit tests only |
 | `npm run sim` | Combat balance simulation (152,100 fights) |
+| `npm run sim:combos` | Combo balance: fixed combos must be exploitable, mixed play capped vs random, seats even |
 | `npm run sim:skills` | Skill balance check (296,000 fights); exits non-zero if a skill or pair is too strong |
 | `npm run db:check` | Applies the migration to an in-memory Postgres and checks the RLS rules (hidden moves, no self-editing respect) |
 | `npm run typecheck` | TypeScript |
@@ -97,7 +100,7 @@ supabase/
 
 ## Tuning
 
-Everything lives in `RULES` and `MOVE_INFO` in `src/lib/game/engine.ts`: damage, stamina costs, regen, round limit, bruise penalty, forfeit window, Elo K-factor. The bruise healing rate is mirrored in the `apply_fight_stats` SQL function; change both together. Run `npm test` after tweaking.
+Everything lives in `RULES`, `MOVE_INFO`, `FLOW_BONUS`, `COUNTER_MULTIPLIER` and `NAMED_COMBOS` in `src/lib/game/engine.ts`: damage, stamina costs, regen, round limit, bruise penalty, forfeit window, Elo K-factor. The bruise healing rate is mirrored in the `apply_fight_stats` SQL function; change both together. Run `npm test` after tweaking.
 
 ## Good next steps
 
