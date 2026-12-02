@@ -1,0 +1,175 @@
+/**
+ * Audit: abuse, farming, challenge lifecycle, chapter consistency, bruise healing.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
+import { RedirectSignal } from "@/test/setup";
+import * as svc from "@/lib/game/fight-service";
+import type { Profile } from "@/lib/types";
+
+let h: Harness;
+beforeEach(async () => {
+  h = await createHarness();
+  globalThis.__harness = h;
+  globalThis.__viewer = null;
+});
+
+const profile = async (id: string) => (await h.sql<Profile>(`select * from profiles where id = $1`, [id]))[0];
+const asViewer = (p: Profile) => { globalThis.__viewer = p; };
+async function run<T>(p: Promise<T>) {
+  try { return await p; } catch (e) { if (e instanceof RedirectSignal) return { redirected: e.to } as never; throw e; }
+}
+
+/** Plays a whole fight where `winner` throws heavy and `loser` blocks. Returns rounds played. */
+async function thrownFight(winner: Profile, loser: Profile) {
+  const c = await svc.createChallenge(winner, loser.handle);
+  if (!c.ok) throw new Error(c.error);
+  await svc.acceptChallenge(loser, c.fightId!);
+  let rounds = 0;
+  for (;;) {
+    const f = (await h.sql<{ status: string }>(`select status from fights where id = $1`, [c.fightId]))[0];
+    if (f.status !== "active") return rounds;
+    await svc.submitMove(winner, c.fightId!, "heavy");
+    await svc.submitMove(loser, c.fightId!, "block");
+    rounds++;
+  }
+}
+
+describe("UC-07 respect farming", () => {
+  it("REPRO: one account farms respect from fresh alts with no cap per opponent, per day or per account age", async () => {
+    const main = await makeFighter(h, "farmer");
+    const curve: number[] = [];
+    for (let i = 0; i < 25; i++) {
+      const alt = await makeFighter(h, `alt_${i}`);
+      const rounds = await thrownFight(main, alt);
+      expect(rounds).toBeLessThanOrEqual(5); // 24 damage a round: 5 exchanges, ~10 clicks per fight
+      curve.push((await profile(main.id)).respect);
+    }
+    expect(curve.at(-1)).toBeGreaterThan(1250);
+    expect((await profile(main.id)).wins).toBe(25);
+  });
+
+  it("REPRO: the same pair can repeat a thrown fight indefinitely", async () => {
+    const main = await makeFighter(h, "farmer2");
+    const alt = await makeFighter(h, "feeder");
+    for (let i = 0; i < 10; i++) await thrownFight(main, alt);
+    const p = await profile(main.id);
+    expect(p.wins).toBe(10);
+    expect(p.respect).toBeGreaterThan(1100);
+  });
+
+  it("REPRO: a forfeit pays exactly like a fought win, so the feeder never has to play", async () => {
+    const main = await makeFighter(h, "farmer3");
+    const alt = await makeFighter(h, "ghost");
+    const c = await svc.createChallenge(main, alt.handle);
+    await svc.acceptChallenge(alt, c.fightId!);
+    await svc.submitMove(main, c.fightId!, "block");
+    await h.sql(`update fights set last_action_at = now() - interval '25 hours' where id = $1`, [c.fightId]);
+    expect((await svc.claimForfeit(main, c.fightId!)).ok).toBe(true);
+    expect((await profile(main.id)).respect).toBe(1016);
+  });
+});
+
+describe("UC-08 no rate limits on challenges or invite-code guessing", () => {
+  it("REPRO: one account sends 150 challenges in a burst", async () => {
+    const spammer = await makeFighter(h, "spammer");
+    const targets = await Promise.all(Array.from({ length: 150 }, (_, i) => makeFighter(h, `target_${i}`)));
+    let ok = 0;
+    for (const t of targets) if ((await svc.createChallenge(spammer, t.handle)).ok) ok++;
+    expect(ok).toBe(150);
+  });
+
+  it("REPRO: 300 invite-code guesses in a row are all evaluated, with no lockout or slowdown", async () => {
+    const { joinChapter } = await import("@/app/actions/chapters");
+    const guesser = await makeFighter(h, "guesser");
+    asViewer(guesser);
+    let answered = 0;
+    for (let i = 0; i < 300; i++) {
+      const form = new FormData();
+      form.set("code", i.toString(16).padStart(10, "0"));
+      const res = await run(joinChapter(null, form));
+      if (res && "error" in res && /doesn't open any door/.test(res.error!)) answered++;
+    }
+    expect(answered).toBe(300);
+  });
+});
+
+describe("UC-09 challenge lifecycle", () => {
+  it("REPRO: a 90-day-old challenge can still be accepted", async () => {
+    const x = await makeFighter(h, "oldx");
+    const y = await makeFighter(h, "oldy");
+    const c = await svc.createChallenge(x, y.handle);
+    await h.sql(`update fights set created_at = now() - interval '90 days', last_action_at = now() - interval '90 days' where id = $1`, [c.fightId]);
+    expect((await svc.acceptChallenge(y, c.fightId!)).ok).toBe(true);
+  });
+
+  it("REPRO: decline does nothing to stop an immediate re-challenge, 50 times over", async () => {
+    const pest = await makeFighter(h, "pest");
+    const victim = await makeFighter(h, "victim");
+    for (let i = 0; i < 50; i++) {
+      const c = await svc.createChallenge(pest, victim.handle);
+      expect(c.ok).toBe(true);
+      expect((await svc.closeChallenge(victim, c.fightId!, "declined")).ok).toBe(true);
+    }
+  });
+
+  it("REPRO: no cap on a player's incoming pending challenges", async () => {
+    const victim = await makeFighter(h, "popular");
+    for (let i = 0; i < 120; i++) {
+      const s = await makeFighter(h, `sender_${i}`);
+      expect((await svc.createChallenge(s, victim.handle)).ok).toBe(true);
+    }
+    const [{ n }] = await h.sql<{ n: number }>(
+      `select count(*)::int as n from fights where opponent_id = $1 and status = 'pending'`, [victim.id]);
+    expect(n).toBe(120);
+  });
+});
+
+describe("UC-10 chapter writes can leave a chapter permanently broken", () => {
+  it("REPRO: if the invite insert fails, the chapter exists with no invite code and no way to make one", async () => {
+    const { createChapter, rotateInvite } = await import("@/app/actions/chapters");
+    const leader = await makeFighter(h, "leader");
+    asViewer(leader);
+    h.faults.push({ table: "chapter_invites", op: "insert" });
+    const form = new FormData();
+    form.set("name", "Night Shift");
+    const res = await run(createChapter(null, form));
+    expect(res).toMatchObject({ redirected: "/chapters/night-shift" }); // reported as success
+    await run(rotateInvite());
+    const invites = await h.sql(`select * from chapter_invites`);
+    expect(invites).toHaveLength(0); // rotateInvite updates a row that doesn't exist
+  });
+
+  it("REPRO: if the leader's hand-over fails midway, the chapter is left with no leader", async () => {
+    const { leaveChapter, updateChapter } = await import("@/app/actions/chapters");
+    const leader = await makeFighter(h, "boss");
+    const member = await makeFighter(h, "member");
+    const cid = "22222222-2222-4222-8222-222222222222";
+    await h.sql(`insert into chapters (id, name, slug, leader_id) values ($1,'Crew','crew',$2)`, [cid, leader.id]);
+    await h.sql(`insert into chapter_members (chapter_id, user_id, role, joined_at) values ($1,$2,'leader', now() - interval '2 days'), ($1,$3,'member', now() - interval '1 day')`, [cid, leader.id, member.id]);
+    await h.sql(`insert into chapter_invites (chapter_id, code) values ($1,'abc')`, [cid]);
+
+    asViewer(leader);
+    h.faults.push({ table: "chapter_members", op: "update" }); // promotion fails
+    await run(leaveChapter());
+
+    const roles = await h.sql(`select user_id, role from chapter_members where chapter_id = $1`, [cid]);
+    expect(roles).toEqual([{ user_id: member.id, role: "member" }]);
+    asViewer(member);
+    const form = new FormData();
+    form.set("motto", "x");
+    expect(await run(updateChapter(null, form))).toMatchObject({ error: /Only the chapter leader/ });
+  });
+});
+
+describe("UC-11 bruise healing progress is discarded at every fight", () => {
+  it("REPRO: 7h59m of healing progress is lost when stats are applied", async () => {
+    const p = await makeFighter(h, "bruised");
+    await h.sql(`update profiles set bruises = 3, bruises_at = now() - interval '15 hours 59 minutes' where id = $1`, [p.id]);
+    await h.sql(`select apply_fight_stats($1, 0, 0, 0, 0, 0)`, [p.id]);
+    const after = await profile(p.id);
+    expect(after.bruises).toBe(2); // one healed (8h), correct
+    const ageMinutes = (Date.now() - new Date(after.bruises_at).getTime()) / 60000;
+    expect(ageMinutes).toBeLessThan(1); // clock reset: the other 7h59m are gone
+  });
+});

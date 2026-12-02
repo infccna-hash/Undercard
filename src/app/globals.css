@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+/*
+  Undercard, arcade edition. Light mode: a bright arena floor with halftone
+  dots, thick black outlines and hard offset shadows, like a fighting game's
+  select screen printed on a sticker sheet.
+
+  Colour has jobs:
+    p1 (electric blue) is the challenger's corner, p2 (punch red) the opponent's
+    volt yellow is health and the "press me" highlight
+    bruise purple is damage that carries between fights
+    blood red is damage taken in this fight
+*/
+@theme {
+  --color-paper: #eef3fa;
+  --color-card: #ffffff;
+  --color-ink: #000000;
+  --color-muted: #4f566b;
+  --color-line: #c9d3e3;
+  --color-p1: #1a8cff;
+  --color-p1-soft: #d6ebff;
+  --color-p2: #ff3341;
+  --color-p2-soft: #ffe0e3;
+  --color-volt: #ffd21f;
+  --color-volt-soft: #fff4c2;
+  --color-bruise: #7a3ff2;
+  --color-bruise-soft: #e9defd;
+  --color-blood: #e8202f;
+  --color-stamina: #ffb800;
+  --color-win: #12a150;
+
+  --font-sans: "Rubik Variable", "Rubik", ui-rounded, system-ui, sans-serif;
+  --font-game: "Bungee", "Rubik Variable", ui-sans-serif, sans-serif;
+
+  --shadow-hard: 4px 4px 0 0 #000;
+  --shadow-hard-sm: 3px 3px 0 0 #000;
+  --shadow-hard-lg: 7px 7px 0 0 #000;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  /* arena floor: halftone dots fading toward the bottom */
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(circle at 1px 1px, rgb(26 140 255 / 0.13) 1.4px, transparent 1.6px);
+  background-size: 18px 18px;
+}
+
+/* Arcade display type. Bungee is all caps by design. */
+.display {
+  font-family: var(--font-game);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+}
+/* Big titles get the sticker pop: yellow drop under black letters. */
+.display-pop {
+  font-family: var(--font-game);
+  line-height: 0.95;
+  text-shadow: 3px 3px 0 var(--color-volt), 6px 6px 0 #000;
+}
+.semi-condensed {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.game {
+  font-family: var(--font-game);
+  font-weight: 400;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-p1);
+  outline-offset: 3px;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-[3px] border-ink bg-p2 px-5 py-2.5 text-white transition-[transform,box-shadow,background-color] duration-100 hover:bg-[#ff4a57] active:translate-x-[3px] active:translate-y-[3px] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-x-0 disabled:active:translate-y-0;
+    font-family: var(--font-game);
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    box-shadow: var(--shadow-hard);
+  }
+  .btn:active:not(:disabled) {
+    box-shadow: 0 0 0 0 #000;
+  }
+  .btn-quiet {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-[3px] border-ink bg-card px-5 py-2.5 text-ink transition-[transform,box-shadow,background-color] duration-100 hover:bg-volt-soft active:translate-x-[3px] active:translate-y-[3px] disabled:cursor-not-allowed disabled:opacity-50;
+    font-family: var(--font-game);
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    box-shadow: var(--shadow-hard);
+  }
+  .btn-quiet:active:not(:disabled) {
+    box-shadow: 0 0 0 0 #000;
+  }
+  .btn-link {
+    @apply font-bold underline decoration-[3px] decoration-volt underline-offset-4 hover:decoration-p2;
+  }
+  .field {
+    @apply block w-full rounded-xl border-[3px] border-ink bg-card px-3.5 py-2.5 text-base font-medium text-ink placeholder:text-muted/60 focus:bg-volt-soft focus:outline-none;
+    box-shadow: var(--shadow-hard-sm);
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-bold;
+  }
+  /* Section headers are black tabs, like a game menu's category labels. */
+  .panel {
+    @apply mb-3 inline-flex -rotate-1 items-center gap-2 rounded-lg bg-ink px-3 py-1.5 text-paper;
+    font-family: var(--font-game);
+    font-weight: 400;
+    font-size: 1rem;
+    letter-spacing: 0.03em;
+  }
+  .card-game {
+    @apply rounded-2xl border-[3px] border-ink bg-card;
+    box-shadow: var(--shadow-hard);
+  }
+  .card-game-lg {
+    @apply rounded-3xl border-[3px] border-ink bg-card;
+    box-shadow: var(--shadow-hard-lg);
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-2.5 py-0.5 text-xs font-bold;
+  }
+  .hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-bruise) 0 4px,
+      var(--color-bruise-soft) 4px 8px
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A hit lands: the fighter's HUD shakes once. */
+@keyframes land {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-8px) rotate(-0.5deg); }
+  40% { transform: translateX(6px) rotate(0.5deg); }
+  60% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+.land {
+  animation: land 380ms ease-out 1;
+}
+
+/* The one orchestrated moment: the exchange burst slams in. */
+@keyframes slam {
+  0% { transform: scale(2.2) rotate(-8deg); opacity: 0; }
+  60% { transform: scale(0.92) rotate(-4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-4deg); opacity: 1; }
+}
+.slam {
+  animation: slam 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 1 both;
+}

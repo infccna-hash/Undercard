@@ -1,0 +1,103 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { FighterAvatar, RankBadge } from "@/components/game-ui";
+import { requireFighter } from "@/lib/auth";
+import { name } from "@/lib/format";
+import type { Profile } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Rankings" };
+
+interface Standing { id: string; name: string; slug: string; members: number; total_respect: number; avg_respect: number }
+
+const PODIUM = [
+  { place: 2, height: "h-24", color: "#c9d3e3", order: "order-1" },
+  { place: 1, height: "h-32", color: "#ffd21f", order: "order-2" },
+  { place: 3, height: "h-16", color: "#f0a36b", order: "order-3" },
+];
+
+export default async function Leaderboard() {
+  const { supabase, profile: me } = await requireFighter();
+  const [{ data: fightersData }, { data: chapters }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("is_house", false).order("respect", { ascending: false }).limit(50),
+    supabase.from("chapter_standings").select("*").gt("members", 0).order("avg_respect", { ascending: false }).limit(20),
+  ]);
+  const fighters = (fightersData as Profile[] | null) ?? [];
+  const top = fighters.slice(0, 3);
+  const rest = fighters.slice(3);
+
+  return (
+    <div className="grid gap-10 lg:grid-cols-[1fr_20rem]">
+      <section aria-labelledby="fighters" className="min-w-0">
+        <h1 id="fighters" className="display-pop text-5xl sm:text-6xl">Rankings</h1>
+
+        {top.length ? (
+          <ol className="mt-10 grid grid-cols-3 items-end gap-2 sm:gap-4" aria-label="Top three">
+            {PODIUM.map((slot) => {
+              const p = top[slot.place - 1];
+              if (!p) return <li key={slot.place} className={slot.order} />;
+              return (
+                <li key={p.id} className={`${slot.order} flex min-w-0 flex-col items-center`}>
+                  <FighterAvatar handle={p.handle} size={slot.place === 1 ? 84 : 64} />
+                  <Link href={`/fighters/${p.handle}`} className="game mt-2 w-full truncate text-center text-sm hover:text-p2 sm:text-base">
+                    {name(p)}
+                  </Link>
+                  <span className="mb-2 mt-1 text-xs font-bold tabular-nums">{p.respect}</span>
+                  <div
+                    className={`${slot.height} flex w-full items-start justify-center rounded-t-xl border-[3px] border-b-0 border-ink pt-2`}
+                    style={{ background: slot.color }}
+                  >
+                    <span className="game text-3xl">{slot.place}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : null}
+
+        {rest.length ? (
+          <ol start={4} className="card-game mt-0 divide-y-2 divide-ink/10 overflow-hidden">
+            {rest.map((p, i) => (
+              <li
+                key={p.id}
+                className={`flex items-center gap-3 px-3 py-2.5 ${p.id === me.id ? "bg-volt-soft" : ""}`}
+              >
+                <span className="game w-8 text-center text-lg text-muted">{i + 4}</span>
+                <FighterAvatar handle={p.handle} size={36} />
+                <span className="min-w-0 flex-1">
+                  <Link href={`/fighters/${p.handle}`} className="block truncate font-bold hover:text-p2">{name(p)}</Link>
+                  <span className="text-xs font-medium tabular-nums text-muted">{p.wins}–{p.losses}–{p.draws}</span>
+                </span>
+                <RankBadge respect={p.respect} size="sm" />
+                <span className="game w-14 text-right tabular-nums">{p.respect}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {!fighters.length ? <p className="card-game mt-6 p-4 text-muted">No fighters yet.</p> : null}
+      </section>
+
+      <section aria-labelledby="chapters">
+        <h2 id="chapters" className="panel">Chapters</h2>
+        <p className="mb-3 text-sm font-medium text-muted">Ranked by average respect per member.</p>
+        {chapters?.length ? (
+          <ol className="card-game divide-y-2 divide-ink/10 overflow-hidden">
+            {(chapters as Standing[]).map((c, i) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="game w-6 text-muted">{i + 1}</span>
+                  <span className="min-w-0">
+                    <Link href={`/chapters/${c.slug}`} className="block truncate font-bold hover:text-p2">{c.name}</Link>
+                    <span className="text-xs font-medium text-muted">{c.members} {c.members === 1 ? "member" : "members"}</span>
+                  </span>
+                </span>
+                <span className="game tabular-nums">{c.avg_respect}</span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="card-game p-4 font-medium text-muted">No chapters yet.</p>
+        )}
+      </section>
+    </div>
+  );
+}

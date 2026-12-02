@@ -1,0 +1,246 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { FightRow } from "@/components/fight-row";
+import { FighterAvatar, RankBadge, RankProgress } from "@/components/game-ui";
+import { BruiseMeter } from "@/components/health-bar";
+import { accept, cancel, challenge, decline } from "@/app/actions/fights";
+import { MorningReport, RivalCard, TonightCard } from "@/components/daily-panels";
+import { WelcomeModal } from "@/components/welcome-modal";
+import { fightNight, getRival, morningReport } from "@/lib/daily";
+import { requireFighter } from "@/lib/auth";
+import { maxHpFor, healBruises } from "@/lib/game/engine";
+import { name } from "@/lib/format";
+import { fightsFor, lockedInFightIds, profilesById } from "@/lib/queries";
+import { currentWeekStart } from "@/lib/week";
+import type { Assignment, Chapter } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Fights" };
+
+export default async function Dashboard() {
+  const { supabase, profile: me } = await requireFighter();
+
+  // Your ghost's fights belong in the morning report, not in your fight lists.
+  const fights = (await fightsFor(supabase, me.id)).filter((f) => !(f.mode === "ghost" && f.opponent_id === me.id));
+  const rival = await getRival(supabase, me);
+  const [night, report] = await Promise.all([fightNight(supabase, me, rival), morningReport(supabase, me)]);
+  const reportPeople = await profilesById(supabase, report.ghostFights.map((f) => f.challenger_id));
+  const [people, locked, chapterRes, assignmentRes] = await Promise.all([
+    profilesById(supabase, fights.flatMap((f) => [f.challenger_id, f.opponent_id])),
+    lockedInFightIds(supabase, fights),
+    supabase.from("chapter_members").select("chapters(*)").eq("user_id", me.id).maybeSingle(),
+    supabase.from("assignments").select("*").eq("week_start", currentWeekStart()).maybeSingle<Assignment>(),
+  ]);
+  const chapter = (chapterRes.data?.chapters ?? null) as unknown as Chapter | null;
+  const assignment = assignmentRes.data;
+  const { data: done } = assignment
+    ? await supabase
+        .from("assignment_completions")
+        .select("user_id")
+        .eq("assignment_id", assignment.id)
+        .eq("user_id", me.id)
+        .maybeSingle()
+    : { data: null };
+
+  const active = fights.filter((f) => f.status === "active");
+  const yourMove = active.filter((f) => !locked.has(f.id));
+  const theirMove = active.filter((f) => locked.has(f.id));
+  const incoming = fights.filter((f) => f.status === "pending" && f.opponent_id === me.id);
+  const outgoing = fights.filter((f) => f.status === "pending" && f.challenger_id === me.id);
+  const recent = fights.filter((f) => f.status === "finished").slice(0, 8);
+
+  const bruises = healBruises(me.bruises, (Date.now() - new Date(me.bruises_at).getTime()) / 3_600_000);
+
+  return (
+    <div className="space-y-10">
+      {!me.welcomed_at ? <WelcomeModal handle={me.handle} /> : null}
+      {/* Player card */}
+      <header className="card-game-lg grid gap-6 overflow-hidden p-5 sm:grid-cols-[auto_1fr] sm:p-6 lg:grid-cols-[auto_1fr_17rem]">
+        <div className="relative w-fit">
+          <FighterAvatar handle={me.handle} size={112} />
+          <span className="absolute -bottom-2 left-1/2 -translate-x-1/2">
+            <RankBadge respect={me.respect} />
+          </span>
+        </div>
+        <div className="min-w-0">
+          <h1 className="display-pop break-words text-5xl sm:text-6xl">{name(me)}</h1>
+          <p className="mt-2 font-bold text-muted">@{me.handle}</p>
+          <dl className="mt-4 flex flex-wrap gap-2">
+            <Stat label="Wins" value={me.wins} color="#12a150" />
+            <Stat label="Losses" value={me.losses} color="#ff3341" />
+            <Stat label="Draws" value={me.draws} color="#c9d3e3" dark />
+          </dl>
+        </div>
+        <div className="space-y-4 sm:col-span-2 lg:col-span-1">
+          <div>
+            <p className="text-xs font-bold text-muted">Respect</p>
+            <p className="game text-4xl leading-none tabular-nums">{me.respect}</p>
+          </div>
+          <RankProgress respect={me.respect} />
+          <div>
+            <p className="mb-1.5 text-xs font-bold text-muted">Bruises: {maxHpFor(bruises)} max health</p>
+            <BruiseMeter bruises={bruises} />
+          </div>
+        </div>
+      </header>
+
+      {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
+
+      {night ? <TonightCard night={night} /> : null}
+
+      <div className="grid gap-10 lg:grid-cols-[1fr_18rem]">
+        <div className="min-w-0 space-y-10">
+          <section aria-labelledby="your-move">
+            <h2 id="your-move" className="panel">
+              Your move
+              {yourMove.length ? (
+                <span className="rounded-md bg-p2 px-1.5 text-sm text-white">{yourMove.length}</span>
+              ) : null}
+            </h2>
+            {yourMove.length ? (
+              <ul className="space-y-3">{yourMove.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}</ul>
+            ) : (
+              <p className="card-game p-4 font-medium text-muted">
+                Nobody is waiting on you. Call someone out, or <Link href="/gym" className="btn-link text-ink">spar in The Basement</Link>.
+              </p>
+            )}
+          </section>
+
+          {incoming.length ? (
+            <section aria-labelledby="incoming">
+              <h2 id="incoming" className="panel">Called out</h2>
+              <ul className="space-y-3">
+                {incoming.map((f) => {
+                  const from = people.get(f.challenger_id);
+                  return (
+                    <li key={f.id} className="card-game flex flex-wrap items-center gap-3 border-p2 p-3" style={{ background: "#ffe0e3" }}>
+                      {from ? <FighterAvatar handle={from.handle} side="p2" size={48} /> : null}
+                      <span className="min-w-0 flex-1">
+                        <Link href={`/fighters/${from?.handle}`} className="game block truncate text-lg hover:text-p2">
+                          {name(from)}
+                        </Link>
+                        <span className="flex items-center gap-2 text-sm font-medium">
+                          wants a fight {from ? <RankBadge respect={from.respect} size="sm" /> : null}
+                        </span>
+                      </span>
+                      <span className="flex gap-2">
+                        <ActionForm action={accept}>
+                          <input type="hidden" name="fight_id" value={f.id} />
+                          <SubmitButton pending="…">Accept</SubmitButton>
+                        </ActionForm>
+                        <ActionForm action={decline}>
+                          <input type="hidden" name="fight_id" value={f.id} />
+                          <SubmitButton variant="quiet" pending="…">Decline</SubmitButton>
+                        </ActionForm>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {theirMove.length ? (
+            <section aria-labelledby="waiting">
+              <h2 id="waiting" className="panel">Waiting on them</h2>
+              <ul className="space-y-3">{theirMove.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}</ul>
+            </section>
+          ) : null}
+
+          {outgoing.length ? (
+            <section aria-labelledby="outgoing">
+              <h2 id="outgoing" className="panel">Challenges sent</h2>
+              <ul className="space-y-3">
+                {outgoing.map((f) => {
+                  const to = people.get(f.opponent_id);
+                  return (
+                    <li key={f.id} className="card-game flex flex-wrap items-center gap-3 p-3">
+                      {to ? <FighterAvatar handle={to.handle} side="p2" size={40} /> : null}
+                      <span className="min-w-0 flex-1 font-medium">
+                        Waiting for <span className="font-bold">{name(to)}</span> to accept
+                      </span>
+                      <ActionForm action={cancel}>
+                        <input type="hidden" name="fight_id" value={f.id} />
+                        <SubmitButton variant="quiet" pending="…" className="px-3 py-1.5 text-sm">Withdraw</SubmitButton>
+                      </ActionForm>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="recent">
+            <h2 id="recent" className="panel">Recent fights</h2>
+            {recent.length ? (
+              <ul className="space-y-3">{recent.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}</ul>
+            ) : (
+              <p className="card-game p-4 font-medium text-muted">No finished fights yet.</p>
+            )}
+          </section>
+        </div>
+
+        <aside className="space-y-8">
+          {rival ? <RivalCard rival={rival} me={me} /> : null}
+
+          <section aria-labelledby="call-out" className="card-game overflow-hidden">
+            <h2 id="call-out" className="game border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">Call someone out</h2>
+            <ActionForm action={challenge} className="space-y-3 p-4">
+              <label htmlFor="handle" className="label">Their handle</label>
+              <input id="handle" name="handle" placeholder="@handle" required autoCapitalize="off" className="field" />
+              <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
+            </ActionForm>
+          </section>
+
+          <section aria-labelledby="chapter">
+            <h2 id="chapter" className="panel">Chapter</h2>
+            <div className="card-game p-4">
+              {chapter ? (
+                <>
+                  <Link href={`/chapters/${chapter.slug}`} className="game block text-xl hover:text-p2">
+                    {chapter.name}
+                  </Link>
+                  {chapter.motto ? <p className="mt-1 text-sm font-medium text-muted">{chapter.motto}</p> : null}
+                </>
+              ) : (
+                <p className="font-medium text-muted">
+                  You&apos;re fighting solo. <Link href="/chapters" className="btn-link text-ink">Start or join a chapter</Link>
+                </p>
+              )}
+            </div>
+          </section>
+
+          <section aria-labelledby="assignment">
+            <h2 id="assignment" className="panel">This week</h2>
+            <div className="card-game p-4" style={{ background: "#fff4c2" }}>
+              {assignment ? (
+                <>
+                  <p className="game text-lg leading-tight">{assignment.title}</p>
+                  <p className="mt-1.5 text-sm font-medium">{assignment.body}</p>
+                  <p className="mt-3 text-sm">
+                    {done ? (
+                      <span className="chip bg-win text-white">Done</span>
+                    ) : (
+                      <Link href="/assignments" className="btn-link">Check it off for +{assignment.respect_reward}</Link>
+                    )}
+                  </p>
+                </>
+              ) : (
+                <p className="font-medium text-muted">No assignment posted this week.</p>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, color, dark }: { label: string; value: number; color: string; dark?: boolean }) {
+  return (
+    <div className="min-w-20 rounded-xl border-[3px] border-ink px-3 py-1.5" style={{ background: color, boxShadow: "3px 3px 0 #000" }}>
+      <dt className={`text-[0.65rem] font-bold ${dark ? "text-ink" : "text-white"}`}>{label}</dt>
+      <dd className={`game text-2xl leading-none tabular-nums ${dark ? "text-ink" : "text-white"}`}>{value}</dd>
+    </div>
+  );
+}

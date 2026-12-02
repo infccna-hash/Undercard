@@ -1,0 +1,316 @@
+/**
+ * Undercard combat engine.
+ *
+ * Pure, deterministic, framework-free. Both the server (to resolve rounds)
+ * and the client (to explain matchups) import from here, so the rules live
+ * in exactly one place. Tests: engine.test.ts
+ *
+ * Each round both fighters lock in a move without seeing the other's.
+ * Five moves, every move beats two and loses to two:
+ *
+ *   strike  beats grapple, heavy   (fast hands interrupt slow commitments)
+ *   heavy   beats block, grapple   (breaks a guard, shrugs off a clinch)
+ *   block   beats strike, feint    (absorbs jabs, refuses to bite)
+ *   grapple beats block, feint     (walks through a guard, catches a fake)
+ *   feint   beats strike, heavy    (baits the swing, punishes the overreach)
+ */
+
+export const MOVES = ["strike", "heavy", "block", "grapple", "feint"] as const;
+export type Move = (typeof MOVES)[number];
+
+export interface MoveInfo {
+  label: string;
+  cost: number; // stamina spent
+  damage: number; // damage dealt when this move wins the exchange
+  blurb: string;
+}
+
+export const MOVE_INFO: Record<Move, MoveInfo> = {
+  strike: { label: "Strike", cost: 10, damage: 12, blurb: "Quick and cheap. Beats grapple and heavy." },
+  heavy: { label: "Heavy", cost: 25, damage: 24, blurb: "Big swing, big cost. Beats block and grapple." },
+  block: { label: "Block", cost: 5, damage: 6, blurb: "Cover up and counter. Beats strike and feint." },
+  grapple: { label: "Grapple", cost: 15, damage: 14, blurb: "Close the distance. Beats block and feint." },
+  feint: { label: "Feint", cost: 10, damage: 10, blurb: "Show one thing, do another. Beats strike and heavy." },
+};
+
+export const BEATS: Record<Move, readonly Move[]> = {
+  strike: ["grapple", "heavy"],
+  heavy: ["block", "grapple"],
+  block: ["strike", "feint"],
+  grapple: ["block", "feint"],
+  feint: ["strike", "heavy"],
+};
+
+/** Damage each fighter takes when both pick the same move. */
+const MIRROR_DAMAGE: Record<Move, number> = {
+  strike: 8,
+  heavy: 16,
+  grapple: 6,
+  block: 0,
+  feint: 0,
+};
+
+export const RULES = {
+  baseHp: 100,
+  hpPerBruise: 4,
+  minMaxHp: 60,
+  maxBruises: 10,
+  bruiseHealHours: 8,
+  maxStamina: 100,
+  staminaRegen: 15,
+  maxRounds: 12,
+  forfeitHours: 24,
+  eloK: 32,
+  startingRespect: 1000,
+} as const;
+
+export interface FighterState {
+  hp: number;
+  maxHp: number;
+  stamina: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* Skills: small, permanent edges. Two can be equipped at a time.      */
+/* Each house fighter teaches one, the first time you beat them.       */
+/* Balance: scripts/skill-sim.mts checks every single skill and every  */
+/* pair against an unskilled opponent of equal play.                   */
+/* ------------------------------------------------------------------ */
+
+export const SKILLS = [
+  "iron_guard",
+  "heavy_hands",
+  "clinch_master",
+  "slippery",
+  "quick_jab",
+  "deep_lungs",
+  "thick_skin",
+  "finisher",
+] as const;
+export type Skill = (typeof SKILLS)[number];
+export const MAX_EQUIPPED = 2;
+
+export const SKILL_INFO: Record<Skill, { label: string; blurb: string; teacher: string }> = {
+  iron_guard: { label: "Iron guard", blurb: "Your block counters for 9 instead of 6.", teacher: "the_wall" },
+  heavy_hands: { label: "Heavy hands", blurb: "Your heavy lands for 27 instead of 24.", teacher: "haymaker" },
+  clinch_master: { label: "Clinch master", blurb: "Your grapple lands for 17 instead of 14.", teacher: "clinch_king" },
+  slippery: { label: "Slippery", blurb: "When a feint goes wrong, you take 4 less damage.", teacher: "the_liar" },
+  quick_jab: { label: "Quick jab", blurb: "Your strike lands for 14 instead of 12.", teacher: "coin_flip" },
+  deep_lungs: { label: "Deep lungs", blurb: "Heavy costs 18 stamina instead of 25.", teacher: "old_timer" },
+  thick_skin: { label: "Thick skin", blurb: "Each bruise costs you 3 max health instead of 4.", teacher: "mirror_man" },
+  finisher: { label: "Finisher", blurb: "Deal 6 extra when your opponent is at 30% health or less.", teacher: "counterpunch" },
+};
+
+export function isSkill(v: unknown): v is Skill {
+  return typeof v === "string" && (SKILLS as readonly string[]).includes(v);
+}
+
+/** Cleans a stored loadout: known skills only, no repeats, at most two. */
+export function loadout(skills: readonly string[] | null | undefined): Skill[] {
+  return [...new Set((skills ?? []).filter(isSkill))].slice(0, MAX_EQUIPPED);
+}
+
+export function moveCost(move: Move, skills: readonly Skill[] = []): number {
+  if (move === "heavy" && skills.includes("deep_lungs")) return 18;
+  return MOVE_INFO[move].cost;
+}
+
+export function staminaRegen(_skills: readonly Skill[] = []): number {
+  return RULES.staminaRegen;
+}
+
+/** Damage this move deals when it wins the exchange (or lands on a stumbling opponent). */
+export function moveDamage(move: Move, skills: readonly Skill[] = [], target?: FighterState): number {
+  let d = MOVE_INFO[move].damage;
+  if (move === "block" && skills.includes("iron_guard")) d += 3;
+  if (move === "heavy" && skills.includes("heavy_hands")) d += 3;
+  if (move === "grapple" && skills.includes("clinch_master")) d += 3;
+  if (move === "strike" && skills.includes("quick_jab")) d += 2;
+  if (skills.includes("finisher") && target && target.hp <= target.maxHp * 0.3) d += 6;
+  return d;
+}
+
+export type Exchange = "a" | "b" | "trade" | "standoff";
+
+export interface RoundResult {
+  /** What was actually thrown. A move the fighter couldn't afford becomes a stumble. */
+  moveA: Move | "stumble";
+  moveB: Move | "stumble";
+  damageToA: number;
+  damageToB: number;
+  exchange: Exchange;
+  narration: string;
+  after: { a: FighterState; b: FighterState };
+}
+
+export function maxHpFor(bruises: number): number {
+  const b = clamp(Math.floor(bruises), 0, RULES.maxBruises);
+  return Math.max(RULES.minMaxHp, RULES.baseHp - b * RULES.hpPerBruise);
+}
+
+export function freshFighter(bruises: number, skills: readonly Skill[] = []): FighterState {
+  // Thick skin: each bruise costs 3 max health instead of 4.
+  const maxHp = skills.includes("thick_skin")
+    ? Math.max(RULES.minMaxHp, RULES.baseHp - clamp(Math.floor(bruises), 0, RULES.maxBruises) * (RULES.hpPerBruise - 1))
+    : maxHpFor(bruises);
+  return { hp: maxHp, maxHp, stamina: RULES.maxStamina };
+}
+
+export function canAfford(state: FighterState, move: Move, skills: readonly Skill[] = []): boolean {
+  return state.stamina >= moveCost(move, skills);
+}
+
+export function affordableMoves(state: FighterState, skills: readonly Skill[] = []): Move[] {
+  return MOVES.filter((m) => canAfford(state, m, skills));
+}
+
+export function isMove(value: unknown): value is Move {
+  return typeof value === "string" && (MOVES as readonly string[]).includes(value);
+}
+
+/**
+ * Resolve one simultaneous exchange. Never mutates its inputs.
+ * Stamina is spent first, then damage applies, then both fighters regenerate.
+ */
+export function resolveRound(
+  a: FighterState,
+  b: FighterState,
+  pickA: Move,
+  pickB: Move,
+  skillsA: readonly Skill[] = [],
+  skillsB: readonly Skill[] = [],
+): RoundResult {
+  const moveA: Move | "stumble" = canAfford(a, pickA, skillsA) ? pickA : "stumble";
+  const moveB: Move | "stumble" = canAfford(b, pickB, skillsB) ? pickB : "stumble";
+
+  let damageToA = 0;
+  let damageToB = 0;
+  let exchange: Exchange;
+
+  if (moveA === "stumble" && moveB === "stumble") {
+    exchange = "standoff";
+  } else if (moveA === "stumble") {
+    exchange = "b";
+    damageToA = moveDamage(moveB as Move, skillsB, a);
+  } else if (moveB === "stumble") {
+    exchange = "a";
+    damageToB = moveDamage(moveA, skillsA, b);
+  } else if (moveA === moveB) {
+    const d = MIRROR_DAMAGE[moveA];
+    damageToA = d;
+    damageToB = d;
+    exchange = d > 0 ? "trade" : "standoff";
+  } else if (BEATS[moveA].includes(moveB)) {
+    exchange = "a";
+    damageToB = moveDamage(moveA, skillsA, b);
+    if (moveB === "feint" && skillsB.includes("slippery")) damageToB = Math.max(0, damageToB - 4);
+  } else {
+    exchange = "b";
+    damageToA = moveDamage(moveB, skillsB, a);
+    if (moveA === "feint" && skillsA.includes("slippery")) damageToA = Math.max(0, damageToA - 4);
+  }
+
+  const spentA = moveA === "stumble" ? 0 : moveCost(moveA, skillsA);
+  const spentB = moveB === "stumble" ? 0 : moveCost(moveB, skillsB);
+
+  const next = (s: FighterState, spent: number, dmg: number, skills: readonly Skill[]): FighterState => ({
+    maxHp: s.maxHp,
+    hp: Math.max(0, s.hp - dmg),
+    stamina: clamp(s.stamina - spent + staminaRegen(skills), 0, RULES.maxStamina),
+  });
+
+  return {
+    moveA,
+    moveB,
+    damageToA,
+    damageToB,
+    exchange,
+    narration: narrate(moveA, moveB, exchange),
+    after: { a: next(a, spentA, damageToA, skillsA), b: next(b, spentB, damageToB, skillsB) },
+  };
+}
+
+export type FightOutcome =
+  | { over: false }
+  | { over: true; winner: "a" | "b" | null; reason: "knockout" | "decision" | "double_knockout" };
+
+export function checkOutcome(a: FighterState, b: FighterState, roundsPlayed: number): FightOutcome {
+  const aDown = a.hp <= 0;
+  const bDown = b.hp <= 0;
+  if (aDown && bDown) return { over: true, winner: null, reason: "double_knockout" };
+  if (bDown) return { over: true, winner: "a", reason: "knockout" };
+  if (aDown) return { over: true, winner: "b", reason: "knockout" };
+  if (roundsPlayed >= RULES.maxRounds) {
+    // Decision on remaining HP as a share of max, so bruised fighters aren't penalised twice.
+    const pa = a.hp / a.maxHp;
+    const pb = b.hp / b.maxHp;
+    if (Math.abs(pa - pb) < 1e-9) return { over: true, winner: null, reason: "decision" };
+    return { over: true, winner: pa > pb ? "a" : "b", reason: "decision" };
+  }
+  return { over: false };
+}
+
+/** Standard Elo. score: 1 win, 0.5 draw, 0 loss, from A's point of view. */
+export function eloDelta(ratingA: number, ratingB: number, scoreA: 0 | 0.5 | 1): number {
+  const expected = 1 / (1 + 10 ** ((ratingB - ratingA) / 400));
+  return Math.round(RULES.eloK * (scoreA - expected));
+}
+
+/** Bruises left after `hoursElapsed` of healing. */
+export function healBruises(bruises: number, hoursElapsed: number): number {
+  const healed = Math.floor(Math.max(0, hoursElapsed) / RULES.bruiseHealHours);
+  return Math.max(0, bruises - healed);
+}
+
+/** Bruises gained from a finished fight. Everyone leaves marked; losers more so. */
+export function bruisesGained(result: "win" | "loss" | "draw"): number {
+  return result === "loss" ? 2 : 1;
+}
+
+export function addBruises(current: number, gained: number): number {
+  return clamp(current + gained, 0, RULES.maxBruises);
+}
+
+function clamp(n: number, lo: number, hi: number) {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+const LINES: Partial<Record<`${Move}>${Move}`, string>> = {
+  "strike>grapple": "caught the clinch attempt with a short jab",
+  "strike>heavy": "got there first while the big swing was still loading",
+  "heavy>block": "smashed straight through the guard",
+  "heavy>grapple": "shrugged off the clinch and landed a heavy one",
+  "block>strike": "ate the jab on the forearms and fired back",
+  "block>feint": "didn't bite on the fake and tagged the opening",
+  "grapple>block": "walked through the guard and dragged them down",
+  "grapple>feint": "ignored the fake and tied them up against the wall",
+  "feint>strike": "drew the jab and countered off it",
+  "feint>heavy": "showed a look, slipped the haymaker, and punished it",
+};
+
+/** Narration uses {A} and {B} as placeholders for the fighters' names. */
+export function fillNarration(text: string, nameA: string, nameB: string) {
+  return text.replaceAll("{A}", nameA).replaceAll("{B}", nameB);
+}
+
+function narrate(a: Move | "stumble", b: Move | "stumble", ex: Exchange): string {
+  if (a === "stumble" && b === "stumble") return "Both fighters are gassed. Nobody throws anything.";
+  if (a === "stumble") return `{A} is out of gas and stumbles. {B} ${verbFor(b as Move)}.`;
+  if (b === "stumble") return `{B} is out of gas and stumbles. {A} ${verbFor(a)}.`;
+  if (a === b) {
+    if (ex === "trade") return `Mirror ${MOVE_INFO[a].label.toLowerCase()}s. Both fighters take one.`;
+    return `Both ${a === "block" ? "cover up" : "fake"} and wait. Nothing lands.`;
+  }
+  if (ex === "a") return `{A} ${LINES[`${a}>${b}`]}.`;
+  return `{B} ${LINES[`${b}>${a}`]}.`;
+}
+
+function verbFor(m: Move): string {
+  return {
+    strike: "lands a clean strike",
+    heavy: "lands a heavy shot",
+    block: "pushes them off with a counter",
+    grapple: "takes them down",
+    feint: "makes them pay",
+  }[m];
+}

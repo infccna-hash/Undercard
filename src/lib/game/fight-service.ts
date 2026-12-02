@@ -1,0 +1,427 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Fight, FightMode, Profile } from "@/lib/types";
+import { botMoveFor, ghostIsReady } from "./opponents";
+import { awardScars } from "./scars";
+import { advanceCard } from "./cards";
+import { grantHouseSkill, usableSkills } from "./skills";
+import {
+  RULES,
+  addBruises,
+  bruisesGained,
+  canAfford,
+  checkOutcome,
+  eloDelta,
+  freshFighter,
+  healBruises,
+  isMove,
+  loadout,
+  resolveRound,
+  type FighterState,
+  type Move,
+} from "./engine";
+
+/**
+ * All fight state transitions. Callers must have verified who the user is;
+ * these functions verify what that user is allowed to do.
+ *
+ * Concurrency: two players can lock in at the same instant. Every transition
+ * is a conditional update (status / current_round must still match), and
+ * fight_rounds has (fight_id, round) as its primary key, so a round can only
+ * ever be resolved once.
+ */
+
+type Result = { ok: true } | { ok: false; error: string };
+const fail = (error: string): Result => ({ ok: false, error });
+
+const UNIQUE_VIOLATION = "23505";
+
+export function stateFor(f: Fight, side: "a" | "b"): FighterState {
+  return side === "a"
+    ? { hp: f.a_hp ?? 0, maxHp: f.a_max_hp ?? 0, stamina: f.a_stamina ?? 0 }
+    : { hp: f.b_hp ?? 0, maxHp: f.b_max_hp ?? 0, stamina: f.b_stamina ?? 0 };
+}
+
+export function sideOf(f: Fight, userId: string): "a" | "b" | null {
+  if (f.challenger_id === userId) return "a";
+  if (f.opponent_id === userId) return "b";
+  return null;
+}
+
+export function currentBruises(p: Profile) {
+  const hours = (Date.now() - new Date(p.bruises_at).getTime()) / 3_600_000;
+  return healBruises(p.bruises, hours);
+}
+
+async function loadFight(id: string) {
+  const db = createAdminClient();
+  const { data } = await db.from("fights").select("*").eq("id", id).maybeSingle<Fight>();
+  return data;
+}
+
+export async function createChallenge(challenger: Profile, opponentHandle: string): Promise<Result & { fightId?: string }> {
+  const db = createAdminClient();
+  const handle = opponentHandle.trim().toLowerCase().replace(/^@/, "");
+  const { data: opponent } = await db.from("profiles").select("*").eq("handle", handle).maybeSingle<Profile>();
+  if (!opponent) return fail(`No fighter goes by @${handle}.`);
+  if (opponent.id === challenger.id) return fail("You can't call yourself out.");
+  if (opponent.is_house) return fail(`${opponent.display_name ?? "House fighters"} only spars in The Basement. Head to the gym to fight them.`);
+
+  // Same-chapter fights are tagged so they show up on the chapter page.
+  const { data: memberships } = await db
+    .from("chapter_members")
+    .select("chapter_id, user_id")
+    .in("user_id", [challenger.id, opponent.id]);
+  const mine = memberships?.find((m) => m.user_id === challenger.id)?.chapter_id;
+  const theirs = memberships?.find((m) => m.user_id === opponent.id)?.chapter_id;
+
+  const { data, error } = await db
+    .from("fights")
+    .insert({
+      challenger_id: challenger.id,
+      opponent_id: opponent.id,
+      chapter_id: mine && mine === theirs ? mine : null,
+    })
+    .select("id")
+    .single();
+  if (error?.code === UNIQUE_VIOLATION) return fail(`You already have an open fight with @${handle}.`);
+  if (error) return fail("Couldn't send the challenge. Try again.");
+  return { ok: true, fightId: data.id };
+}
+
+export async function acceptChallenge(user: Profile, fightId: string): Promise<Result> {
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  if (!fight || fight.opponent_id !== user.id) return fail("That challenge isn't addressed to you.");
+  if (fight.status !== "pending") return fail("That challenge is no longer open.");
+
+  const { data: challenger } = await db.from("profiles").select("*").eq("id", fight.challenger_id).single<Profile>();
+  if (!challenger) return fail("The challenger's profile is gone.");
+
+  const [skA, skB] = await Promise.all([usableSkills(challenger), usableSkills(user)]);
+  const a = freshFighter(currentBruises(challenger), skA);
+  const b = freshFighter(currentBruises(user), skB);
+  const now = new Date().toISOString();
+
+  const { data } = await db
+    .from("fights")
+    .update({
+      status: "active",
+      a_skills: skA,
+      b_skills: skB,
+      current_round: 1,
+      a_hp: a.hp, a_max_hp: a.maxHp, a_stamina: a.stamina,
+      b_hp: b.hp, b_max_hp: b.maxHp, b_stamina: b.stamina,
+      accepted_at: now,
+      last_action_at: now,
+    })
+    .eq("id", fightId)
+    .eq("status", "pending")
+    .select("id");
+  return data?.length ? { ok: true } : fail("That challenge is no longer open.");
+}
+
+export async function closeChallenge(user: Profile, fightId: string, how: "declined" | "cancelled"): Promise<Result> {
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  const allowed = how === "declined" ? fight?.opponent_id === user.id : fight?.challenger_id === user.id;
+  if (!fight || !allowed) return fail("You can't do that to this challenge.");
+  const { data } = await db
+    .from("fights")
+    .update({ status: how, finished_at: new Date().toISOString() })
+    .eq("id", fightId)
+    .eq("status", "pending")
+    .select("id");
+  return data?.length ? { ok: true } : fail("That challenge is no longer open.");
+}
+
+export async function submitMove(user: Profile, fightId: string, move: string): Promise<Result> {
+  if (!isMove(move)) return fail("Pick a move.");
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  if (!fight) return fail("Fight not found.");
+  const side = sideOf(fight, user.id);
+  if (!side) return fail("You're not in this fight.");
+  if (fight.status !== "active") return fail("This fight isn't live.");
+  const practice = fight.mode === "house" || fight.mode === "ghost";
+  if (practice && side !== "a") return fail("Your ghost fights this one on its own.");
+  const mySkills = loadout(side === "a" ? fight.a_skills : fight.b_skills);
+  if (!canAfford(stateFor(fight, side), move, mySkills)) return fail("You don't have the stamina for that.");
+
+  const { error } = await db.from("fight_moves").insert({
+    fight_id: fight.id,
+    round: fight.current_round,
+    fighter_id: user.id,
+    move,
+  });
+  if (error?.code === UNIQUE_VIOLATION) return fail("You've already locked in this round.");
+  if (error) return fail("Couldn't lock in your move. Try again.");
+
+  await db.from("fights").update({ last_action_at: new Date().toISOString() }).eq("id", fight.id);
+
+  if (practice) {
+    // The house fighter or ghost answers at once, so the round resolves in this request.
+    const { data: opp } = await db.from("profiles").select("*").eq("id", fight.opponent_id).single<Profile>();
+    if (opp) {
+      const answer = await botMoveFor(fight, opp, stateFor(fight, "b"));
+      await db.from("fight_moves").insert({ fight_id: fight.id, round: fight.current_round, fighter_id: opp.id, move: answer });
+    }
+  }
+  await resolveIfReady(fight.id);
+  return { ok: true };
+}
+
+/**
+ * Start a practice fight: against a house fighter, or against a real player's ghost.
+ * It starts at once (no accept), and only the first one per opponent per 24 hours is rated.
+ */
+export async function startPracticeFight(
+  user: Profile,
+  opponentHandle: string,
+  mode: "house" | "ghost",
+): Promise<Result & { fightId?: string }> {
+  const db = createAdminClient();
+  const handle = opponentHandle.trim().toLowerCase().replace(/^@/, "");
+  const { data: opponent } = await db.from("profiles").select("*").eq("handle", handle).maybeSingle<Profile>();
+  if (!opponent) return fail(`No fighter goes by @${handle}.`);
+  if (opponent.id === user.id) return fail("You can't fight your own ghost. Yet.");
+  if (mode === "house" && !opponent.is_house) return fail("That's a real fighter. Call them out, or fight their ghost.");
+  if (mode === "ghost") {
+    if (opponent.is_house) return fail("House fighters don't leave ghosts.");
+    const { ready } = await ghostIsReady(opponent.id);
+    if (!ready) return fail(`${opponent.display_name ?? "@" + opponent.handle} hasn't fought enough rounds to leave a ghost yet.`);
+  }
+
+  // Resume a practice fight that's already running against this opponent.
+  const { data: running } = await db
+    .from("fights")
+    .select("id")
+    .eq("challenger_id", user.id)
+    .eq("opponent_id", opponent.id)
+    .eq("status", "active")
+    .eq("mode", mode)
+    .maybeSingle();
+  if (running) return { ok: true, fightId: running.id as string };
+
+  const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+  const { data: recentRated } = await db
+    .from("fights")
+    .select("id")
+    .eq("challenger_id", user.id)
+    .eq("opponent_id", opponent.id)
+    .eq("mode", mode)
+    .eq("status", "finished")
+    .eq("rated", true)
+    .gt("finished_at", since)
+    .limit(1);
+
+  const [skA, skB] = await Promise.all([usableSkills(user), usableSkills(opponent)]);
+  const a = freshFighter(currentBruises(user), skA);
+  const b = freshFighter(0, skB); // house fighters and ghosts start unmarked
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("fights")
+    .insert({
+      challenger_id: user.id,
+      opponent_id: opponent.id,
+      mode,
+      a_skills: skA,
+      b_skills: skB,
+      rated: !recentRated?.length,
+      status: "active",
+      current_round: 1,
+      a_hp: a.hp, a_max_hp: a.maxHp, a_stamina: a.stamina,
+      b_hp: b.hp, b_max_hp: b.maxHp, b_stamina: b.stamina,
+      accepted_at: now,
+      last_action_at: now,
+    })
+    .select("id")
+    .single();
+  if (error?.code === UNIQUE_VIOLATION) return startPracticeFight(user, opponentHandle, mode);
+  if (error) return fail("Couldn't start the fight. Try again.");
+  return { ok: true, fightId: data.id };
+}
+
+/** Walk away from a practice fight. It counts as a loss. */
+export async function throwInTowel(user: Profile, fightId: string): Promise<Result> {
+  const fight = await loadFight(fightId);
+  if (!fight || fight.challenger_id !== user.id) return fail("You can't do that here.");
+  if (fight.status !== "active" || (fight.mode !== "house" && fight.mode !== "ghost")) {
+    return fail("Only practice fights can be walked away from.");
+  }
+  const done = await finishFight(fight, "b", "towel", {}, fight.current_round);
+  return done ? { ok: true } : fail("This fight already ended.");
+}
+
+/** If both moves for the current round are in, resolve it. Safe to call repeatedly. */
+export async function resolveIfReady(fightId: string) {
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  if (!fight || fight.status !== "active") return;
+
+  const round = fight.current_round;
+  const { data: moves } = await db
+    .from("fight_moves")
+    .select("fighter_id, move")
+    .eq("fight_id", fight.id)
+    .eq("round", round);
+  const moveA = moves?.find((m) => m.fighter_id === fight.challenger_id)?.move as Move | undefined;
+  const moveB = moves?.find((m) => m.fighter_id === fight.opponent_id)?.move as Move | undefined;
+  if (!moveA || !moveB) return;
+
+  const r = resolveRound(stateFor(fight, "a"), stateFor(fight, "b"), moveA, moveB, loadout(fight.a_skills), loadout(fight.b_skills));
+
+  const { error: roundErr } = await db.from("fight_rounds").insert({
+    fight_id: fight.id,
+    round,
+    move_a: r.moveA,
+    move_b: r.moveB,
+    damage_to_a: r.damageToA,
+    damage_to_b: r.damageToB,
+    exchange: r.exchange,
+    narration: r.narration,
+    a_hp: r.after.a.hp,
+    b_hp: r.after.b.hp,
+    a_stamina: r.after.a.stamina,
+    b_stamina: r.after.b.stamina,
+  });
+  if (roundErr) return; // another request resolved this round first
+
+  const outcome = checkOutcome(r.after.a, r.after.b, round);
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    a_hp: r.after.a.hp, a_stamina: r.after.a.stamina,
+    b_hp: r.after.b.hp, b_stamina: r.after.b.stamina,
+    last_action_at: now,
+  };
+
+  if (!outcome.over) {
+    patch.current_round = round + 1;
+    await db.from("fights").update(patch).eq("id", fight.id).eq("current_round", round).eq("status", "active");
+    return;
+  }
+
+  const winnerSide = outcome.winner;
+  await finishFight(fight, winnerSide, outcome.reason, patch, round);
+}
+
+/** A fighter who has locked in can claim the win if the other side goes silent. */
+export async function claimForfeit(user: Profile, fightId: string): Promise<Result> {
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  if (!fight) return fail("Fight not found.");
+  const side = sideOf(fight, user.id);
+  if (!side || fight.status !== "active") return fail("You can't claim this fight.");
+  if (fight.mode === "house" || fight.mode === "ghost") return fail("Practice fights answer straight away.");
+
+  const { data: moves } = await db
+    .from("fight_moves")
+    .select("fighter_id")
+    .eq("fight_id", fight.id)
+    .eq("round", fight.current_round);
+  const iMoved = moves?.some((m) => m.fighter_id === user.id);
+  const theyMoved = moves?.some((m) => m.fighter_id !== user.id);
+  if (!iMoved || theyMoved) return fail("Lock in your move first, then wait for them.");
+  if (forfeitAvailableAt(fight).getTime() > Date.now()) return fail("They still have time to answer.");
+
+  const done = await finishFight(fight, side, "forfeit", {}, fight.current_round);
+  return done ? { ok: true } : fail("This fight already ended.");
+}
+
+export function forfeitAvailableAt(fight: Fight) {
+  return new Date(new Date(fight.last_action_at).getTime() + RULES.forfeitHours * 3_600_000);
+}
+
+async function finishFight(
+  fight: Fight,
+  winner: "a" | "b" | null,
+  reason: NonNullable<Fight["end_reason"]>,
+  patch: Record<string, unknown>,
+  round: number,
+): Promise<boolean> {
+  const db = createAdminClient();
+  const { data: people } = await db
+    .from("profiles")
+    .select("*")
+    .in("id", [fight.challenger_id, fight.opponent_id]);
+  const pa = people?.find((p) => p.id === fight.challenger_id) as Profile | undefined;
+  const pb = people?.find((p) => p.id === fight.opponent_id) as Profile | undefined;
+  if (!pa || !pb) return false;
+
+  const { deltaA, deltaB } = respectChange(fight.mode, fight.rated, pa, pb, winner);
+
+  // Only the request that flips the fight to finished applies the stats.
+  const { data: flipped } = await db
+    .from("fights")
+    .update({
+      ...patch,
+      status: "finished",
+      winner_id: winner === "a" ? pa.id : winner === "b" ? pb.id : null,
+      end_reason: reason,
+      respect_delta_a: deltaA,
+      respect_delta_b: deltaB,
+      finished_at: new Date().toISOString(),
+    })
+    .eq("id", fight.id)
+    .eq("status", "active")
+    .eq("current_round", round)
+    .select("id");
+  if (!flipped?.length) return false;
+
+  const resultFor = (side: "a" | "b") => (winner === null ? "draw" : winner === side ? "win" : "loss");
+  const practice = fight.mode === "house" || fight.mode === "ghost";
+
+  if (!practice) {
+    for (const [p, side, delta] of [[pa, "a", deltaA], [pb, "b", deltaB]] as const) {
+      const res = resultFor(side);
+      await db.rpc("apply_fight_stats", {
+        p_user_id: p.id,
+        p_respect_delta: delta,
+        p_win: res === "win" ? 1 : 0,
+        p_loss: res === "loss" ? 1 : 0,
+        p_draw: res === "draw" ? 1 : 0,
+        p_bruises_gained: bruisesGained(res),
+      });
+    }
+  } else {
+    // Practice: the challenger takes respect and bruises, but it isn't on their fight record.
+    await db.rpc("apply_fight_stats", {
+      p_user_id: pa.id,
+      p_respect_delta: deltaA,
+      p_win: 0, p_loss: 0, p_draw: 0,
+      p_bruises_gained: bruisesGained(resultFor("a")),
+    });
+    if (fight.mode === "ghost") {
+      const res = resultFor("b");
+      await db.rpc("apply_ghost_stats", {
+        p_user_id: pb.id,
+        p_respect_delta: deltaB,
+        p_win: res === "win" ? 1 : 0,
+        p_loss: res === "loss" ? 1 : 0,
+      });
+    }
+  }
+
+  const finished = { ...fight, ...patch, status: "finished", end_reason: reason } as Fight;
+  await awardScars(finished, winner, pa, pb);
+  // Beating a house fighter for the first time teaches you their skill.
+  if (fight.mode === "house" && winner === "a") await grantHouseSkill(pa.id, pb);
+  if (fight.card_id) await advanceCard(finished, winner === "a" ? pa.id : winner === "b" ? pb.id : null);
+  return true;
+}
+
+/** Respect change by fight type. Practice fights move a quarter as much, and only when rated. */
+export function respectChange(mode: FightMode, rated: boolean, pa: Profile, pb: Profile, winner: "a" | "b" | null) {
+  const scoreA = winner === "a" ? 1 : winner === "b" ? 0 : 0.5;
+  const fullA = eloDelta(pa.respect, pb.respect, scoreA);
+  const fullB = eloDelta(pb.respect, pa.respect, (1 - scoreA) as 0 | 0.5 | 1);
+  if (mode === "live" || mode === "card") return { deltaA: fullA, deltaB: fullB };
+  if (!rated) return { deltaA: 0, deltaB: 0 };
+  const quarter = (n: number) => Math.round(n / 4);
+  return { deltaA: quarter(fullA), deltaB: mode === "ghost" ? quarter(fullB) : 0 };
+}
+
+/** Bruises a profile carries right now, after healing. For display. */
+export function bruisesNow(p: Profile) {
+  return addBruises(currentBruises(p), 0);
+}
