@@ -1,0 +1,34 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { sfx } from "@/lib/audio/sound";
+
+/** Unread count, kept live over Realtime (RLS only sends your own rows). */
+export function InboxBell({ userId, unread }: { userId: string; unread: number }) {
+  const [n, setN] = useState(unread);
+  const router = useRouter();
+  useEffect(() => setN(unread), [unread]);
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`inbox:${userId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, () => {
+        setN((x) => x + 1);
+        sfx("bell");
+        router.refresh();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, router]);
+  return (
+    <Link href="/inbox" aria-label={n ? `Inbox, ${n} unread` : "Inbox"} className="relative flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-ink bg-card hover:bg-volt-soft">
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden><path d="M6 10a6 6 0 0112 0v4l2 3H4l2-3z" fill="#000" /><path d="M10 19a2 2 0 004 0" stroke="#000" strokeWidth="2" fill="none" /></svg>
+      {n ? <span className="game absolute -right-2 -top-2 min-w-5 rounded-full border-2 border-ink bg-p2 px-1 text-center text-[0.6rem] leading-4 text-white">{n > 9 ? "9+" : n}</span> : null}
+    </Link>
+  );
+}

@@ -2,6 +2,9 @@ import Link from "next/link";
 import { getViewer } from "@/lib/auth";
 import { signOut } from "@/app/actions/auth";
 import { FighterAvatar, RankBadge } from "@/components/game-ui";
+import { SoundControls } from "@/components/sound-controls";
+import { InboxBell } from "@/components/inbox-bell";
+import { PresencePing } from "@/components/presence-ping";
 
 const NAV = [
   { href: "/dashboard", label: "Fights" },
@@ -15,10 +18,14 @@ const NAV = [
 ];
 
 export async function SiteHeader() {
-  const { user, profile } = await getViewer();
+  const { supabase, user, profile } = await getViewer();
+  const { count: unread } = profile
+    ? await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", profile.id).is("read_at", null)
+    : { count: 0 };
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-4 py-2 sm:flex-nowrap sm:px-6 sm:py-2.5">
+        <div className="flex w-full items-center gap-3 sm:w-auto">
         <Link href={user ? "/dashboard" : "/"} className="group flex items-center gap-2" aria-label="Undercard home">
           <span
             className="game flex size-9 -rotate-6 items-center justify-center rounded-lg border-[3px] border-ink bg-p2 text-lg text-white transition-transform group-hover:rotate-0"
@@ -29,6 +36,12 @@ export async function SiteHeader() {
           </span>
           <span className="game text-2xl leading-none">Undercard</span>
         </Link>
+          <div className="ml-auto flex items-center gap-1.5 sm:ml-2">
+            {profile ? <InboxBell userId={profile.id} unread={unread ?? 0} /> : null}
+            <SoundControls />
+          </div>
+          {profile ? <PresencePing /> : null}
+        </div>
         {profile ? (
           <nav className="-mx-1 flex w-full flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] sm:mx-0 sm:w-auto sm:gap-1.5 sm:overflow-visible">
             {NAV.map((n) => (

@@ -7,6 +7,8 @@ import { FighterAvatar } from "@/components/game-ui";
 import { leaveChapter, removeMember, rotateInvite, updateChapter } from "@/app/actions/chapters";
 import { startCard } from "@/app/actions/daily";
 import { FightCardBracket } from "@/components/fight-card-bracket";
+import { WarPanel } from "@/components/war-panel";
+import { closeFinishedWars, warsFor } from "@/lib/game/wars";
 import { currentWeekStart } from "@/lib/week";
 import type { FightCard, FightCardMatch } from "@/lib/types";
 import { requireFighter } from "@/lib/auth";
@@ -51,6 +53,11 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
 
   const mine = members.find((m) => m.user_id === me.id);
   const isLeader = mine?.role === "leader";
+  await closeFinishedWars();
+  const wars = chapter.is_house ? [] : await warsFor(chapter.id);
+  const otherIds = [...new Set(wars.flatMap((w) => [w.chapter_a, w.chapter_b]))];
+  const { data: otherChapters } = otherIds.length ? await supabase.from("chapters").select("id, name, slug").in("id", otherIds) : { data: [] };
+  const others = new Map(((otherChapters ?? []) as Pick<Chapter, "id" | "name" | "slug">[]).map((c) => [c.id, c]));
 
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
@@ -88,6 +95,8 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
             )}
           </section>
         ) : null}
+
+        {!chapter.is_house ? <WarPanel chapter={chapter} wars={wars} others={others} isLeader={isLeader} /> : null}
 
         <section aria-labelledby="rules">
           <h2 id="rules" className="panel">House rules</h2>

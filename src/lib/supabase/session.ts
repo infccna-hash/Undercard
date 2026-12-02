@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/", "/login", "/auth"];
+// /r: public fight replays people share. /api/cron checks its own secret.
+const PUBLIC_PATHS = ["/", "/login", "/auth", "/r", "/api/cron"];
 
 /** Refreshes the auth cookie on every request and gates private pages. */
 export async function updateSession(request: NextRequest) {

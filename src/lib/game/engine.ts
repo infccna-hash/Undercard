@@ -105,6 +105,39 @@ export const SKILL_INFO: Record<Skill, { label: string; blurb: string; teacher: 
   finisher: { label: "Finisher", blurb: "Deal 6 extra when your opponent is at 30% health or less.", teacher: "counterpunch" },
 };
 
+/* ------------------------------------------------------------------ */
+/* Weekly rules: one twist for everyone, rotating every Monday.        */
+/* A fight keeps the rule it started under. They ride along in the     */
+/* same list as skills ("edges"), so every rule check lives here.      */
+/* Balance: scripts/combo-sim.mts runs its checks under every rule.    */
+/* ------------------------------------------------------------------ */
+
+export const WEEKLY_RULES = {
+  standard: { label: "Standard rules", blurb: "No twist this week. Back to basics." },
+  cheap_grapple: { label: "Clinch week", blurb: "Grapple costs 10 stamina instead of 15." },
+  jab_week: { label: "Jab week", blurb: "Strike lands for 14 instead of 12." },
+  counter_week: { label: "Counter week", blurb: "Counters hit twice as hard: +100% instead of +50%." },
+  flow_week: { label: "Flow week", blurb: "Flow bonuses double: +6 for two in a row, +12 for three." },
+  iron_week: { label: "Iron week", blurb: "Block counters for 10 instead of 6." },
+  second_wind: { label: "Second wind", blurb: "Recover 13 stamina a beat instead of 10." },
+  cheap_feint: { label: "Liar's week", blurb: "Feint costs 5 stamina instead of 10." },
+} as const;
+export type RuleKey = keyof typeof WEEKLY_RULES;
+export const RULE_KEYS = Object.keys(WEEKLY_RULES) as RuleKey[];
+/** A skill, or the week's rule. */
+export type Edge = Skill | RuleKey;
+
+export function isRuleKey(v: unknown): v is RuleKey {
+  return typeof v === "string" && v in WEEKLY_RULES;
+}
+
+/** The rule for the week starting on this Monday (YYYY-MM-DD). The order is fixed so players can plan. */
+export function ruleForWeek(weekStart: string): RuleKey {
+  const weeks = Math.floor(Date.parse(`${weekStart}T00:00:00Z`) / (7 * 86_400_000));
+  const order: RuleKey[] = ["standard", "cheap_grapple", "counter_week", "jab_week", "flow_week", "iron_week", "second_wind", "cheap_feint"];
+  return order[((weeks % order.length) + order.length) % order.length];
+}
+
 export function isSkill(v: unknown): v is Skill {
   return typeof v === "string" && (SKILLS as readonly string[]).includes(v);
 }
@@ -114,22 +147,36 @@ export function loadout(skills: readonly string[] | null | undefined): Skill[] {
   return [...new Set((skills ?? []).filter(isSkill))].slice(0, MAX_EQUIPPED);
 }
 
-export function moveCost(move: Move, _skills: readonly Skill[] = []): number {
+/** A fighter's skills plus the fight's weekly rule, ready for the engine. */
+export function edgesFor(skills: readonly string[] | null | undefined, rule: string | null | undefined): Edge[] {
+  const sk: Edge[] = loadout(skills);
+  return isRuleKey(rule) && rule !== "standard" ? [...sk, rule] : sk;
+}
+
+export function moveCost(move: Move, edges: readonly Edge[] = []): number {
+  if (move === "grapple" && edges.includes("cheap_grapple")) return 10;
+  if (move === "feint" && edges.includes("cheap_feint")) return 5;
   return MOVE_INFO[move].cost;
 }
 
-export function staminaRegen(skills: readonly Skill[] = []): number {
-  void skills;
-  return RULES.staminaRegen;
+export function staminaRegen(edges: readonly Edge[] = []): number {
+  return edges.includes("second_wind") ? 13 : RULES.staminaRegen;
+}
+
+/** Extra share of a landed counter. */
+export function counterShare(edges: readonly Edge[] = []): number {
+  return COUNTER_MULTIPLIER + (edges.includes("ring_general") ? 0.5 : 0) + (edges.includes("counter_week") ? 0.5 : 0);
 }
 
 /** Damage this move deals when it wins the exchange (or lands on a stumbling opponent). */
-export function moveDamage(move: Move, skills: readonly Skill[] = [], target?: FighterState): number {
+export function moveDamage(move: Move, skills: readonly Edge[] = [], target?: FighterState): number {
   let d = MOVE_INFO[move].damage;
   if (move === "block" && skills.includes("iron_guard")) d += 3;
   if (move === "heavy" && skills.includes("heavy_hands")) d += 3;
   if (move === "grapple" && skills.includes("clinch_master")) d += 3;
   if (move === "strike" && skills.includes("quick_jab")) d += 2;
+  if (move === "strike" && skills.includes("jab_week")) d += 2;
+  if (move === "block" && skills.includes("iron_week")) d += 4;
   if (skills.includes("finisher") && target && target.hp <= target.maxHp * 0.3) d += 6;
   return d;
 }
@@ -152,17 +199,17 @@ export function maxHpFor(bruises: number): number {
   return Math.max(RULES.minMaxHp, RULES.baseHp - b * RULES.hpPerBruise);
 }
 
-export function freshFighter(bruises: number, skills: readonly Skill[] = []): FighterState {
+export function freshFighter(bruises: number, skills: readonly Edge[] = []): FighterState {
   // Thick skin: the first bruise costs nothing.
   const maxHp = skills.includes("thick_skin") ? maxHpFor(Math.max(0, bruises - 1)) : maxHpFor(bruises);
   return { hp: maxHp, maxHp, stamina: RULES.maxStamina };
 }
 
-export function canAfford(state: FighterState, move: Move, skills: readonly Skill[] = []): boolean {
+export function canAfford(state: FighterState, move: Move, skills: readonly Edge[] = []): boolean {
   return state.stamina >= moveCost(move, skills);
 }
 
-export function affordableMoves(state: FighterState, skills: readonly Skill[] = []): Move[] {
+export function affordableMoves(state: FighterState, skills: readonly Edge[] = []): Move[] {
   return MOVES.filter((m) => canAfford(state, m, skills));
 }
 
@@ -179,8 +226,8 @@ export function resolveRound(
   b: FighterState,
   pickA: Move,
   pickB: Move,
-  skillsA: readonly Skill[] = [],
-  skillsB: readonly Skill[] = [],
+  skillsA: readonly Edge[] = [],
+  skillsB: readonly Edge[] = [],
 ): RoundResult {
   const moveA: Move | "stumble" = canAfford(a, pickA, skillsA) ? pickA : "stumble";
   const moveB: Move | "stumble" = canAfford(b, pickB, skillsB) ? pickB : "stumble";
@@ -215,7 +262,7 @@ export function resolveRound(
   const spentA = moveA === "stumble" ? 0 : moveCost(moveA, skillsA);
   const spentB = moveB === "stumble" ? 0 : moveCost(moveB, skillsB);
 
-  const next = (s: FighterState, spent: number, dmg: number, skills: readonly Skill[]): FighterState => ({
+  const next = (s: FighterState, spent: number, dmg: number, skills: readonly Edge[]): FighterState => ({
     maxHp: s.maxHp,
     hp: Math.max(0, s.hp - dmg),
     stamina: clamp(s.stamina - spent + staminaRegen(skills), 0, RULES.maxStamina),
@@ -308,7 +355,7 @@ export function namedComboFor(combo: readonly Move[]): NamedCombo | null {
   return null;
 }
 
-export function comboCost(combo: readonly Move[], skills: readonly Skill[] = []) {
+export function comboCost(combo: readonly Move[], skills: readonly Edge[] = []) {
   return combo.reduce((s, m) => s + moveCost(m, skills), 0);
 }
 
@@ -352,8 +399,8 @@ export function resolveTurn(
   b: FighterState,
   comboA: readonly Move[],
   comboB: readonly Move[],
-  skillsA: readonly Skill[] = [],
-  skillsB: readonly Skill[] = [],
+  skillsA: readonly Edge[] = [],
+  skillsB: readonly Edge[] = [],
   carry: TurnCarry = { counterA: false, counterB: false },
   beatsBefore = 0,
 ): TurnResult {
@@ -380,11 +427,11 @@ export function resolveTurn(
       if (!won) continue;
       const base = side === "a" ? r.damageToB : r.damageToA;
       const streak = side === "a" ? streakA : streakB;
-      let extra = FLOW_BONUS[Math.min(streak, 3) - 1] ?? 0;
+      const sideEdges = side === "a" ? skillsA : skillsB;
+      let extra = (FLOW_BONUS[Math.min(streak, 3) - 1] ?? 0) * (sideEdges.includes("flow_week") ? 2 : 1);
       if (extra) tags.push({ kind: "flow", side, streak });
       if (hadCounter) {
-        const sk = side === "a" ? skillsA : skillsB;
-        extra += Math.floor(base * (sk.includes("ring_general") ? 1 : COUNTER_MULTIPLIER));
+        extra += Math.floor(base * counterShare(sideEdges));
         tags.push({ kind: "counter", side });
       }
       const combo = named[side];

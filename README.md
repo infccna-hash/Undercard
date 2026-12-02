@@ -44,13 +44,41 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 
 Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, Auth, Realtime, RLS), Tailwind CSS 4, Vitest.
 
+### Coming back (`/inbox`, the dashboard, every fight)
+
+- **Notifications**: your turn, a challenge, an acceptance, a result, your ghost's fights, a taunt, your intel file going around, grudge and war offers, a season finish. An inbox with a live unread bell, plus optional web push to phone or desktop (needs VAPID keys). Every notification is keyed, so nothing arrives twice.
+- **Quick fights**: the dashboard shows who's in the gym right now. One tap sends a quick fight: one minute a turn, with a visible clock. A quick challenge goes cold after ten minutes.
+- **Shorter clocks for newcomers**: if either fighter has fewer than five real fights, they get 12 hours a turn instead of 24.
+- **Weekly rule**: one twist for everyone, rotating each Monday in a fixed order (Clinch week, Counter week, Jab week, Flow week, Iron week, Second wind, Liar's week, then standard). A fight keeps the rule it started under. `npm run sim:combos` runs every balance check under every rule; Heavy week was cut because no version of it passed.
+- **Seasons**: every calendar month. Standings are respect gained in real fights that month, so everyone starts level without anyone's all-time respect being reset. The top three go in the Chronicle when the month ends.
+- **Taunts**: the winner of a real fight can leave the loser one line from a fixed list.
+- **Grudge matches**: after three real fights between the same two people, either can offer a best-of-three. Games start one after another, sides alternate, first to two wins takes a scar and a Chronicle entry.
+- **Chapter wars**: a leader declares on another chapter; if their leader accepts, it runs 48 hours and every real fight between the two chapters scores for the winner's side. The top scorer on the winning side gets the War hero scar.
+- **Watch and predict**: anyone not in a real fight can call who takes the next turn. Right calls count as reads on your profile. They never touch respect, so there's nothing to farm.
+- **Shareable replays**: a finished fight has a public replay page (`/r/<id>`) with the animated final turn, every turn's moves, a link-preview image for WhatsApp and friends, and a join button. Share from the fight page: native share sheet, WhatsApp or copy link.
+- **Mentors**: a fighter with ten real wins can vouch for someone who hasn't had a real fight. When the newcomer wins their first one (not against their mentor), both get a scar.
+- **Sound**: fight sound effects (every move has its own hit, plus counters, combos, the crowd and the bell) and an original big-beat theme, "Down the Stairs". It's all synthesised in the browser with the Web Audio API: no audio files, nothing licensed. Two toggles in the header; music is off until you turn it on.
+
+### How results flow (and the audit fixes)
+
+`settle_turn()` in the database is the only thing that moves a fight forward. In one transaction it logs the turn's beats, writes the fight's new state, applies both fighters' stats when the fight ends, and records an event in the `events` outbox. If any part fails, nothing changes and the turn can simply be played again; if someone else got there first, it returns false. Everything that follows from a result (scars, skills, fight cards, pages and the Chronicle, predictions, grudges, wars, mentors, notifications) runs from the outbox in `src/lib/game/outbox.ts`: straight after each request, and again from `/api/cron` for anything a crashed request left behind. Handlers are idempotent.
+
+That fixes the audit's UC-01 to UC-04, and the audit tests are now regression tests for them:
+
+- **UC-01**: internal stat functions are locked to the service role.
+- **UC-02**: a failed turn no longer jams the fight.
+- **UC-03**: settlement is all or nothing across both fighters.
+- **UC-04**: a forfeit and a late move can no longer both win.
+
 ## Run it
 
 1. **Create a Supabase project** at supabase.com (free tier is fine).
-2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`), then `supabase/seed.sql`.
+2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`), then `supabase/seed.sql`.
    With the Supabase CLI instead: `supabase link` then `supabase db push`, and run the seed.
 3. **Configure env.** `cp .env.example .env.local` and fill in values from Project Settings > API.
    `SUPABASE_SERVICE_ROLE_KEY` is server-only. Never expose it to the browser.
+   Optional: `VAPID_*` keys for push notifications (`npx web-push generate-vapid-keys`), and `CRON_SECRET` for `/api/cron`.
+   `vercel.json` schedules the cron every 10 minutes; on Vercel's Hobby plan crons run at most daily, which is fine because every request already runs the outbox and wars and seasons also close when their pages load.
 4. **Auth settings.** In Authentication > URL Configuration set the Site URL to your app URL and add
    `http://localhost:3000/auth/callback` (and your production equivalent) to Redirect URLs.
    For quick local testing you can turn off "Confirm email" so sign-up logs you straight in.
@@ -69,7 +97,7 @@ Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, 
 | `npm test` | All tests: engine, house fighters and ghosts, the daily loop against an in-memory Supabase, and the audit suite |
 | `npm run audit` | The security and gameplay audit tests only |
 | `npm run sim` | Combat balance simulation (152,100 fights) |
-| `npm run sim:combos` | Combo balance: fixed combos must be exploitable, mixed play capped vs random, seats even |
+| `npm run sim:combos` | Combo balance under the standard rules and every weekly rule: fixed combos must be exploitable, mixed play capped vs random, seats even |
 | `npm run sim:skills` | Skill balance check (296,000 fights); exits non-zero if a skill or pair is too strong |
 | `npm run db:check` | Applies the migration to an in-memory Postgres and checks the RLS rules (hidden moves, no self-editing respect) |
 | `npm run typecheck` | TypeScript |
@@ -89,6 +117,12 @@ src/
   lib/game/rumours.ts       Rumours, grading and tip records
   lib/game/skills.ts        Owning, equipping and teaching skills
   lib/game/offers.ts        Gifts and trades of files and lessons
+  lib/game/outbox.ts        The outbox: every side effect of a result, retried until done
+  lib/game/{grudges,wars,mentors,predictions,taunts,seasons,presence}.ts
+  lib/notify/               Inbox notifications and web push
+  lib/audio/                Synthesised fight sounds and the theme
+  app/inbox, app/r/[id]     Inbox; public shareable replays
+  app/api/cron              Housekeeping (outbox retries, wars, seasons)
   app/intel, app/loadout    The street: files, rumours, deals; your skills
   lib/daily.ts              Rival, tonight's card, morning report
   app/gym                   The Basement
@@ -106,7 +140,7 @@ supabase/
 
 **Security model.** The browser only ever *reads*, through row level security. Every write goes through a server action that checks the signed-in user and then writes with the service role. That keeps the rules in one TypeScript file instead of half in SQL. The one secret in the game, your opponent's move, is protected by an RLS policy on `fight_moves` that only returns your own rows; moves become public in `fight_rounds` once both are in.
 
-**Concurrency.** Both players can lock in at the same moment. `fight_rounds` is keyed on `(fight_id, round)` so a round resolves exactly once, and every state change is a conditional update on `status` / `current_round`, so stats are applied once per fight.
+**Concurrency.** Both players can lock in at the same moment. `fight_rounds` is keyed on `(fight_id, round)` and `settle_turn()` only moves a fight whose `status` and `current_round` still match, all inside one transaction, so a turn resolves exactly once and stats are applied exactly once.
 
 ## Tuning
 
@@ -114,8 +148,6 @@ Everything lives in `RULES`, `MOVE_INFO`, `FLOW_BONUS`, `COUNTER_MULTIPLIER` and
 
 ## Good next steps
 
-- Fix the audit's critical findings first (atomic settlement, locked-down internal functions). Practice fights and fight cards settle through the same code path.
-- Push / email notifications when it's your turn, a ghost fight lands, or a fight card match opens (outbox pattern, see the audit).
-- Fighter styles: small passive perks unlocked by respect (e.g. cheaper feints).
-- Spectator reactions on finished fights.
-- Rate limiting on challenges and practice fights.
+- The audit's remaining findings, in its order: rate limiting on challenges and invite codes (UC-08), respect farming (UC-07), challenge expiry for regular challenges (UC-09), chapter governance (UC-10), bruise healing (UC-11).
+- Email as a second notification channel (the outbox already has every event).
+- A video export of a replay (the public replay page and link preview cover sharing today).

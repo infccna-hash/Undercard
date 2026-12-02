@@ -27,6 +27,8 @@ beforeEach(async () => {
 const TABLES = [
   "profiles", "chapters", "chapter_members", "chapter_invites", "fights",
   "fight_moves", "fight_rounds", "assignments", "assignment_completions",
+  "events", "notifications", "push_subscriptions", "fight_taunts", "grudges", "chapter_wars",
+  "war_points", "predictions", "mentorships", "season_awards", "lore_unlocks", "chronicle",
 ];
 
 describe("VERIFIED RLS blocks every direct write, even with Supabase's table grants", () => {
@@ -64,11 +66,17 @@ describe("VERIFIED hidden information stays hidden", () => {
     expect((seenByA.data as unknown[]).length).toBe(1);
   });
 
-  it("realtime only publishes fights and fight_rounds, never fight_moves", async () => {
+  it("realtime publishes fights, fight_rounds and the (RLS-scoped) inbox, never fight_moves", async () => {
     const rows = await h.sql<{ tablename: string }>(
       `select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by 1`,
     );
-    expect(rows.map((r) => r.tablename)).toEqual(["fight_rounds", "fights"]);
+    expect(rows.map((r) => r.tablename)).toEqual(["fight_rounds", "fights", "notifications"]);
+  });
+
+  it("each fighter's inbox is private", async () => {
+    await h.sql(`insert into notifications (user_id, kind, title, dedupe) values ($1, 'x', 'for a', 'k1')`, [a.id]);
+    expect((await h.as(b.id).from("notifications").select("*")).data).toEqual([]);
+    expect(((await h.as(a.id).from("notifications").select("*")).data as unknown[]).length).toBe(1);
   });
 
   it("invite codes are readable only by members", async () => {

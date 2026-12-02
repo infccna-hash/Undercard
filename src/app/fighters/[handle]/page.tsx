@@ -16,6 +16,12 @@ import { healBruises, maxHpFor } from "@/lib/game/engine";
 import { name } from "@/lib/format";
 import { isHourOpen, orderRank } from "@/lib/cult";
 import { OrderBadge, VowForm, VowQuote } from "@/components/cult-ui";
+import { grudgeStatus, GRUDGE_AFTER } from "@/lib/game/grudges";
+import { readsFor } from "@/lib/game/predictions";
+import { canMentor, isUnblooded, MENTOR_MIN_WINS } from "@/lib/game/mentors";
+import { isOnline } from "@/lib/game/presence";
+import { offerGrudgeAction, quickFight, vouchAction } from "@/app/actions/social";
+import type { Mentorship } from "@/lib/types";
 import { fightsFor, profilesById } from "@/lib/queries";
 import type { Chapter, Profile } from "@/lib/types";
 
@@ -49,6 +55,13 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
   const isMe = fighter.id === me.id;
   const bruises = healBruises(fighter.bruises, (Date.now() - new Date(fighter.bruises_at).getTime()) / 3_600_000);
   const total = fighter.wins + fighter.losses + fighter.draws;
+  const [grudge, reads, { data: mentorship }] = await Promise.all([
+    !fighter.is_house && fighter.id !== me.id ? grudgeStatus(me.id, fighter.id) : Promise.resolve(null),
+    fighter.is_house ? Promise.resolve({ correct: 0, total: 0 }) : readsFor(fighter.id),
+    supabase.from("mentorships").select("*").eq("mentee_id", fighter.id).in("status", ["offered", "active", "completed"]).maybeSingle<Mentorship>(),
+  ]);
+  const mentorPeople = mentorship ? await profilesById(supabase, [mentorship.mentor_id]) : new Map();
+  const online = !fighter.is_house && isOnline(fighter);
   const standing = orderRank({
     fought: total > 0 || scars.length > 0 || allFights.some((f) => f.status === "finished"),
     scars: scars.length,
@@ -72,6 +85,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
         {fighter.vow ? <VowQuote vow={fighter.vow} at={fighter.vow_at} /> : null}
         {isMe && !fighter.vow ? <VowForm /> : null}
         <p className="mt-3 text-muted">
+          {online ? <span className="mr-2 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-win px-2 py-0.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-white" />In the gym now</span> : null}
           @{fighter.handle}
           {chapter ? (
             <>
@@ -84,7 +98,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
         <dl className="card-game mt-8 grid grid-cols-2 gap-6 p-5 sm:grid-cols-4">
           <Stat label="Respect" value={fighter.respect} sub={fighter.is_house ? "House fighter" : `Ranked #${(rankRes.count ?? 0) + 1}`} />
           <Stat label="Record" value={`${fighter.wins}–${fighter.losses}–${fighter.draws}`} sub="Wins, losses, draws" />
-          <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights`} />
+          <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights${reads.total ? `, ${reads.correct}/${reads.total} reads` : ""}`} />
           <div>
             <dt className="text-sm text-muted">Bruises</dt>
             <dd className="mt-2"><BruiseMeter bruises={bruises} /></dd>
@@ -136,7 +150,57 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                   <input type="hidden" name="handle" value={fighter.handle} />
                   <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
                 </ActionForm>
+                {online ? (
+                  <ActionForm action={quickFight} className="mt-2">
+                    <input type="hidden" name="handle" value={fighter.handle} />
+                    <SubmitButton variant="quiet" className="w-full" pending="…">Quick fight now (1 minute a turn)</SubmitButton>
+                  </ActionForm>
+                ) : null}
               </section>
+
+              {grudge ? (
+                <section className="card-game p-4" style={grudge.open ? { background: "#ffe0e3" } : undefined}>
+                  <h2 className="game text-lg">Grudge match</h2>
+                  {grudge.open ? (
+                    <p className="mt-1 text-sm font-medium">
+                      {grudge.open.status === "offered"
+                        ? grudge.open.a_id === me.id ? "Offer sent. Waiting on them." : "They offered. Answer it in your inbox."
+                        : `Running: ${grudge.open.a_id === me.id ? grudge.open.a_wins : grudge.open.b_wins}–${grudge.open.a_id === me.id ? grudge.open.b_wins : grudge.open.a_wins} to you. First to two.`}
+                    </p>
+                  ) : grudge.eligible ? (
+                    <>
+                      <p className="mt-1 text-sm font-medium">You&apos;ve fought {grudge.fights} times. Settle it: best of three, and it goes in the Chronicle.</p>
+                      <ActionForm action={offerGrudgeAction} className="mt-3">
+                        <input type="hidden" name="them" value={fighter.id} />
+                        <SubmitButton className="w-full" pending="…">Offer a grudge match</SubmitButton>
+                      </ActionForm>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-sm font-medium text-muted">Unlocks after {GRUDGE_AFTER} real fights between you ({grudge.fights} so far).</p>
+                  )}
+                </section>
+              ) : null}
+
+              {mentorship ? (
+                <p className="card-game p-4 text-sm font-medium">
+                  {name(mentorPeople.get(mentorship.mentor_id))} {mentorship.status === "completed" ? "vouched for them, and they delivered." : mentorship.status === "active" ? "is vouching for them." : "has offered to vouch for them."}
+                </p>
+              ) : isUnblooded(fighter) ? (
+                <section className="card-game p-4">
+                  <h2 className="game text-lg">Vouch for them</h2>
+                  <p className="mt-1 text-sm font-medium">
+                    New here. If they win their first real fight with you behind them, you both earn a scar.
+                  </p>
+                  {canMentor(me) ? (
+                    <ActionForm action={vouchAction} className="mt-3">
+                      <input type="hidden" name="mentee" value={fighter.id} />
+                      <SubmitButton variant="quiet" className="w-full" pending="…">Offer to vouch</SubmitButton>
+                    </ActionForm>
+                  ) : (
+                    <p className="mt-2 text-xs font-bold text-muted">You need {MENTOR_MIN_WINS} real wins to vouch for anyone.</p>
+                  )}
+                </section>
+              ) : null}
 
               <section className="card-game overflow-hidden">
                 <div className="flex items-center gap-3 border-b-[3px] border-ink bg-paper p-4">

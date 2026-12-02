@@ -9,14 +9,15 @@
  *     most of the field is fixed patterns; that's the skill the game rewards.
  *   - every fixed combo has a counter strategy that beats it (EXPLOIT_FLOOR)
  *   - going first gives no edge (random mirror within 0.45 to 0.55)
+ * The same checks run under every weekly rule (WEEKLY_RULES in the engine).
  * Prints JSON; exits 1 if a check fails.
  */
 import {
-  BEATS, MOVES, MOVE_INFO, NAMED_COMBOS, RULES, freshFighter, moveCost, resolveTurn,
-  type FighterState, type Move, type TurnCarry,
+  BEATS, MOVES, MOVE_INFO, NAMED_COMBOS, RULES, RULE_KEYS, edgesFor, freshFighter, moveCost, resolveTurn, staminaRegen,
+  type Edge, type FighterState, type Move, type RuleKey, type TurnCarry,
 } from "../src/lib/game/engine.ts";
 
-const N = Number(process.argv[2] ?? 300);
+const N = Number(process.argv[2] ?? 600);
 const VS_RANDOM_CEILING = 0.75;
 const EXPLOIT_FLOOR = 0.7;
 
@@ -36,15 +37,17 @@ type Strategy = (v: View, r: Rng) => Combo;
 
 const pick = <T,>(xs: readonly T[], r: Rng) => xs[Math.floor(r() * xs.length)];
 
+let EDGES: Edge[] = [];
+
 /** Builds a combo beat by beat, only choosing moves it can afford as stamina drains within the turn. */
 function build(v: View, chooser: (i: number, ok: Move[]) => Move): Combo {
   let st = v.me.stamina;
   const out: Move[] = [];
   for (let i = 0; i < 3; i++) {
-    const ok = MOVES.filter((m) => moveCost(m) <= st);
+    const ok = MOVES.filter((m) => moveCost(m, EDGES) <= st);
     const m = chooser(i, ok.length ? ok : ["block"]);
     out.push(m);
-    st = Math.min(RULES.maxStamina, st - Math.min(st, MOVE_INFO[m].cost) + RULES.staminaRegen);
+    st = Math.min(RULES.maxStamina, st - Math.min(st, moveCost(m, EDGES)) + staminaRegen(EDGES));
   }
   return out as Combo;
 }
@@ -92,7 +95,7 @@ function fight(sa: Strategy, sb: Strategy, r: Rng) {
   for (let turn = 0; turn < RULES.maxTurns; turn++) {
     const ca = sa({ me: a, oppTurns: tb, myTurns: ta }, r);
     const cb = sb({ me: b, oppTurns: ta, myTurns: tb }, r);
-    const t = resolveTurn(a, b, ca, cb, [], [], carry, beats);
+    const t = resolveTurn(a, b, ca, cb, EDGES, EDGES, carry, beats);
     ta.push(ca); tb.push(cb);
     beats += t.beats.length;
     combos += (t.landed.a ? 1 : 0) + (t.landed.b ? 1 : 0);
@@ -105,43 +108,54 @@ function fight(sa: Strategy, sb: Strategy, r: Rng) {
   throw new Error("fight did not end");
 }
 
-const r = rngFrom(20261202);
-const matrix: Record<string, Record<string, number>> = {};
-const field: Record<string, number> = {};
-let total = 0, turns = 0, kos = 0, combos = 0, counters = 0;
-for (const x of NAMES) {
-  matrix[x] = {};
-  let fs = 0;
-  for (const y of NAMES) {
-    let sc = 0;
-    for (let i = 0; i < N; i++) {
-      const f = fight(STRATS[x], STRATS[y], r);
-      sc += f.score; turns += f.turns; kos += f.ko ? 1 : 0; combos += f.combos; counters += f.counters; total++;
+function runUnder(rule: RuleKey, n: number) {
+  EDGES = edgesFor([], rule);
+  const r = rngFrom(20261202);
+  const matrix: Record<string, Record<string, number>> = {};
+  const field: Record<string, number> = {};
+  let total = 0, turns = 0, kos = 0, combos = 0, counters = 0;
+  for (const x of NAMES) {
+    matrix[x] = {};
+    let fs = 0;
+    for (const y of NAMES) {
+      let sc = 0;
+      for (let i = 0; i < n; i++) {
+        const f = fight(STRATS[x], STRATS[y], r);
+        sc += f.score; turns += f.turns; kos += f.ko ? 1 : 0; combos += f.combos; counters += f.counters; total++;
+      }
+      matrix[x][y] = +(sc / n).toFixed(3);
+      fs += sc / n;
     }
-    matrix[x][y] = +(sc / N).toFixed(3);
-    fs += sc / N;
+    field[x] = +(fs / NAMES.length).toFixed(3);
   }
-  field[x] = +(fs / NAMES.length).toFixed(3);
+  const failures: string[] = [];
+  for (const x of NAMES) if (matrix[x]["random"] > VS_RANDOM_CEILING) failures.push(`[${rule}] ${x} crushes random play ${matrix[x]["random"]}`);
+  for (const x of NAMES.filter((nm) => nm.startsWith("always-") || nm === "strike-spam")) {
+    const best = Math.max(...NAMES.map((y) => 1 - matrix[x][y]));
+    if (best < EXPLOIT_FLOOR) failures.push(`[${rule}] ${x} has no counter above ${EXPLOIT_FLOOR} (best ${best.toFixed(3)})`);
+  }
+  const mirror = matrix["random"]["random"];
+  if (mirror < 0.45 || mirror > 0.55) failures.push(`[${rule}] seat bias: random mirror ${mirror}`);
+  return {
+    fights: total,
+    avgTurns: +(turns / total).toFixed(2),
+    koRate: +(kos / total).toFixed(3),
+    namedCombosLandedPerFight: +(combos / total).toFixed(3),
+    countersPerFight: +(counters / total).toFixed(3),
+    randomMirror: mirror,
+    field: Object.fromEntries(Object.entries(field).sort((p, q) => q[1] - p[1])),
+    failures,
+    matrix,
+  };
 }
 
-const failures: string[] = [];
-for (const x of NAMES) if (matrix[x]["random"] > VS_RANDOM_CEILING) failures.push(`${x} crushes random play ${matrix[x]["random"]}`);
-for (const x of NAMES.filter((n) => n.startsWith("always-") || n === "strike-spam")) {
-  const best = Math.max(...NAMES.map((y) => 1 - matrix[x][y]));
-  if (best < EXPLOIT_FLOOR) failures.push(`${x} has no counter above ${EXPLOIT_FLOOR} (best ${best.toFixed(3)})`);
+const standard = runUnder("standard", N);
+const rules: Record<string, unknown> = {};
+const failures = [...standard.failures];
+for (const rule of RULE_KEYS.filter((k) => k !== "standard")) {
+  const res = runUnder(rule, N);
+  failures.push(...res.failures);
+  rules[rule] = { fights: res.fights, avgTurns: res.avgTurns, koRate: res.koRate, randomMirror: res.randomMirror, top: Object.entries(res.field).slice(0, 3) };
 }
-const mirror = matrix["random"]["random"];
-if (mirror < 0.45 || mirror > 0.55) failures.push(`seat bias: random mirror ${mirror}`);
-
-console.log(JSON.stringify({
-  fights: total,
-  avgTurns: +(turns / total).toFixed(2),
-  koRate: +(kos / total).toFixed(3),
-  namedCombosLandedPerFight: +(combos / total).toFixed(3),
-  countersPerFight: +(counters / total).toFixed(3),
-  randomMirror: mirror,
-  field: Object.fromEntries(Object.entries(field).sort((p, q) => q[1] - p[1])),
-  failures,
-  matrix,
-}, null, 1));
+console.log(JSON.stringify({ ...standard, failures, rules }, null, 1));
 process.exit(failures.length ? 1 : 0);

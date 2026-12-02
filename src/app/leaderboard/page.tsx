@@ -4,6 +4,8 @@ import { FighterAvatar, RankBadge } from "@/components/game-ui";
 import { requireFighter } from "@/lib/auth";
 import { name } from "@/lib/format";
 import type { Profile } from "@/lib/types";
+import { closeDueSeasons, previousSeason, seasonOf, seasonStandings } from "@/lib/game/seasons";
+import { profilesById } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Rankings" };
 
@@ -15,8 +17,10 @@ const PODIUM = [
   { place: 3, height: "h-16", color: "#f0a36b", order: "order-3" },
 ];
 
-export default async function Leaderboard() {
+export default async function Leaderboard({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const view = (await searchParams).view === "all" ? "all" : "season";
   const { supabase, profile: me } = await requireFighter();
+  if (view === "season") return <SeasonBoard me={me} supabase={supabase} />;
   const [{ data: fightersData }, { data: chapters }] = await Promise.all([
     supabase.from("profiles").select("*").eq("is_house", false).order("respect", { ascending: false }).limit(50),
     supabase.from("chapter_standings").select("*").gt("members", 0).order("avg_respect", { ascending: false }).limit(20),
@@ -29,6 +33,7 @@ export default async function Leaderboard() {
     <div className="grid gap-10 lg:grid-cols-[1fr_20rem]">
       <section aria-labelledby="fighters" className="min-w-0">
         <h1 id="fighters" className="display-pop text-5xl sm:text-6xl">Rankings</h1>
+        <Tabs view="all" />
 
         {top.length ? (
           <ol className="mt-10 grid grid-cols-3 items-end gap-2 sm:gap-4" aria-label="Top three">
@@ -98,6 +103,82 @@ export default async function Leaderboard() {
           <p className="card-game p-4 font-medium text-muted">No chapters yet.</p>
         )}
       </section>
+    </div>
+  );
+}
+
+function Tabs({ view }: { view: "season" | "all" }) {
+  const tab = (key: "season" | "all", label: string) => (
+    <Link
+      href={key === "season" ? "/leaderboard" : "/leaderboard?view=all"}
+      aria-current={view === key ? "page" : undefined}
+      className={`game rounded-xl border-[3px] border-ink px-3 py-1.5 text-sm ${view === key ? "bg-volt" : "bg-card hover:bg-volt-soft"}`}
+      style={{ boxShadow: "2px 2px 0 #000" }}
+    >
+      {label}
+    </Link>
+  );
+  return <nav aria-label="Ranking views" className="mt-4 flex gap-2">{tab("season", "This season")}{tab("all", "All time")}</nav>;
+}
+
+async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<ReturnType<typeof requireFighter>>["supabase"] }) {
+  await closeDueSeasons();
+  const season = seasonOf();
+  const last = previousSeason();
+  const [rows, { data: awards }] = await Promise.all([
+    seasonStandings(season, 50),
+    supabase.from("season_awards").select("*").eq("season", last.key).order("place", { ascending: true }),
+  ]);
+  const people = await profilesById(supabase, [...rows.map((r) => r.user_id), ...(awards ?? []).map((a) => a.user_id as string)]);
+  const daysLeft = Math.max(1, Math.ceil((season.end.getTime() - Date.now()) / 86_400_000));
+  return (
+    <div className="space-y-8">
+      <header>
+        <h1 className="display-pop text-5xl sm:text-6xl">Rankings</h1>
+        <Tabs view="season" />
+        <p className="mt-4 max-w-2xl font-medium">
+          The {season.label} season: respect gained in real fights this month. Everyone started level on the 1st.
+          {" "}{daysLeft} {daysLeft === 1 ? "day" : "days"} left; the top three go in the Chronicle.
+        </p>
+      </header>
+
+      {awards?.length ? (
+        <section aria-labelledby="last" className="card-game flex flex-wrap items-center gap-4 p-4" style={{ background: "#fff4c2" }}>
+          <h2 id="last" className="game text-base">{last.label}</h2>
+          {awards.map((a) => {
+            const p = people.get(a.user_id as string);
+            return (
+              <Link key={a.place as number} href={`/fighters/${p?.handle}`} className="flex items-center gap-2 font-bold hover:text-p2">
+                <span className="game text-lg">#{a.place as number}</span>
+                {p ? <FighterAvatar handle={p.handle} size={28} /> : null}
+                {name(p)}
+              </Link>
+            );
+          })}
+        </section>
+      ) : null}
+
+      {rows.length ? (
+        <ol className="card-game divide-y-2 divide-ink/10 overflow-hidden">
+          {rows.map((r, i) => {
+            const p = people.get(r.user_id);
+            if (!p) return null;
+            return (
+              <li key={r.user_id} className={`flex items-center gap-3 px-3 py-2.5 ${p.id === me.id ? "bg-volt-soft" : ""}`}>
+                <span className={`game w-8 text-center text-lg ${i < 3 ? "text-ink" : "text-muted"}`}>{i + 1}</span>
+                <FighterAvatar handle={p.handle} size={36} legend={!!p.legend_at} />
+                <span className="min-w-0 flex-1">
+                  <Link href={`/fighters/${p.handle}`} className="block truncate font-bold hover:text-p2">{name(p)}</Link>
+                  <span className="text-xs font-medium tabular-nums text-muted">{r.wins} wins from {r.fights}</span>
+                </span>
+                <span className={`game w-16 text-right tabular-nums ${r.gained >= 0 ? "text-win" : "text-blood"}`}>{r.gained >= 0 ? `+${r.gained}` : r.gained}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="card-game p-5 font-medium">Nobody has fought a real fight this month yet. The first win puts you on top.</p>
+      )}
     </div>
   );
 }

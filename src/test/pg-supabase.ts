@@ -213,6 +213,14 @@ class Query implements PromiseLike<Result> {
   eq(c: string, v: unknown) { return this.push((n) => `"${c}" = $${n}`, v); }
   gt(c: string, v: unknown) { return this.push((n) => `"${c}" > $${n}`, v); }
   lt(c: string, v: unknown) { return this.push((n) => `"${c}" < $${n}`, v); }
+  gte(c: string, v: unknown) { return this.push((n) => `"${c}" >= $${n}`, v); }
+  lte(c: string, v: unknown) { return this.push((n) => `"${c}" <= $${n}`, v); }
+  neq(c: string, v: unknown) { return this.push((n) => `"${c}" <> $${n}`, v); }
+  not(c: string, op: "is", v: null) {
+    void op; void v;
+    this.filters.push({ sql: "", params: [], make: () => `"${c}" is not null` } as Filter & { make: (n: number) => string });
+    return this;
+  }
   in(c: string, v: unknown[]) { return this.push((n) => `"${c}" = any($${n})`, v); }
   is(c: string, v: null) {
     void v;

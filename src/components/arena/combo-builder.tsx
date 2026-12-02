@@ -3,15 +3,18 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { lockIn } from "@/app/actions/fights";
+import { sfx } from "@/lib/audio/sound";
 import { Bolt, MOVE_COLOR, MoveIcon } from "@/components/game-ui";
 import {
   BEATS,
-  COUNTER_MULTIPLIER,
   MOVES,
   MOVE_INFO,
   NAMED_COMBOS,
   RULES,
-  loadout,
+  WEEKLY_RULES,
+  counterShare,
+  edgesFor,
+  isRuleKey,
   moveCost,
   moveDamage,
   namedComboFor,
@@ -32,6 +35,7 @@ export function ComboBuilder({
   skills = [],
   counterReady,
   discovered,
+  rule,
 }: {
   fightId: string;
   turn: number;
@@ -39,12 +43,15 @@ export function ComboBuilder({
   skills?: string[];
   counterReady: boolean;
   discovered: string[];
+  rule?: string | null;
 }) {
-  const sk = loadout(skills);
+  const sk = edgesFor(skills, rule);
+  const twist = isRuleKey(rule) && rule !== "standard" ? WEEKLY_RULES[rule] : null;
   const [slots, setSlots] = useState<(Move | null)[]>([null, null, null]);
   const [state, action] = useActionState(lockIn, null);
 
-  const add = (m: Move) =>
+  const add = (m: Move) => {
+    sfx("tap");
     setSlots((s) => {
       const i = s.indexOf(null);
       if (i === -1) return s;
@@ -52,6 +59,7 @@ export function ComboBuilder({
       next[i] = m;
       return next;
     });
+  };
   const clear = (i: number) => setSlots((s) => s.map((x, j) => (j === i ? null : x)));
 
   // Stamina projection: what's left before each beat.
@@ -72,7 +80,7 @@ export function ComboBuilder({
   const nextFree = slots.indexOf(null);
 
   return (
-    <form action={action} className="card-game-lg overflow-hidden" aria-labelledby="combo-heading">
+    <form action={action} onSubmit={() => sfx("lock")} className="card-game-lg overflow-hidden" aria-labelledby="combo-heading">
       <input type="hidden" name="fight_id" value={fightId} />
       {slots.map((m, i) => (m ? <input key={i} type="hidden" name="beat" value={m} /> : null))}
 
@@ -81,9 +89,16 @@ export function ComboBuilder({
         <p className="text-xs font-bold">Hidden until they throw theirs</p>
       </div>
 
+      {twist ? (
+        <p className="border-b-[3px] border-ink bg-bruise-soft px-4 py-1.5 text-sm font-bold">
+          <span className="game mr-2 rounded bg-bruise px-1.5 py-0.5 text-xs text-white">{twist.label}</span>
+          {twist.blurb}
+        </p>
+      ) : null}
+
       {counterReady ? (
         <p className="border-b-[3px] border-ink bg-p1 px-4 py-1.5 text-sm font-bold text-white">
-          Counter chance! If your first move lands, it hits {sk.includes("ring_general") ? "twice as hard" : `${Math.round(COUNTER_MULTIPLIER * 100)}% harder`}.
+          Counter chance! If your first move lands, it hits {Math.round(counterShare(sk) * 100)}% harder.
         </p>
       ) : null}
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { drainEvents, emit } from "./outbox";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightRound, Profile } from "@/lib/types";
 import { buildGhostModel, ghostTells, type GhostModel } from "./bots";
@@ -124,7 +125,14 @@ export async function shareIntel(from: Pick<Profile, "id">, toId: string, target
     fights: file.fights,
     observed_until: file.observedUntil,
   });
-  return error ? { ok: false, error: "Couldn't pass the file on. Try again." } : { ok: true };
+  if (error) return { ok: false, error: "Couldn't pass the file on. Try again." };
+  // The subject hears that their file is going around (at most once a day), never who passed it.
+  const { data: subject } = await createAdminClient().from("profiles").select("is_house").eq("id", targetId).maybeSingle();
+  if (subject && !subject.is_house) {
+    await emit("intel_circulating", null, { subject: targetId, share_id: `${targetId}:${new Date().toISOString().slice(0, 10)}` });
+    await drainEvents();
+  }
+  return { ok: true };
 }
 
 /** How many times this fighter's file has changed hands since a moment. Who passed it stays secret. */

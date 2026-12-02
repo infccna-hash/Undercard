@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currentWeekStart } from "@/lib/week";
 import type { Fight, FightCard, FightCardMatch, Profile } from "@/lib/types";
-import { freshFighter, healBruises } from "./engine";
+import { freshFighter, healBruises, ruleForWeek } from "./engine";
 import { awardCardChampion } from "./scars";
 import { usableSkills } from "./skills";
 
@@ -42,6 +42,7 @@ async function createCardFight(card: FightCard, a: Profile, b: Profile) {
       status: "active",
       a_skills: skA,
       b_skills: skB,
+      rule_key: ruleForWeek(currentWeekStart()),
       current_round: 1,
       a_hp: fa.hp, a_max_hp: fa.maxHp, a_stamina: fa.stamina,
       b_hp: fb.hp, b_max_hp: fb.maxHp, b_stamina: fb.stamina,

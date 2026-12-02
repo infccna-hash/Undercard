@@ -4,6 +4,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
 import { NAMED_COMBOS, RULES, fillNarration, loadout, SKILL_INFO, type BeatTag, type Move, type NamedCombo } from "@/lib/game/engine";
+import { sfx, type Sfx } from "@/lib/audio/sound";
+
+/** The sounds for one beat: the move that won it, then anything special. */
+function beatSounds(cur: ArenaBeat) {
+  const winner = cur.exchange === "a" ? cur.move_a : cur.exchange === "b" ? cur.move_b : null;
+  const loser = cur.exchange === "a" ? cur.move_b : cur.exchange === "b" ? cur.move_a : null;
+  if (cur.tags.some((t) => t.kind === "counter")) sfx("counter");
+  const delay = cur.tags.some((t) => t.kind === "counter") ? 0.12 : 0;
+  if (winner && winner !== "stumble") sfx(winner as Sfx, delay);
+  else if (cur.exchange === "trade") sfx("trade", delay);
+  else sfx("standoff", delay);
+  if (loser === "stumble") sfx("stumble", delay + 0.1);
+  if (cur.tags.some((t) => t.kind === "flow")) sfx("flow", delay + 0.15);
+  if (cur.tags.some((t) => t.kind === "combo")) sfx("combo", delay + 0.2);
+  else if (cur.damage_to_a + cur.damage_to_b >= 20) sfx("crowd", delay + 0.05);
+}
 
 export interface ArenaFighter {
   handle: string;
@@ -108,6 +124,18 @@ export function Arena({
   }, [latestRound, seenKey, play, beats.length]);
 
   const cur = frame >= 0 ? beats[frame] : null;
+
+  // Sound: each beat as it plays, the bell when it's over.
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (playing && cur) beatSounds(cur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame, playing]);
+  useEffect(() => {
+    if (wasPlaying.current && !playing && result) sfx(result.reason === "knockout" ? "ko" : "bell");
+    if (!wasPlaying.current && playing) sfx("bell");
+    wasPlaying.current = playing;
+  }, [playing, result]);
   const showA = cur
     ? { hp: cur.a_hp, maxHp: aState.maxHp, stamina: cur.a_stamina }
     : before && playing

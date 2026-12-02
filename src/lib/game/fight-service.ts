@@ -2,23 +2,23 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
 import { botComboFor, ghostIsReady } from "./opponents";
-import { awardScars } from "./scars";
-import { advanceCard } from "./cards";
-import { grantHouseSkill, usableSkills } from "./skills";
-import { afterDiscovery, afterFight } from "./cult";
+import { usableSkills } from "./skills";
+import { afterDiscovery } from "./cult";
+import { drainEvents, emit } from "./outbox";
 import { isHourOpen } from "@/lib/cult";
+import { currentWeekStart } from "@/lib/week";
 import {
   RULES,
   addBruises,
   bruisesGained,
   canAfford,
-  checkOutcome,
+  edgesFor,
   eloDelta,
   freshFighter,
   healBruises,
   isMove,
-  loadout,
   resolveTurn,
+  ruleForWeek,
   RULES as R,
   type Combo,
   type FighterState,
@@ -30,11 +30,22 @@ import {
  * All fight state transitions. Callers must have verified who the user is;
  * these functions verify what that user is allowed to do.
  *
- * Concurrency: two players can lock in at the same instant. Every transition
- * is a conditional update (status / current_round must still match), and
- * fight_rounds has (fight_id, round) as its primary key, so a round can only
- * ever be resolved once.
+ * Settlement: a turn is moved forward only by the settle_turn() database
+ * function, which logs the beats, writes the fight's new state, applies both
+ * fighters' stats (when the fight ends) and records an outbox event in one
+ * transaction. If anything fails, nothing changes and the turn can be played
+ * again; if someone else got there first, it returns false. Everything that
+ * follows from a result (scars, notifications, wars, grudges...) runs from the
+ * outbox (outbox.ts), so a crash between the two can't lose it.
  */
+
+/** Seconds each side gets to answer a turn. */
+export const TURN_SECONDS = { quick: 60, newcomer: 12 * 3600, standard: RULES.forfeitHours * 3600 } as const;
+/** A quick challenge has to be picked up while both fighters are still around. */
+export const QUICK_CHALLENGE_MINUTES = 10;
+
+export const isNewcomer = (p: Pick<Profile, "wins" | "losses" | "draws">) => p.wins + p.losses + p.draws < 5;
+export const currentRule = (now = new Date()) => ruleForWeek(currentWeekStart(now));
 
 type Result = { ok: true } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
@@ -64,7 +75,11 @@ async function loadFight(id: string) {
   return data;
 }
 
-export async function createChallenge(challenger: Profile, opponentHandle: string): Promise<Result & { fightId?: string }> {
+export async function createChallenge(
+  challenger: Profile,
+  opponentHandle: string,
+  opts: { quick?: boolean } = {},
+): Promise<Result & { fightId?: string }> {
   const db = createAdminClient();
   const handle = opponentHandle.trim().toLowerCase().replace(/^@/, "");
   const { data: opponent } = await db.from("profiles").select("*").eq("handle", handle).maybeSingle<Profile>();
@@ -86,11 +101,19 @@ export async function createChallenge(challenger: Profile, opponentHandle: strin
       challenger_id: challenger.id,
       opponent_id: opponent.id,
       chapter_id: mine && mine === theirs ? mine : null,
+      quick: !!opts.quick,
+      turn_seconds: opts.quick
+        ? TURN_SECONDS.quick
+        : isNewcomer(challenger) || isNewcomer(opponent)
+          ? TURN_SECONDS.newcomer
+          : TURN_SECONDS.standard,
     })
     .select("id")
     .single();
   if (error?.code === UNIQUE_VIOLATION) return fail(`You already have an open fight with @${handle}.`);
   if (error) return fail("Couldn't send the challenge. Try again.");
+  await emit("challenge_sent", data.id, { from: challenger.id, to: opponent.id, quick: !!opts.quick });
+  await drainEvents();
   return { ok: true, fightId: data.id };
 }
 
@@ -99,6 +122,10 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
   const fight = await loadFight(fightId);
   if (!fight || fight.opponent_id !== user.id) return fail("That challenge isn't addressed to you.");
   if (fight.status !== "pending") return fail("That challenge is no longer open.");
+  if (fight.quick && Date.now() - new Date(fight.created_at).getTime() > QUICK_CHALLENGE_MINUTES * 60_000) {
+    await db.from("fights").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", fightId).eq("status", "pending");
+    return fail("That quick fight went cold. Call them out again.");
+  }
 
   const { data: challenger } = await db.from("profiles").select("*").eq("id", fight.challenger_id).single<Profile>();
   if (!challenger) return fail("The challenger's profile is gone.");
@@ -114,6 +141,7 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
       status: "active",
       a_skills: skA,
       b_skills: skB,
+      rule_key: currentRule(),
       current_round: 1,
       a_hp: a.hp, a_max_hp: a.maxHp, a_stamina: a.stamina,
       b_hp: b.hp, b_max_hp: b.maxHp, b_stamina: b.stamina,
@@ -123,7 +151,10 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
     .eq("id", fightId)
     .eq("status", "pending")
     .select("id");
-  return data?.length ? { ok: true } : fail("That challenge is no longer open.");
+  if (!data?.length) return fail("That challenge is no longer open.");
+  await emit("challenge_accepted", fightId, { from: user.id, to: fight.challenger_id });
+  await drainEvents();
+  return { ok: true };
 }
 
 export async function closeChallenge(user: Profile, fightId: string, how: "declined" | "cancelled"): Promise<Result> {
@@ -155,7 +186,7 @@ export async function submitMove(user: Profile, fightId: string, move: string | 
   if (fight.status !== "active") return fail("This fight isn't live.");
   const practice = fight.mode === "house" || fight.mode === "ghost";
   if (practice && side !== "a") return fail("Your ghost fights this one on its own.");
-  const mySkills = loadout(side === "a" ? fight.a_skills : fight.b_skills);
+  const mySkills = edgesFor(side === "a" ? fight.a_skills : fight.b_skills, fight.rule_key);
   // You can overspend on later beats (and stumble), but you have to be able to open.
   if (!canAfford(stateFor(fight, side), combo[0] as Move, mySkills)) return fail("You don't have the stamina to open with that.");
 
@@ -240,6 +271,7 @@ export async function startPracticeFight(
       mode,
       a_skills: skA,
       b_skills: skB,
+      rule_key: currentRule(),
       rated: !recentRated?.length,
       status: "active",
       current_round: 1,
@@ -262,7 +294,8 @@ export async function throwInTowel(user: Profile, fightId: string): Promise<Resu
   if (fight.status !== "active" || (fight.mode !== "house" && fight.mode !== "ghost")) {
     return fail("Only practice fights can be walked away from.");
   }
-  const done = await finishFight(fight, "b", "towel", {}, fight.current_round);
+  const done = await finishFight(fight, "b", "towel", fight.current_round);
+  if (done) await drainEvents();
   return done ? { ok: true } : fail("This fight already ended.");
 }
 
@@ -293,53 +326,55 @@ export async function resolveIfReady(fightId: string) {
     stateFor(fight, "b"),
     comboA,
     comboB,
-    loadout(fight.a_skills),
-    loadout(fight.b_skills),
+    edgesFor(fight.a_skills, fight.rule_key),
+    edgesFor(fight.b_skills, fight.rule_key),
     { counterA: fight.a_counter, counterB: fight.b_counter },
     beatsBefore,
   );
 
-  // All beats of the turn go in as one insert; its primary key means a turn is only ever played once.
-  const { error: roundErr } = await db.from("fight_rounds").insert(
-    t.beats.map((b) => ({
-      fight_id: fight.id,
-      round: beatsBefore + b.beat,
-      turn,
-      beat: b.beat,
-      move_a: b.moveA,
-      move_b: b.moveB,
-      damage_to_a: b.damageToA,
-      damage_to_b: b.damageToB,
-      bonus_a: b.bonusToA,
-      bonus_b: b.bonusToB,
-      tags: b.tags,
-      exchange: b.exchange,
-      narration: b.narration,
-      a_hp: b.after.a.hp,
-      b_hp: b.after.b.hp,
-      a_stamina: b.after.a.stamina,
-      b_stamina: b.after.b.stamina,
-    })),
-  );
-  if (roundErr) return; // another request played this turn first
-
-  await recordDiscoveries(fight, t.landed);
-
-  const now = new Date().toISOString();
-  const patch: Record<string, unknown> = {
+  const rounds = t.beats.map((b) => ({
+    round: beatsBefore + b.beat,
+    turn,
+    beat: b.beat,
+    move_a: b.moveA,
+    move_b: b.moveB,
+    damage_to_a: b.damageToA,
+    damage_to_b: b.damageToB,
+    bonus_a: b.bonusToA,
+    bonus_b: b.bonusToB,
+    tags: b.tags,
+    exchange: b.exchange,
+    narration: b.narration,
+    a_hp: b.after.a.hp,
+    b_hp: b.after.b.hp,
+    a_stamina: b.after.a.stamina,
+    b_stamina: b.after.b.stamina,
+  }));
+  const state = {
     a_hp: t.after.a.hp, a_stamina: t.after.a.stamina,
     b_hp: t.after.b.hp, b_stamina: t.after.b.stamina,
     a_counter: t.carry.counterA, b_counter: t.carry.counterB,
-    last_action_at: now,
   };
 
   const outcome = t.outcome.over || turn >= R.maxTurns ? t.outcome : { over: false as const };
-  if (!outcome.over) {
-    patch.current_round = turn + 1;
-    await db.from("fights").update(patch).eq("id", fight.id).eq("current_round", turn).eq("status", "active");
-    return;
+  const settled = outcome.over
+    ? await finishFight(fight, outcome.winner, outcome.reason, turn, rounds, state)
+    : await settle({ fight_id: fight.id, expected_round: turn, rounds, state, next_round: turn + 1 });
+  if (!settled) return; // another request played this turn first, or it failed and can be retried
+
+  await recordDiscoveries(fight, t.landed);
+  await drainEvents();
+}
+
+/** The one write that moves a fight forward. See the note at the top of this file. */
+async function settle(p: Record<string, unknown>): Promise<boolean> {
+  const { data, error } = await createAdminClient().rpc("settle_turn", { p });
+  if (error) {
+    console.error("settle_turn failed", error);
+    return false;
   }
-  await finishFight(fight, outcome.winner, outcome.reason, patch, turn);
+  const v = Array.isArray(data) ? (data[0] as { settle_turn?: boolean } | undefined)?.settle_turn ?? data[0] : data;
+  return v === true;
 }
 
 /** A named combo landed by a real person (not a house fighter, not a ghost) is theirs to keep. */
@@ -378,20 +413,28 @@ export async function claimForfeit(user: Profile, fightId: string): Promise<Resu
   if (!iMoved || theyMoved) return fail("Lock in your move first, then wait for them.");
   if (forfeitAvailableAt(fight).getTime() > Date.now()) return fail("They still have time to answer.");
 
-  const done = await finishFight(fight, side, "forfeit", {}, fight.current_round);
+  const done = await finishFight(fight, side, "forfeit", fight.current_round);
+  if (done) await drainEvents();
   return done ? { ok: true } : fail("This fight already ended.");
 }
 
 export function forfeitAvailableAt(fight: Fight) {
-  return new Date(new Date(fight.last_action_at).getTime() + RULES.forfeitHours * 3_600_000);
+  const seconds = fight.turn_seconds ?? RULES.forfeitHours * 3600;
+  return new Date(new Date(fight.last_action_at).getTime() + seconds * 1000);
 }
 
+/**
+ * End a fight: the last turn's beats (if any), the result and both fighters'
+ * stats go to settle_turn() together. What follows from the result runs from
+ * the outbox's fight_finished event.
+ */
 async function finishFight(
   fight: Fight,
   winner: "a" | "b" | null,
   reason: NonNullable<Fight["end_reason"]>,
-  patch: Record<string, unknown>,
   round: number,
+  rounds: Record<string, unknown>[] = [],
+  state: Record<string, unknown> = {},
 ): Promise<boolean> {
   const db = createAdminClient();
   const { data: people } = await db
@@ -403,71 +446,42 @@ async function finishFight(
   if (!pa || !pb) return false;
 
   const { deltaA, deltaB } = respectChange(fight.mode, fight.rated, pa, pb, winner);
+  const resultFor = (side: "a" | "b") => (winner === null ? "draw" : winner === side ? "win" : "loss");
+  const practice = fight.mode === "house" || fight.mode === "ghost";
+  const record = (side: "a" | "b") => {
+    const res = resultFor(side);
+    return { win: res === "win" ? 1 : 0, loss: res === "loss" ? 1 : 0, draw: res === "draw" ? 1 : 0 };
+  };
 
-  // Only the request that flips the fight to finished applies the stats.
-  const { data: flipped } = await db
-    .from("fights")
-    .update({
-      ...patch,
-      status: "finished",
+  const stats: Record<string, unknown>[] = [];
+  if (!practice) {
+    stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, ...record("a"), bruises: bruisesGained(resultFor("a")) });
+    stats.push({ kind: "fight", user_id: pb.id, respect: deltaB, ...record("b"), bruises: bruisesGained(resultFor("b")) });
+  } else {
+    // Practice: the challenger takes respect and bruises, but it isn't on their fight record.
+    stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, win: 0, loss: 0, draw: 0, bruises: bruisesGained(resultFor("a")) });
+    if (fight.mode === "ghost") {
+      const r = record("b");
+      stats.push({ kind: "ghost", user_id: pb.id, respect: deltaB, win: r.win, loss: r.loss });
+    }
+  }
+
+  return settle({
+    fight_id: fight.id,
+    expected_round: round,
+    rounds,
+    state,
+    finish: {
       winner_id: winner === "a" ? pa.id : winner === "b" ? pb.id : null,
       end_reason: reason,
       respect_delta_a: deltaA,
       respect_delta_b: deltaB,
-      finished_at: new Date().toISOString(),
-    })
-    .eq("id", fight.id)
-    .eq("status", "active")
-    .eq("current_round", round)
-    .select("id");
-  if (!flipped?.length) return false;
-
-  const resultFor = (side: "a" | "b") => (winner === null ? "draw" : winner === side ? "win" : "loss");
-  const practice = fight.mode === "house" || fight.mode === "ghost";
-
-  if (!practice) {
-    for (const [p, side, delta] of [[pa, "a", deltaA], [pb, "b", deltaB]] as const) {
-      const res = resultFor(side);
-      await db.rpc("apply_fight_stats", {
-        p_user_id: p.id,
-        p_respect_delta: delta,
-        p_win: res === "win" ? 1 : 0,
-        p_loss: res === "loss" ? 1 : 0,
-        p_draw: res === "draw" ? 1 : 0,
-        p_bruises_gained: bruisesGained(res),
-      });
-    }
-  } else {
-    // Practice: the challenger takes respect and bruises, but it isn't on their fight record.
-    await db.rpc("apply_fight_stats", {
-      p_user_id: pa.id,
-      p_respect_delta: deltaA,
-      p_win: 0, p_loss: 0, p_draw: 0,
-      p_bruises_gained: bruisesGained(resultFor("a")),
-    });
-    if (fight.mode === "ghost") {
-      const res = resultFor("b");
-      await db.rpc("apply_ghost_stats", {
-        p_user_id: pb.id,
-        p_respect_delta: deltaB,
-        p_win: res === "win" ? 1 : 0,
-        p_loss: res === "loss" ? 1 : 0,
-      });
-    }
-  }
-
-  const finished = { ...fight, ...patch, status: "finished", end_reason: reason } as Fight;
-  await awardScars(finished, winner, pa, pb);
-  // Beating a house fighter for the first time teaches you their skill.
-  if (fight.mode === "house" && winner === "a") await grantHouseSkill(pa.id, pb);
-  if (fight.card_id) await advanceCard(finished, winner === "a" ? pa.id : winner === "b" ? pb.id : null);
-  // Pages, the Chronicle and legends. Never allowed to break a settled fight.
-  try {
-    await afterFight(finished, winner, pa, pb);
-  } catch (e) {
-    console.error("afterFight failed", e);
-  }
-  return true;
+      // the respect each side had going in, for scars like giant slayer
+      respect_a: pa.respect,
+      respect_b: pb.respect,
+      stats,
+    },
+  });
 }
 
 /** Respect change by fight type. Practice fights move a quarter as much, and only when rated. */

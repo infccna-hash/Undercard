@@ -20,6 +20,7 @@ export interface Profile {
   ghost_wins: number;
   ghost_losses: number;
   equipped_skills: string[];
+  last_seen_at: string | null;
   vow: string | null;
   vow_at: string | null;
   legend_at: string | null;
@@ -36,7 +37,11 @@ export type ScarKind =
   | "iron_jaw"
   | "full_distance"
   | "house_cleaner"
-  | "card_champion";
+  | "card_champion"
+  | "sponsor"
+  | "vouched_for"
+  | "grudge_settled"
+  | "war_hero";
 
 export interface Scar {
   user_id: string;
@@ -94,6 +99,10 @@ export interface Fight {
   b_counter: boolean;
   respect_delta_a: number | null;
   respect_delta_b: number | null;
+  quick: boolean;
+  turn_seconds: number;
+  rule_key: string | null;
+  grudge_id: string | null;
   created_at: string;
   accepted_at: string | null;
   last_action_at: string;
@@ -153,11 +162,60 @@ export type ActionState = { error?: string; ok?: string } | null;
 export interface ChronicleEntry {
   id: string;
   key: string;
-  kind: "comeback" | "giant_slayer" | "named_finish" | "first_name" | "house_cleaner" | "card_champion" | "keeper" | "hall" | "legend";
+  kind:
+    | "comeback" | "giant_slayer" | "named_finish" | "first_name" | "house_cleaner" | "card_champion"
+    | "keeper" | "hall" | "legend" | "season" | "grudge" | "war" | "mentor";
   subject_id: string;
   other_id: string | null;
   chapter_id: string | null;
   fight_id: string | null;
   line: string;
   created_at: string;
+}
+
+export interface Notification {
+  id: number;
+  user_id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface Grudge {
+  id: string;
+  a_id: string;
+  b_id: string;
+  status: "offered" | "running" | "finished" | "declined";
+  a_wins: number;
+  b_wins: number;
+  games: number;
+  winner_id: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface ChapterWar {
+  id: string;
+  chapter_a: string;
+  chapter_b: string;
+  declared_by: string | null;
+  status: "declared" | "running" | "finished" | "declined";
+  starts_at: string | null;
+  ends_at: string | null;
+  score_a: number;
+  score_b: number;
+  winner_chapter: string | null;
+  created_at: string;
+}
+
+export interface Mentorship {
+  mentee_id: string;
+  mentor_id: string;
+  status: "offered" | "active" | "completed" | "declined";
+  fight_id: string | null;
+  created_at: string;
+  completed_at: string | null;
 }

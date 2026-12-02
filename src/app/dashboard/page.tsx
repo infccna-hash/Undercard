@@ -7,6 +7,11 @@ import { BruiseMeter } from "@/components/health-bar";
 import { accept, cancel, challenge, decline } from "@/app/actions/fights";
 import { MorningReport, RivalCard, TonightCard } from "@/components/daily-panels";
 import { LoreCard } from "@/components/cult-ui";
+import { LiveNow, OnlineNow, RuleBanner, SeasonCard } from "@/components/retention-panels";
+import { onlineFighters } from "@/lib/game/presence";
+import { seasonOf, seasonStandings } from "@/lib/game/seasons";
+import { currentRule } from "@/lib/game/fight-service";
+import type { Fight as LiveFight } from "@/lib/types";
 import { LORE_PAGES, orderRank } from "@/lib/cult";
 import { WelcomeModal } from "@/components/welcome-modal";
 import { fightNight, getRival, morningReport } from "@/lib/daily";
@@ -39,6 +44,25 @@ export default async function Dashboard() {
     supabase.from("scars").select("kind", { count: "exact", head: true }).eq("user_id", me.id),
     supabase.from("chronicle").select("*").order("created_at", { ascending: false }).limit(1).maybeSingle<ChronicleEntry>(),
   ]);
+  const season = seasonOf();
+  const [online, standings, { data: liveData }] = await Promise.all([
+    onlineFighters(me.id),
+    seasonStandings(season, 200),
+    supabase
+      .from("fights")
+      .select("*")
+      .eq("status", "active")
+      .in("mode", ["live", "card"])
+      .gt("last_action_at", new Date(Date.now() - 6 * 3_600_000).toISOString())
+      .order("last_action_at", { ascending: false })
+      .limit(12),
+  ]);
+  const live = ((liveData ?? []) as LiveFight[]).filter((f) => f.challenger_id !== me.id && f.opponent_id !== me.id).slice(0, 4);
+  const livePeople = await profilesById(supabase, live.flatMap((f) => [f.challenger_id, f.opponent_id]));
+  const myPlace = standings.findIndex((s) => s.user_id === me.id);
+  const mySeason = myPlace >= 0 ? standings[myPlace] : null;
+  const rule = currentRule();
+  const dow = (new Date().getUTCDay() + 6) % 7;
   const standing = orderRank({
     fought: (pageCount ?? 0) > 0 || fights.some((f) => f.status === "finished"),
     scars: scarCount ?? 0,
@@ -99,10 +123,14 @@ export default async function Dashboard() {
 
       {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
 
+      <RuleBanner rule={rule} endsInDays={7 - dow} />
+
       {night ? <TonightCard night={night} /> : null}
 
       <div className="grid gap-10 lg:grid-cols-[1fr_18rem]">
         <div className="min-w-0 space-y-10">
+          <LiveNow fights={live} people={livePeople} />
+
           <section aria-labelledby="your-move">
             <h2 id="your-move" className="panel">
               Your move
@@ -194,7 +222,17 @@ export default async function Dashboard() {
         </div>
 
         <aside className="space-y-8">
+          <OnlineNow fighters={online} />
+
           {rival ? <RivalCard rival={rival} me={me} /> : null}
+
+          <SeasonCard
+            label={season.label.split(" ")[0]}
+            place={myPlace >= 0 ? myPlace + 1 : null}
+            gained={mySeason?.gained ?? 0}
+            fights={mySeason?.fights ?? 0}
+            daysLeft={Math.max(1, Math.ceil((season.end.getTime() - Date.now()) / 86_400_000))}
+          />
 
           <LoreCard
             pages={pageCount ?? 0}
