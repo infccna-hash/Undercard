@@ -14,6 +14,8 @@ import type { Scar } from "@/lib/types";
 import { requireFighter } from "@/lib/auth";
 import { healBruises, maxHpFor } from "@/lib/game/engine";
 import { name } from "@/lib/format";
+import { isHourOpen, orderRank } from "@/lib/cult";
+import { OrderBadge, VowForm, VowQuote } from "@/components/cult-ui";
 import { fightsFor, profilesById } from "@/lib/queries";
 import type { Chapter, Profile } from "@/lib/types";
 
@@ -27,6 +29,8 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
   const { supabase, profile: me } = await requireFighter();
   const { data: fighter } = await supabase.from("profiles").select("*").eq("handle", handle).maybeSingle<Profile>();
   if (!fighter) notFound();
+  // The Keeper isn't on any wall. Outside the Hour, there's nobody here.
+  if (fighter.house_hidden && !isHourOpen()) notFound();
 
   const [allFights, chapterRes, rankRes, scarsRes, ghost] = await Promise.all([
     fightsFor(supabase, fighter.id, 40),
@@ -45,17 +49,28 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
   const isMe = fighter.id === me.id;
   const bruises = healBruises(fighter.bruises, (Date.now() - new Date(fighter.bruises_at).getTime()) / 3_600_000);
   const total = fighter.wins + fighter.losses + fighter.draws;
+  const standing = orderRank({
+    fought: total > 0 || scars.length > 0 || allFights.some((f) => f.status === "finished"),
+    scars: scars.length,
+    wins: fighter.wins,
+    legend: !!fighter.legend_at,
+  });
 
   return (
     <div className="grid gap-12 lg:grid-cols-[1fr_18rem]">
       <div>
         <div className="flex flex-wrap items-center gap-5">
-          <FighterAvatar handle={fighter.handle} size={104} />
+          <FighterAvatar handle={fighter.handle} size={104} scars={fighter.is_house ? undefined : scars.length} legend={!!fighter.legend_at} />
           <div className="min-w-0">
             <h1 className="display-pop break-words text-[clamp(2.75rem,9vw,5.5rem)]">{name(fighter)}</h1>
-            <div className="mt-3"><RankBadge respect={fighter.respect} /></div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <RankBadge respect={fighter.respect} />
+              {!fighter.is_house ? <OrderBadge title={standing.title} meaning={standing.meaning} legend={!!fighter.legend_at} /> : null}
+            </div>
           </div>
         </div>
+        {fighter.vow ? <VowQuote vow={fighter.vow} at={fighter.vow_at} /> : null}
+        {isMe && !fighter.vow ? <VowForm /> : null}
         <p className="mt-3 text-muted">
           @{fighter.handle}
           {chapter ? (

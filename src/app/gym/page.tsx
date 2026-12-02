@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "The Basement" };
 export default async function Gym() {
   const { supabase, profile: me } = await requireFighter();
   const [{ data: houseData }, { data: fightsData }, { data: chapter }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("is_house", true).order("house_order", { ascending: true }),
+    supabase.from("profiles").select("*").eq("is_house", true).eq("house_hidden", false).order("house_order", { ascending: true }),
     supabase.from("fights").select("*").eq("challenger_id", me.id).eq("mode", "house").limit(500),
     supabase.from("chapters").select("*").eq("slug", "the-basement").maybeSingle<Chapter>(),
   ]);

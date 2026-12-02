@@ -20,6 +20,10 @@ export interface Profile {
   ghost_wins: number;
   ghost_losses: number;
   equipped_skills: string[];
+  vow: string | null;
+  vow_at: string | null;
+  legend_at: string | null;
+  house_hidden: boolean;
 }
 
 export type FightMode = "live" | "house" | "ghost" | "card";
@@ -145,3 +149,15 @@ export interface Assignment {
 
 /** Result shape for every server action used with useActionState. */
 export type ActionState = { error?: string; ok?: string } | null;
+
+export interface ChronicleEntry {
+  id: string;
+  key: string;
+  kind: "comeback" | "giant_slayer" | "named_finish" | "first_name" | "house_cleaner" | "card_champion" | "keeper" | "hall" | "legend";
+  subject_id: string;
+  other_id: string | null;
+  chapter_id: string | null;
+  fight_id: string | null;
+  line: string;
+  created_at: string;
+}

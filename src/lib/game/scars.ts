@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightRound, Profile, ScarKind } from "@/lib/types";
 import { RULES } from "./engine";
+import { chronicleCardChampion } from "./cult";
 
 /**
  * Scars are permanent marks for fights that mattered. Each kind is earned once.
@@ -72,7 +73,7 @@ export async function awardScars(fight: Fight, winner: "a" | "b" | null, pa: Pro
 async function beatAllHouse(userId: string) {
   const db = createAdminClient();
   const [{ data: house }, { data: wins }] = await Promise.all([
-    db.from("profiles").select("id").eq("is_house", true),
+    db.from("profiles").select("id").eq("is_house", true).eq("house_hidden", false),
     db.from("fights").select("opponent_id").eq("challenger_id", userId).eq("mode", "house").eq("winner_id", userId),
   ]);
   const beaten = new Set((wins ?? []).map((w) => w.opponent_id as string));
@@ -81,4 +82,9 @@ async function beatAllHouse(userId: string) {
 
 export async function awardCardChampion(userId: string, fightId: string | null) {
   await createAdminClient().from("scars").insert({ user_id: userId, kind: "card_champion", fight_id: fightId });
+  try {
+    await chronicleCardChampion(userId, fightId);
+  } catch (e) {
+    console.error("chronicleCardChampion failed", e);
+  }
 }

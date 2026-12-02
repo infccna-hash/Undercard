@@ -95,7 +95,7 @@ export async function fightNight(db: SupabaseClient, me: Profile, rival: Awaited
     mode = "ghost";
     why = "Your rival's ghost is waiting.";
   } else {
-    const { data: houseData } = await db.from("profiles").select("*").eq("is_house", true).order("house_order", { ascending: true });
+    const { data: houseData } = await db.from("profiles").select("*").eq("is_house", true).eq("house_hidden", false).order("house_order", { ascending: true });
     const house = (houseData ?? []) as Profile[];
     const { data: wins } = await db
       .from("fights")

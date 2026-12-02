@@ -18,7 +18,7 @@ export default async function LoadoutPage() {
   const [owned, files, { data: houseData }] = await Promise.all([
     ownedSkills(me.id),
     myFiles(me.id),
-    supabase.from("profiles").select("*").eq("is_house", true),
+    supabase.from("profiles").select("*").eq("is_house", true).eq("house_hidden", false),
   ]);
   const ownedMap = new Map(owned.map((s) => [s.skill, s]));
   const equipped = new Set(loadout(me.equipped_skills));

@@ -20,7 +20,7 @@ export interface BotView {
   oppMoves: Played[];
 }
 
-export const HOUSE_STYLES = ["random", "wall", "haymaker", "liar", "clinch", "mirror", "counter", "adaptive"] as const;
+export const HOUSE_STYLES = ["random", "wall", "haymaker", "liar", "clinch", "mirror", "counter", "adaptive", "keeper"] as const;
 export type HouseStyle = (typeof HOUSE_STYLES)[number];
 
 export function isHouseStyle(s: unknown): s is HouseStyle {
@@ -76,6 +76,7 @@ export function houseMove(style: HouseStyle, v: BotView, rng: Rng): Move {
       const beaters = MOVES.filter((m) => BEATS[m].includes(theirLast) && ok.includes(m));
       return beaters.length ? beaters[Math.floor(rng() * beaters.length)] : weighted({ block: 1 }, ok, rng);
     }
+    case "keeper":
     case "adaptive": {
       // Best response to the opponent's observed habits, with a little noise so it can be beaten.
       if (v.oppMoves.length < 2 || rng() < 0.2) return weighted({ strike: 3, feint: 3, grapple: 2, block: 1, heavy: 1 }, ok, rng);
@@ -94,6 +95,28 @@ export function houseMove(style: HouseStyle, v: BotView, rng: Rng): Move {
       return best.length ? best[Math.floor(rng() * best.length)] : "block";
     }
   }
+}
+
+/**
+ * The Keeper reads the shape of your combos: for each beat position (first,
+ * second, third) he answers what you've thrown in that slot before, recent
+ * turns counting most. A little noise keeps him beatable; so does changing shape.
+ */
+export function keeperMove(v: BotView, beat: number, rng: Rng, beatsPerTurn = 3): Move {
+  const ok = affordable(v.me);
+  const inSlot = v.oppMoves.filter((m, j) => j % beatsPerTurn === beat && m !== "stumble") as Move[];
+  if (!inSlot.length || rng() < 0.15) return houseMove("adaptive", v, rng);
+  const freq: Record<Move, number> = { strike: 0.5, heavy: 0.5, block: 0.5, grapple: 0.5, feint: 0.5 };
+  inSlot.forEach((m, k) => (freq[m] += 1 + k)); // later turns weigh more
+  const total = MOVES.reduce((s, m) => s + freq[m], 0);
+  let best: Move[] = [];
+  let bestV = -Infinity;
+  for (const m of ok) {
+    const val = MOVES.reduce((s, o) => s + (freq[o] / total) * exchangeValue(m, o), 0);
+    if (val > bestV + 1e-9) { bestV = val; best = [m]; }
+    else if (Math.abs(val - bestV) < 1e-9) best.push(m);
+  }
+  return best.length ? best[Math.floor(rng() * best.length)] : "block";
 }
 
 // ---------------------------------------------------------------------------

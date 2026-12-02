@@ -19,6 +19,8 @@ import { requireFighter } from "@/lib/auth";
 import { MOVE_INFO, NAMED_COMBOS, RULES, type Move, type NamedCombo } from "@/lib/game/engine";
 import { name, timeAgo } from "@/lib/format";
 import { profilesById } from "@/lib/queries";
+import { isLorePage } from "@/lib/cult";
+import { PagesFound } from "@/components/cult-ui";
 import type { Fight, FightRound } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Fight" };
@@ -42,6 +44,10 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
       .maybeSingle(),
     supabase.from("combo_discoveries").select("combo"), // RLS: only your own
   ]);
+  const { data: pagesHere } = fight.status === "finished"
+    ? await supabase.from("lore_unlocks").select("page").eq("fight_id", id).eq("user_id", me.id) // RLS: only your own
+    : { data: null };
+  const foundHere = ((pagesHere ?? []) as { page: string }[]).map((r) => r.page).filter(isLorePage);
   const discovered = ((discRes.data ?? []) as { combo: string }[]).map((d) => d.combo);
   const rounds = (roundsRes.data as FightRound[] | null) ?? [];
   const a = people.get(fight.challenger_id)!;
@@ -211,6 +217,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           ) : null}
 
           {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} /> : null}
+          {foundHere.length ? <PagesFound pages={foundHere} /> : null}
           {fight.status === "declined" ? <p className="card-game p-5 text-lg font-bold">{name(b)} declined the fight.</p> : null}
           {fight.status === "cancelled" ? <p className="card-game p-5 text-lg font-bold">{name(a)} withdrew the challenge.</p> : null}
         </div>

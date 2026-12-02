@@ -6,6 +6,8 @@ import { FighterAvatar, RankBadge, RankProgress } from "@/components/game-ui";
 import { BruiseMeter } from "@/components/health-bar";
 import { accept, cancel, challenge, decline } from "@/app/actions/fights";
 import { MorningReport, RivalCard, TonightCard } from "@/components/daily-panels";
+import { LoreCard } from "@/components/cult-ui";
+import { LORE_PAGES, orderRank } from "@/lib/cult";
 import { WelcomeModal } from "@/components/welcome-modal";
 import { fightNight, getRival, morningReport } from "@/lib/daily";
 import { requireFighter } from "@/lib/auth";
@@ -13,7 +15,7 @@ import { maxHpFor, healBruises } from "@/lib/game/engine";
 import { name } from "@/lib/format";
 import { fightsFor, lockedInFightIds, profilesById } from "@/lib/queries";
 import { currentWeekStart } from "@/lib/week";
-import type { Assignment, Chapter } from "@/lib/types";
+import type { Assignment, Chapter, ChronicleEntry } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Fights" };
 
@@ -32,6 +34,17 @@ export default async function Dashboard() {
     supabase.from("assignments").select("*").eq("week_start", currentWeekStart()).maybeSingle<Assignment>(),
   ]);
   const chapter = (chapterRes.data?.chapters ?? null) as unknown as Chapter | null;
+  const [{ count: pageCount }, { count: scarCount }, { data: latestLine }] = await Promise.all([
+    supabase.from("lore_unlocks").select("page", { count: "exact", head: true }).eq("user_id", me.id),
+    supabase.from("scars").select("kind", { count: "exact", head: true }).eq("user_id", me.id),
+    supabase.from("chronicle").select("*").order("created_at", { ascending: false }).limit(1).maybeSingle<ChronicleEntry>(),
+  ]);
+  const standing = orderRank({
+    fought: (pageCount ?? 0) > 0 || fights.some((f) => f.status === "finished"),
+    scars: scarCount ?? 0,
+    wins: me.wins,
+    legend: !!me.legend_at,
+  });
   const assignment = assignmentRes.data;
   const { data: done } = assignment
     ? await supabase
@@ -182,6 +195,15 @@ export default async function Dashboard() {
 
         <aside className="space-y-8">
           {rival ? <RivalCard rival={rival} me={me} /> : null}
+
+          <LoreCard
+            pages={pageCount ?? 0}
+            total={LORE_PAGES.length}
+            standing={standing}
+            vowed={!!me.vow}
+            latest={latestLine ?? null}
+            handle={me.handle}
+          />
 
           <section aria-labelledby="call-out" className="card-game overflow-hidden">
             <h2 id="call-out" className="game border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">Call someone out</h2>

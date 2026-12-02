@@ -32,12 +32,22 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **Deals**: offer a file or a lesson, and optionally ask for a file or a lesson back. Gifts go through at once; trades wait for the other fighter, and both sides are checked again when they accept.
 - **Skill balance**: `npm run sim:skills` plays 296,000 fights of every skill and every pair against equal, unskilled play. Against the turn-based combo engine with several opponent strategies, the script fails if any single skill passes 58% or any pair passes 65%.
 
+### The cult (`/lore`)
+
+- **Vows**: one line each fighter writes once, in their own words. It shows on their profile and can never be edited.
+- **Standing in the order**: Stranger, Initiate, Blooded, Marked, Old hand, Legend. Earned by deeds (scars, real wins), shown next to the respect rank, never instead of it.
+- **Scars on portraits**: a fighter's face carries one more mark at 1, 2, 4 and 6 scars. Legends get a gold frame and a crown.
+- **The Unwritten**: 14 secret pages of club lore. Each opens when you do what its one-line hint points at (lose a fight, land a named combo, stop a combo and counter it, fight a ghost, finish a fight after midnight UTC...). Pages are private to the fighter (RLS), and a fight that opens a page says so under the result.
+- **The Chronicle**: the club's history, written by the game: comebacks, upsets, finishes with a named combo, the first person ever to land each named combo, card champions, Basement clean sweeps, legends being made (with their vow). Every entry has a unique key, so a retried request never writes it twice. Filter by your chapter.
+- **Legends and the Hall**: 25 wins against real fighters, 5 scars and 1150 respect make you a legend the moment your next real fight ends, once and for good. Legends' ghosts stay in the Hall for anyone to fight; the first time you beat each one goes in the Chronicle.
+- **The Hour**: the last Friday of each month, 21:00 to 24:00 UTC (22:00 to 01:00 in Algiers). A ninth house fighter, the Keeper, comes down. He reads the shape of your combos slot by slot. The door at `/the-hour` isn't linked anywhere except one page of the Unwritten, and returns a 404 to anyone who hasn't found that page.
+
 Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, Auth, Realtime, RLS), Tailwind CSS 4, Vitest.
 
 ## Run it
 
 1. **Create a Supabase project** at supabase.com (free tier is fine).
-2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`), then `supabase/seed.sql`.
+2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`), then `supabase/seed.sql`.
    With the Supabase CLI instead: `supabase link` then `supabase db push`, and run the seed.
 3. **Configure env.** `cp .env.example .env.local` and fill in values from Project Settings > API.
    `SUPABASE_SERVICE_ROLE_KEY` is server-only. Never expose it to the browser.

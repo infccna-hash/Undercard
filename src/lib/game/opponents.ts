@@ -8,6 +8,7 @@ import {
   houseMove,
   isHouseStyle,
   seededRng,
+  keeperMove,
   type GhostModel,
   type GhostSample,
 } from "./bots";
@@ -124,7 +125,11 @@ export async function botComboFor(fight: Fight, opponent: Profile, bState: Fight
   for (let i = 0; i < RULES.beatsPerTurn; i++) {
     const rng = seededRng(`${fight.id}:${fight.current_round}:${i}`);
     const view = { me: { ...bState, stamina }, opp: bState, myMoves, oppMoves };
-    const m = model ? ghostMove(model, view, rng) : houseMove(style, view, rng);
+    const m = model
+      ? ghostMove(model, view, rng)
+      : style === "keeper"
+        ? keeperMove(view, i, rng, RULES.beatsPerTurn)
+        : houseMove(style, view, rng);
     combo.push(m);
     myMoves.push(m);
     stamina = Math.min(RULES.maxStamina, stamina - Math.min(stamina, moveCost(m)) + RULES.staminaRegen);

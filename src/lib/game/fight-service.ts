@@ -5,6 +5,8 @@ import { botComboFor, ghostIsReady } from "./opponents";
 import { awardScars } from "./scars";
 import { advanceCard } from "./cards";
 import { grantHouseSkill, usableSkills } from "./skills";
+import { afterDiscovery, afterFight } from "./cult";
+import { isHourOpen } from "@/lib/cult";
 import {
   RULES,
   addBruises,
@@ -21,6 +23,7 @@ import {
   type Combo,
   type FighterState,
   type Move,
+  type NamedCombo,
 } from "./engine";
 
 /**
@@ -195,6 +198,7 @@ export async function startPracticeFight(
   if (!opponent) return fail(`No fighter goes by @${handle}.`);
   if (opponent.id === user.id) return fail("You can't fight your own ghost. Yet.");
   if (mode === "house" && !opponent.is_house) return fail("That's a real fighter. Call them out, or fight their ghost.");
+  if (mode === "house" && opponent.house_hidden && !isHourOpen()) return fail("The door is closed. It isn't the Hour.");
   if (mode === "ghost") {
     if (opponent.is_house) return fail("House fighters don't leave ghosts.");
     const { ready } = await ghostIsReady(opponent.id);
@@ -339,11 +343,19 @@ export async function resolveIfReady(fightId: string) {
 }
 
 /** A named combo landed by a real person (not a house fighter, not a ghost) is theirs to keep. */
-async function recordDiscoveries(fight: Fight, landed: { a: string | null; b: string | null }) {
+async function recordDiscoveries(fight: Fight, landed: { a: NamedCombo | null; b: NamedCombo | null }) {
   const db = createAdminClient();
-  if (landed.a) await db.from("combo_discoveries").insert({ user_id: fight.challenger_id, combo: landed.a, fight_id: fight.id });
-  if (landed.b && fight.mode !== "house" && fight.mode !== "ghost") {
-    await db.from("combo_discoveries").insert({ user_id: fight.opponent_id, combo: landed.b, fight_id: fight.id });
+  const found: [string, NamedCombo][] = [];
+  if (landed.a) found.push([fight.challenger_id, landed.a]);
+  if (landed.b && fight.mode !== "house" && fight.mode !== "ghost") found.push([fight.opponent_id, landed.b]);
+  for (const [userId, combo] of found) {
+    const { error } = await db.from("combo_discoveries").insert({ user_id: userId, combo, fight_id: fight.id });
+    if (error) continue; // already known
+    try {
+      await afterDiscovery(userId, combo, fight.id);
+    } catch (e) {
+      console.error("afterDiscovery failed", e);
+    }
   }
 }
 
@@ -449,6 +461,12 @@ async function finishFight(
   // Beating a house fighter for the first time teaches you their skill.
   if (fight.mode === "house" && winner === "a") await grantHouseSkill(pa.id, pb);
   if (fight.card_id) await advanceCard(finished, winner === "a" ? pa.id : winner === "b" ? pb.id : null);
+  // Pages, the Chronicle and legends. Never allowed to break a settled fight.
+  try {
+    await afterFight(finished, winner, pa, pb);
+  } catch (e) {
+    console.error("afterFight failed", e);
+  }
   return true;
 }
 

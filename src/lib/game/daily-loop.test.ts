@@ -33,7 +33,7 @@ async function playOut(user: Profile, fightId: string) {
 
 describe("house fighters", () => {
   it("eight house fighters exist and stay off the leaderboard math", async () => {
-    const house = await h.sql(`select handle from profiles where is_house order by house_order`);
+    const house = await h.sql(`select handle from profiles where is_house and not house_hidden order by house_order`);
     expect(house.map((r) => r.handle)).toEqual([
       "coin_flip", "the_wall", "haymaker", "the_liar", "clinch_king", "mirror_man", "counterpunch", "old_timer",
     ]);

@@ -23,11 +23,16 @@ export function FighterAvatar({
   size = 56,
   side,
   className = "",
+  scars,
+  legend = false,
 }: {
   handle: string;
   size?: number;
   side?: "p1" | "p2";
   className?: string;
+  /** Real scar count. When given, the marks on the face are earned, not random. */
+  scars?: number;
+  legend?: boolean;
 }) {
   const h = hash(handle);
   const pick = <T,>(xs: T[], shift: number) => xs[(h >>> shift) % xs.length];
@@ -37,7 +42,8 @@ export function FighterAvatar({
   const hair = (h >>> 9) % 4; // 0 bald, 1 spikes, 2 mohawk, 3 flat top
   const eyes = (h >>> 12) % 3; // 0 dots, 1 angry, 2 visor
   const mouth = (h >>> 14) % 3; // 0 line, 1 grin, 2 gritted
-  const mark = (h >>> 16) % 3; // 0 none, 1 scar, 2 bandage
+  const mark = scars === undefined ? (h >>> 16) % 3 : 0; // 0 none, 1 scar, 2 bandage
+  const earned = scars ?? 0;
   const bg = side === "p1" ? "#d6ebff" : side === "p2" ? "#ffe0e3" : "#fff4c2";
   const ring = side === "p1" ? "#1a8cff" : side === "p2" ? "#ff3341" : "#ffd21f";
 
@@ -49,7 +55,7 @@ export function FighterAvatar({
       aria-hidden
       className={`shrink-0 ${className}`}
     >
-      <rect x="2" y="2" width="60" height="60" rx="14" fill={bg} stroke="#000" strokeWidth="3" />
+      <rect x="2" y="2" width="60" height="60" rx="14" fill={bg} stroke={legend ? "#c99700" : "#000"} strokeWidth={legend ? 4 : 3} />
       <path d="M2 46 L62 30 L62 50 Q62 62 50 62 L14 62 Q2 62 2 50 Z" fill={ring} opacity="0.35" />
       {/* hair behind head */}
       {hair === 1 ? (
@@ -91,6 +97,17 @@ export function FighterAvatar({
       )}
       {/* battle marks */}
       {mark === 1 ? <path d="M40 43 L45 50 M41 48 L44 45" stroke="#b3261e" strokeWidth="2" strokeLinecap="round" /> : null}
+      {/* earned marks: one more for every scar milestone */}
+      {earned >= 1 ? <path d="M40 43 L45 50 M41 48 L44 45" stroke="#b3261e" strokeWidth="2" strokeLinecap="round" /> : null}
+      {earned >= 2 ? (
+        <g transform="rotate(-25 22 46)">
+          <rect x="17" y="43" width="11" height="5" rx="1" fill="#fff" stroke="#000" strokeWidth="1.5" />
+          <path d="M21 43 V48 M24 43 V48" stroke="#000" strokeWidth="1" />
+        </g>
+      ) : null}
+      {earned >= 4 ? <path d="M20 33 L29 44" stroke="#b3261e" strokeWidth="2.2" strokeLinecap="round" /> : null}
+      {earned >= 6 ? <path d="M36 20 L42 25 M38 19 L39 24" stroke="#b3261e" strokeWidth="1.8" strokeLinecap="round" /> : null}
+      {legend ? <path d="M24 9 L28 14 L32 7 L36 14 L40 9 L39 16 L25 16 Z" fill="#ffd21f" stroke="#000" strokeWidth="1.8" strokeLinejoin="round" /> : null}
       {mark === 2 ? (
         <g transform="rotate(-25 22 46)">
           <rect x="17" y="43" width="11" height="5" rx="1" fill="#fff" stroke="#000" strokeWidth="1.5" />
