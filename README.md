@@ -86,7 +86,7 @@ Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, 
 - **Watch and predict**: anyone not in a real fight can call who takes the next turn. Right calls count as reads on your profile. They never touch respect, so there's nothing to farm.
 - **Shareable replays**: a finished fight has a public replay page (`/r/<id>`) with the animated final turn, every turn's moves, a link-preview image for WhatsApp and friends, and a join button. Share from the fight page: native share sheet, WhatsApp or copy link.
 - **Mentors**: a fighter with ten real wins can vouch for someone who hasn't had a real fight. When the newcomer wins their first one (not against their mentor), both get a scar.
-- **Sound**: fight sound effects (every move has its own hit, plus counters, combos, the crowd and the bell) and an original big-beat theme, "Down the Stairs". It's all synthesised in the browser with the Web Audio API: no audio files, nothing licensed. Two toggles in the header; music is off until you turn it on.
+- **Sound**: fight sound effects (every move has its own hit, plus counters, combos, the crowd and the bell) are synthesised in the browser with the Web Audio API. The club's theme is one licensed track — "What is Fight Club" (The Dust Brothers) — looped from `public/music/undercard-theme.mp3` at 0.28 volume. There is no second playlist and no synthesised stand-in: if the file cannot play, the music stays off. Two toggles in the header; music is off until you turn it on.
 
 ### How results flow (and the audit fixes)
 

@@ -12,12 +12,30 @@ export default async function LoginPage({
 }) {
   const { mode, next, error } = await searchParams;
   const signup = mode === "signup";
+  const inviteOnly = Boolean(process.env.SIGNUP_INVITE_CODE?.trim());
   return (
     <div className="mx-auto max-w-sm pt-6">
       <h1 className="display-pop text-5xl sm:text-6xl">{signup ? "Join" : "Sign in"}</h1>
       {error ? <p className="mt-4 text-sm font-medium text-blood">That link has expired. Sign in again.</p> : null}
+      {signup && inviteOnly ? (
+        <p className="mt-3 text-sm text-muted">The club is invite-only. Bring the code a member gave you.</p>
+      ) : null}
       <ActionForm action={signup ? signUp : signIn} className="mt-6 space-y-4">
         <input type="hidden" name="next" value={next ?? ""} />
+        {signup && inviteOnly ? (
+          <div>
+            <label htmlFor="invite" className="label">Invite code</label>
+            <input
+              id="invite"
+              name="invite"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              required
+              className="field"
+            />
+          </div>
+        ) : null}
         <div>
           <label htmlFor="email" className="label">Email</label>
           <input id="email" name="email" type="email" autoComplete="email" required className="field" />
