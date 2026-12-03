@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import { RedirectSignal } from "@/test/setup";
 import * as svc from "@/lib/game/fight-service";
+import type { Fight } from "@/lib/types";
+import { choosePlan } from "@/lib/game/ring-ai";
 import type { Profile } from "@/lib/types";
 
 let h: Harness;
@@ -20,18 +22,21 @@ async function run<T>(p: Promise<T>) {
   try { return await p; } catch (e) { if (e instanceof RedirectSignal) return { redirected: e.to } as never; throw e; }
 }
 
-/** Plays a whole fight where `winner` throws heavy and `loser` blocks. Returns rounds played. */
+/** Plays a whole thrown fight: `winner` plays properly, `loser` just stands there breathing. Returns turns played. */
 async function thrownFight(winner: Profile, loser: Profile) {
   const c = await svc.createChallenge(winner, loser.handle);
   if (!c.ok) throw new Error(c.error);
   await svc.acceptChallenge(loser, c.fightId!);
-  let rounds = 0;
+  let turns = 0;
   for (;;) {
-    const f = (await h.sql<{ status: string }>(`select status from fights where id = $1`, [c.fightId]))[0];
-    if (f.status !== "active") return rounds;
-    await svc.submitMove(winner, c.fightId!, "heavy");
-    await svc.submitMove(loser, c.fightId!, "block");
-    rounds++;
+    const f = (await h.sql<Fight>(`select * from fights where id = $1`, [c.fightId]))[0];
+    if (f.status !== "active") return turns;
+    const board = svc.boardOf(f);
+    const winnerUp = board.toMove === "a";
+    const plan = winnerUp ? choosePlan(board, { depth: 1, noise: 0 }) : ["rest"];
+    const res = await svc.submitMove(winnerUp ? winner : loser, c.fightId!, plan);
+    if (!res.ok) throw new Error(res.error);
+    turns++;
   }
 }
 
@@ -42,7 +47,7 @@ describe("UC-07 respect farming", () => {
     for (let i = 0; i < 25; i++) {
       const alt = await makeFighter(h, `alt_${i}`);
       const rounds = await thrownFight(main, alt);
-      expect(rounds).toBeLessThanOrEqual(5); // 24 damage a round: 5 exchanges, ~10 clicks per fight
+      expect(rounds).toBeLessThanOrEqual(20); // under a dozen clicks for the farmer
       curve.push((await profile(main.id)).respect);
     }
     expect(curve.at(-1)).toBeGreaterThan(1250);
@@ -65,6 +70,7 @@ describe("UC-07 respect farming", () => {
     await svc.acceptChallenge(alt, c.fightId!);
     await svc.submitMove(main, c.fightId!, "block");
     await h.sql(`update fights set last_action_at = now() - interval '25 hours' where id = $1`, [c.fightId]);
+    // it's the feeder's move and they never make it
     expect((await svc.claimForfeit(main, c.fightId!)).ok).toBe(true);
     expect((await profile(main.id)).respect).toBe(1016);
   });

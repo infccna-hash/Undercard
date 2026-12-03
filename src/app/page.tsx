@@ -17,7 +17,7 @@ export default async function Home() {
           <p className="chip mb-5 bg-volt px-3 py-1 text-sm">Invite-only fight club</p>
           <h1 className="display-pop text-[clamp(2.6rem,11.5vw,5.25rem)] lg:text-[clamp(3rem,6vw,5.25rem)]">Undercard</h1>
           <p className="mt-6 max-w-md text-xl font-medium leading-snug">
-            Fight your friends one combo at a time. Throw three moves, wait for theirs, and watch who read who.
+            Fight your friends one move at a time, like chess with fists. Nothing hidden, no dice: you see the whole ring, and the better plan wins.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/login?mode=signup" className="btn px-6 py-3.5 text-lg">Start fighting</Link>
@@ -28,7 +28,7 @@ export default async function Home() {
         {/* A fight in progress, as it looks in the game */}
         <div className="card-game-lg overflow-hidden" aria-label="Example fight">
           <div className="flex items-center justify-between border-b-[3px] border-ink bg-ink px-4 py-2 text-paper">
-            <span className="game text-sm">Round 6</span>
+            <span className="game text-sm">Turn 9</span>
             <span className="text-xs font-bold text-volt">Live</span>
           </div>
           <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3 p-5">
@@ -45,7 +45,7 @@ export default async function Home() {
             </div>
           </div>
           <div className="flex items-center justify-center gap-3 border-t-[3px] border-ink bg-volt-soft px-4 py-3">
-            <MoveToken move="feint" size={40} />
+            <MoveToken move="grapple" size={40} />
             <span
               className="slam game flex h-11 items-center px-4 text-lg"
               style={{
@@ -53,29 +53,23 @@ export default async function Home() {
                 clipPath: "polygon(8% 12%,30% 18%,40% 0,56% 16%,78% 4%,82% 26%,100% 30%,90% 50%,100% 72%,80% 76%,74% 100%,54% 84%,36% 98%,28% 78%,4% 86%,12% 62%,0 42%,14% 32%)",
               }}
             >
-              Hit!
+              Guard broken!
             </span>
-            <MoveToken move="heavy" size={40} />
+            <MoveToken move="block" size={40} />
           </div>
-          <p className="px-5 py-3 text-sm font-medium">Nightshift showed a look, slipped the haymaker, and punished it.</p>
+          <p className="px-5 py-3 text-sm font-medium">Brick Jaw covered up on the ropes. Nightshift walked through the guard, tied him up, and he can&apos;t step back next turn.</p>
         </div>
       </section>
 
       <section aria-labelledby="hand">
         <h2 id="hand" className="panel">Your hand</h2>
         <p className="mb-8 max-w-xl text-lg font-medium">
-          Five moves. Each beats two and loses to two. Every turn you chain three into a combo: land hits in a row for bonus
-          damage, block or feint to set up a counter, and find the secret combos nobody will tell you about.
+          A ring seven squares wide. Two actions a turn: close the distance, cover up, break a guard, pin them on the
+          ropes, set up a counter. Every action shows you exactly what it will do before you commit. Then they answer.
         </p>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-5 sm:gap-3">
-          {MOVES.map((m, i) => (
-            <div
-              key={m}
-              className="sm:[transform:rotate(var(--r))_translateY(var(--y))]"
-              style={{ "--r": `${[-6, -3, 0, 3, 6][i]}deg`, "--y": `${[12, 3, 0, 3, 12][i]}px` } as React.CSSProperties}
-            >
-              <MoveCard move={m} />
-            </div>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+          {MOVES.map((m) => (
+            <MoveCard key={m} move={m} compact />
           ))}
         </div>
       </section>
@@ -85,8 +79,8 @@ export default async function Home() {
         <Step n={1} title="Call someone out" color="#1a8cff">
           Challenge a fighter by handle. Fights are turn-based and asynchronous, so they can answer tonight or tomorrow.
         </Step>
-        <Step n={2} title="Throw a combo" color="#ffd21f">
-          Three moves a turn. Neither side sees the other&apos;s combo until both are in, then it plays out hit by hit.
+        <Step n={2} title="Out-think them" color="#ffd21f">
+          Turns alternate and the whole ring is on the table. No coin flips, no guessing: read the position, plan two turns ahead.
         </Step>
         <Step n={3} title="Carry the bruises" color="#7a3ff2">
           Wins earn respect and rank. Every fight leaves bruises that cut your max health until they heal.

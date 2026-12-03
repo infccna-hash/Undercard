@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { Arena, type ArenaBeat } from "@/components/arena/arena";
+import { Arena, stepsFromRows } from "@/components/arena/arena";
 import { MoveToken } from "@/components/game-ui";
 import { name } from "@/lib/format";
-import { RULES } from "@/lib/game/engine";
+import { ACTION_INFO, newBoard, type Board } from "@/lib/game/engine";
+import { boardOf } from "@/lib/game/fight-service";
 import { loadReplay } from "./data";
 
 export const dynamic = "force-dynamic";
@@ -37,13 +38,15 @@ export default async function Replay({ params, searchParams }: { params: Promise
   const r = await loadReplay(id);
   if (!r) notFound();
   const { fight, a, b, rounds } = r;
-  const lastTurn = rounds.at(-1)?.turn ?? 0;
-  const beats = rounds.filter((x) => x.turn === lastTurn);
-  const prev = rounds.filter((x) => (x.turn ?? 0) < lastTurn).at(-1);
+  const board = boardOf(fight);
+  const steps = stepsFromRows(rounds, board);
+  const lastTurn = steps.at(-1)?.turn ?? 0;
+  const turnSteps = steps.filter((x) => x.turn === lastTurn);
+  const before: Board | null = turnSteps.length ? (steps.filter((x) => x.turn < lastTurn).at(-1)?.board ?? newBoard(fight.a_max_hp ?? 100, fight.b_max_hp ?? 100)) : null;
   const winner = fight.winner_id === a.id ? "a" : fight.winner_id === b.id ? "b" : null;
   const from = (await searchParams).from;
-  const turns = new Map<number, typeof rounds>();
-  for (const x of rounds) turns.set(x.turn ?? 1, [...(turns.get(x.turn ?? 1) ?? []), x]);
+  const turns = new Map<number, typeof steps>();
+  for (const x of steps) turns.set(x.turn, [...(turns.get(x.turn) ?? []), x]);
 
   return (
     <div className="space-y-6">
@@ -56,12 +59,12 @@ export default async function Replay({ params, searchParams }: { params: Promise
         fightId={`replay:${fight.id}`}
         status="finished"
         turn={lastTurn}
+        toMove={board.toMove}
         a={{ handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: false }}
         b={{ handle: b.handle, name: name(b), respect: b.respect, skills: fight.b_skills, isYou: false, tag: fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined }}
-        aState={{ hp: fight.a_hp ?? 0, maxHp: fight.a_max_hp ?? RULES.baseHp, stamina: fight.a_stamina ?? 0 }}
-        bState={{ hp: fight.b_hp ?? 0, maxHp: fight.b_max_hp ?? RULES.baseHp, stamina: fight.b_stamina ?? 0 }}
-        before={beats.length ? { aHp: prev?.a_hp ?? fight.a_max_hp ?? 100, bHp: prev?.b_hp ?? fight.b_max_hp ?? 100, aStamina: prev?.a_stamina ?? 100, bStamina: prev?.b_stamina ?? 100 } : null}
-        beats={beats.map((x) => ({ ...x, turn: x.turn ?? 1, beat: x.beat ?? 1, tags: x.tags ?? [] })) as ArenaBeat[]}
+        board={board}
+        before={before}
+        steps={turnSteps}
         result={{ winner, reason: fight.end_reason ?? "decision" }}
       />
 
@@ -69,8 +72,8 @@ export default async function Replay({ params, searchParams }: { params: Promise
         <div>
           <h2 className="game text-2xl">Think you'd have read it?</h2>
           <p className="mt-2 max-w-xl font-medium">
-            Undercard is a fight club you play with friends. Each turn you both build a three-move combo in secret, then
-            watch who read who. Invite only, so ask whoever sent you this.
+            Undercard is a fight club you play with friends. Turns alternate, nothing is hidden and nothing is random: you
+            see the whole ring and the better plan wins. Invite only, so ask whoever sent you this.
           </p>
         </div>
         <Link href={`/login?mode=signup${from ? `&ref=${encodeURIComponent(from)}` : ""}`} className="btn px-6 py-3 text-lg">Come down the stairs</Link>
@@ -85,12 +88,10 @@ export default async function Replay({ params, searchParams }: { params: Promise
               <ol className="divide-y-2 divide-ink/5">
                 {rs.map((x) => (
                   <li key={x.round} className="flex items-center gap-2 px-3 py-1.5">
-                    <MoveToken move={x.move_a} size={24} />
-                    <span className={`game w-12 text-center text-[0.6rem] ${x.exchange === "a" ? "text-p1" : x.exchange === "b" ? "text-p2" : "text-muted"}`}>
-                      {x.exchange === "a" ? "◀ hit" : x.exchange === "b" ? "hit ▶" : x.exchange === "trade" ? "trade" : "miss"}
-                    </span>
-                    <MoveToken move={x.move_b} size={24} />
-                    <span className="ml-auto text-xs font-bold tabular-nums">{x.a_hp}–{x.b_hp}</span>
+                    <span className={`size-2.5 shrink-0 rounded-full border-[1.5px] border-ink ${x.actor === "a" ? "bg-p1" : "bg-p2"}`} aria-hidden />
+                    <MoveToken move={x.action} size={24} />
+                    <span className="min-w-0 flex-1 truncate text-xs font-bold">{x.actor === "a" ? name(a) : name(b)}: {ACTION_INFO[x.action].label.toLowerCase()}{x.damage ? ` (−${x.damage})` : ""}</span>
+                    <span className="ml-auto text-xs font-bold tabular-nums">{x.board.a.hp}–{x.board.b.hp}</span>
                   </li>
                 ))}
               </ol>

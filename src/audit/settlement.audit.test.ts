@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
+import { closeIn } from "@/test/ring-helpers";
 import type { Fight, Profile } from "@/lib/types";
 
 let h: Harness;
@@ -66,30 +67,31 @@ describe("UC-01 FIXED: internal stat functions are locked to the service role", 
 describe("UC-02 FIXED: a failed turn changes nothing and can be played again", () => {
   it("REGRESSION: a database failure while settling leaves the fight untouched, and the turn resolves on retry", async () => {
     const id = await activeFight(a, b);
-    expect((await svc.submitMove(a, id, "strike")).ok).toBe(true);
+    await closeIn(h, id, { toMove: "a" });
 
     h.faults.push({ table: "settle_turn", op: "rpc" });
-    expect((await svc.submitMove(b, id, "heavy")).ok).toBe(true);
+    expect((await svc.submitMove(a, id, "strike")).ok).toBe(true);
 
     let f = await fight(id);
     expect(await h.sql(`select * from fight_rounds where fight_id = $1`, [id])).toHaveLength(0);
     expect(f.current_round).toBe(1);
     expect(f.b_hp).toBe(100);
 
-    // Nothing is stuck: both combos are still locked in, so the turn simply plays.
+    // Nothing is stuck: the move is still recorded, so the turn simply plays.
     await svc.resolveIfReady(id);
     f = await fight(id);
-    const rounds = await h.sql(`select * from fight_rounds where fight_id = $1 order by round`, [id]);
-    expect(rounds).toHaveLength(3);
+    const rounds = await h.sql<{ b_hp: number }>(`select * from fight_rounds where fight_id = $1 order by round`, [id]);
+    expect(rounds).toHaveLength(1);
     expect(f.current_round).toBe(2);
-    expect(f.b_hp).toBe(rounds[2].b_hp); // the log and the fight agree
+    expect(f.b_hp).toBe(rounds[0].b_hp); // the log and the fight agree
+    expect(svc.boardOf(f).b.hp).toBe(f.b_hp); // and so does the board
   });
 });
 
 describe("UC-03 FIXED: settlement is all or nothing across both fighters", () => {
   async function finalRound() {
     const id = await activeFight(a, b);
-    await h.sql(`update fights set b_hp = 5 where id = $1`, [id]); // next clean hit is a knockout
+    await closeIn(h, id, { toMove: "a", b: { hp: 5 } }); // the next clean hit is a knockout
     return id;
   }
 
@@ -97,8 +99,7 @@ describe("UC-03 FIXED: settlement is all or nothing across both fighters", () =>
     const id = await finalRound();
     // Make the second stats write fail inside the transaction.
     await h.sql(`alter table profiles add constraint audit_fail check (handle <> 'bravo' or losses = 0)`);
-    await svc.submitMove(a, id, "heavy");
-    expect((await svc.submitMove(b, id, "block")).ok).toBe(true);
+    expect((await svc.submitMove(a, id, "strike")).ok).toBe(true);
 
     let f = await fight(id);
     expect(f.status).toBe("active");
@@ -120,8 +121,7 @@ describe("UC-03 FIXED: settlement is all or nothing across both fighters", () =>
   it("REGRESSION: a result shown on the fight page has always been applied", async () => {
     const id = await finalRound();
     h.faults.push({ table: "settle_turn", op: "rpc" });
-    await svc.submitMove(a, id, "heavy");
-    await svc.submitMove(b, id, "block");
+    await svc.submitMove(a, id, "strike");
     let f = await fight(id);
     expect(f.status).toBe("active");
     expect(f.respect_delta_a).toBeNull();
@@ -132,8 +132,7 @@ describe("UC-03 FIXED: settlement is all or nothing across both fighters", () =>
 
   it("REGRESSION: every finished fight leaves exactly one fight_finished event in the outbox", async () => {
     const id = await finalRound();
-    await svc.submitMove(a, id, "heavy");
-    await svc.submitMove(b, id, "block");
+    await svc.submitMove(a, id, "strike");
     await svc.resolveIfReady(id);
     const evs = await h.sql<{ processed_at: string | null }>(`select * from events where fight_id = $1 and kind = 'fight_finished'`, [id]);
     expect(evs).toHaveLength(1);
@@ -142,17 +141,17 @@ describe("UC-03 FIXED: settlement is all or nothing across both fighters", () =>
 });
 
 describe("VERIFIED idempotent settlement under concurrency", () => {
-  it("simultaneous final moves plus repeated resolve calls settle exactly once", async () => {
+  it("a final move plus repeated resolve calls settle exactly once", async () => {
     for (let trial = 0; trial < 5; trial++) {
       h = await createHarness();
       globalThis.__harness = h;
       a = await makeFighter(h, `ida${trial}`);
       b = await makeFighter(h, `idb${trial}`);
       const id = await activeFight(a, b);
-      await h.sql(`update fights set b_hp = 5 where id = $1`, [id]);
+      await closeIn(h, id, { toMove: "a", b: { hp: 5 } });
       await Promise.all([
-        svc.submitMove(a, id, "heavy"),
-        svc.submitMove(b, id, "block"),
+        svc.submitMove(a, id, "strike"),
+        svc.submitMove(a, id, "strike"),
         svc.resolveIfReady(id),
         svc.resolveIfReady(id),
         svc.resolveIfReady(id),
@@ -168,18 +167,25 @@ describe("VERIFIED idempotent settlement under concurrency", () => {
       expect(await h.sql(`select 1 from fight_rounds where fight_id = $1`, [id])).toHaveLength(1);
     }
   });
+
+  it("a turn can't be played twice: the second identical move is refused", async () => {
+    const id = await activeFight(a, b);
+    expect((await svc.submitMove(a, id, "advance")).ok).toBe(true);
+    expect((await svc.submitMove(a, id, "advance")).ok).toBe(false); // it's B's move now
+    expect(await h.sql(`select 1 from fight_rounds where fight_id = $1`, [id])).toHaveLength(1);
+  });
 });
 
 describe("UC-04 FIXED: forfeit and a late move can't both win", () => {
   it("REGRESSION: if the late turn lands first, the forfeit is refused and nothing is orphaned", async () => {
     const id = await activeFight(a, b);
-    await svc.submitMove(a, id, "strike");
+    await svc.submitMove(a, id, "advance");
     await h.sql(`update fights set last_action_at = now() - interval '25 hours' where id = $1`, [id]);
 
-    // claimForfeit reads the moves (only A's), then B's whole turn lands before the forfeit writes.
+    // claimForfeit checks whose move it is, then B's whole turn lands before the forfeit writes.
     h.hooks.push({
-      table: "fight_moves", op: "select", when: "after", skip: 0,
-      fn: async () => { await svc.submitMove(b, id, "block"); },
+      table: "profiles", op: "select", when: "after", skip: 0,
+      fn: async () => { await svc.submitMove(b, id, ["advance", "block"]); },
     });
     const forfeit = await svc.claimForfeit(a, id);
 
@@ -187,30 +193,41 @@ describe("UC-04 FIXED: forfeit and a late move can't both win", () => {
     const f = await fight(id);
     const rounds = await h.sql(`select * from fight_rounds where fight_id = $1`, [id]);
     expect(f.status).toBe("active");
-    expect(f.current_round).toBe(2);
-    expect(rounds).toHaveLength(3); // the turn B answered is the one that counts
+    expect(f.current_round).toBe(3);
+    expect(rounds).toHaveLength(3); // A's step, then B's two actions: the turn B made is the one that counts
   });
 
-  it("REGRESSION: if the forfeit lands first, the late turn is refused and leaves no beats behind", async () => {
+  it("REGRESSION: if the forfeit lands first, the late turn is refused and leaves nothing behind", async () => {
     const id = await activeFight(a, b);
-    await svc.submitMove(a, id, "strike");
+    await svc.submitMove(a, id, "advance");
     await h.sql(`update fights set last_action_at = now() - interval '25 hours' where id = $1`, [id]);
     expect((await svc.claimForfeit(a, id)).ok).toBe(true);
     expect((await svc.submitMove(b, id, "block")).ok).toBe(false);
     await svc.resolveIfReady(id);
-    expect(await h.sql(`select * from fight_rounds where fight_id = $1`, [id])).toHaveLength(0);
+    expect(await h.sql(`select * from fight_rounds where fight_id = $1`, [id])).toHaveLength(1); // only A's step
     expect((await fight(id)).end_reason).toBe("forfeit");
+  });
+
+  it("you can't claim a forfeit while it's your own move", async () => {
+    const id = await activeFight(a, b);
+    await h.sql(`update fights set last_action_at = now() - interval '25 hours' where id = $1`, [id]);
+    expect((await svc.claimForfeit(a, id)).ok).toBe(false);
+    expect((await svc.claimForfeit(b, id)).ok).toBe(true);
   });
 });
 
 describe("VERIFIED server-side move validation", () => {
-  it("rejects unaffordable moves, outsiders and invalid moves", async () => {
+  it("rejects moves out of turn, out of reach, unaffordable, by outsiders, and made-up ones", async () => {
     const id = await activeFight(a, b);
     const c = await makeFighter(h, "charlie");
-    await h.sql(`update fights set a_stamina = 10 where id = $1`, [id]);
-    expect((await svc.submitMove(a, id, "heavy")).ok).toBe(false);
+    expect(((await svc.submitMove(b, id, "advance")) as { error?: string }).error).toMatch(/not your move/);
+    expect(((await svc.submitMove(a, id, "heavy")) as { error?: string }).error).toMatch(/out of reach/);
+    expect((await svc.submitMove(a, id, ["advance", "advance"])).ok).toBe(false); // the opener gets one action
+    await closeIn(h, id, { toMove: "a", a: { stamina: 1 } });
+    expect(((await svc.submitMove(a, id, "strike")) as { error?: string }).error).toMatch(/stamina/);
     expect((await svc.submitMove(c, id, "strike")).ok).toBe(false);
     expect((await svc.submitMove(a, id, "uppercut")).ok).toBe(false);
+    expect((await svc.submitMove(a, id, ["block", "strike"])).ok).toBe(false);
     expect((await svc.acceptChallenge(c, id)).ok).toBe(false);
   });
 });

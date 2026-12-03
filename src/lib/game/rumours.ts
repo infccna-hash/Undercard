@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Profile } from "@/lib/types";
-import { BEATS, MOVES, MOVE_INFO, isMove, type Move } from "./engine";
+import { MOVES, MOVE_INFO, isMove, type Move } from "./engine";
 import { GHOST_MIN_SAMPLES, type GhostModel } from "./bots";
 import { loadGhostModel } from "./opponents";
 
@@ -38,7 +38,7 @@ export function rumourText(r: Pick<Rumour, "claim" | "move" | "after_move">, sub
     case "opens_with": return `${subject} opens with ${lc(r.move)}.`;
     case "answers_with": return `${subject} answers a ${lc(r.after_move!)} with ${lc(r.move)}.`;
     case "loves": return `${subject} throws ${lc(r.move)} whenever they can.`;
-    case "folds_to": return `${subject} folds to ${lc(r.move)}.`;
+    case "folds_to": return `${subject} backs off after a ${lc(r.move)}.`;
   }
 }
 
@@ -60,9 +60,10 @@ export function gradeClaim(r: Pick<Rumour, "claim" | "move" | "after_move">, mod
     case "loves":
       return model.overall[r.move] / total(model.overall) >= 0.3;
     case "folds_to": {
-      // True when the claimed move beats the subject's favourite move.
-      const fav = MOVES.reduce((a, b) => (model.overall[a] >= model.overall[b] ? a : b));
-      return BEATS[r.move].includes(fav);
+      // True when, after taking this from someone, they mostly step back or cover up.
+      const c = model.afterOpp[r.move];
+      const n = total(c);
+      return n >= 3 ? (c.retreat + c.block) / n >= 0.5 : null;
     }
   }
 }

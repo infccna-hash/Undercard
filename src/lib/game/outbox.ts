@@ -143,15 +143,17 @@ async function handle(ev: EventRow) {
       await settlePredictions(fight, turn);
       if (fight.mode !== "live" && fight.mode !== "card") return;
       if (fight.status !== "active") return; // the fight_finished notice covers the end
-      const ps = await people([fight.challenger_id, fight.opponent_id]);
-      for (const [me, them] of [[fight.challenger_id, fight.opponent_id], [fight.opponent_id, fight.challenger_id]] as const) {
-        const self = ps.get(me);
-        if (!real(self)) continue;
+      // Only the fighter whose move it is now needs a nudge.
+      const toMove = p.to_move === "b" ? "b" : "a";
+      const me = toMove === "a" ? fight.challenger_id : fight.opponent_id;
+      const them = toMove === "a" ? fight.opponent_id : fight.challenger_id;
+      const ps = await people([me, them]);
+      if (real(ps.get(me))) {
         await notify({
           userId: me,
           kind: ev.kind,
-          title: `Turn ${turn} against ${name(ps.get(them))} is in`,
-          body: "Watch what happened, then throw your next combo.",
+          title: `Your move against ${name(ps.get(them))}`,
+          body: "They've made their move. See what they did, then answer.",
           link: `/fights/${fight.id}`,
           dedupe: `turn:${fight.id}:${turn}:${me}`,
         });

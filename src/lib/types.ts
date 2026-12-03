@@ -103,6 +103,7 @@ export interface Fight {
   turn_seconds: number;
   rule_key: string | null;
   grudge_id: string | null;
+  board: unknown;
   created_at: string;
   accepted_at: string | null;
   last_action_at: string;
@@ -112,8 +113,8 @@ export interface Fight {
 export interface FightRound {
   fight_id: string;
   round: number;
-  move_a: Move | "stumble";
-  move_b: Move | "stumble";
+  move_a: Move | "stumble" | "wait";
+  move_b: Move | "stumble" | "wait";
   damage_to_a: number;
   damage_to_b: number;
   exchange: "a" | "b" | "trade" | "standoff";
@@ -127,6 +128,8 @@ export interface FightRound {
   b_hp: number;
   a_stamina: number;
   b_stamina: number;
+  actor: "a" | "b" | null;
+  board: import("@/lib/game/ring").Board | null;
   created_at: string;
 }
 

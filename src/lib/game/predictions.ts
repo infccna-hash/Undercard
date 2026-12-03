@@ -3,8 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, Profile } from "@/lib/types";
 
 /**
- * Watch and predict: anyone who isn't in a real fight can call which side
- * takes each turn (more damage dealt over its three beats). Calls are settled
+ * Watch and predict: anyone who isn't in a real fight can call who'll be
+ * ahead on health once the next turn is played. Calls are settled
  * from the outbox when the turn resolves. Correct calls count as "reads" on
  * your profile; they don't touch respect, so there's nothing to farm.
  */
@@ -23,19 +23,18 @@ export async function predict(user: Profile, fightId: string, pick: string): Pro
   return { ok: true };
 }
 
-/** Who took a turn: the side that dealt more, counting flow and counter bonuses. Null for an even turn. */
-export async function turnWinner(fightId: string, turn: number): Promise<"a" | "b" | null> {
-  const { data } = await createAdminClient().from("fight_rounds").select("*").eq("fight_id", fightId).eq("turn", turn);
-  const rows = (data ?? []) as { damage_to_a: number; damage_to_b: number; bonus_a: number; bonus_b: number }[];
-  if (!rows.length) return null;
-  const toB = rows.reduce((s, r) => s + r.damage_to_b + (r.bonus_b ?? 0), 0);
-  const toA = rows.reduce((s, r) => s + r.damage_to_a + (r.bonus_a ?? 0), 0);
-  return toB > toA ? "a" : toA > toB ? "b" : null;
+/** Who's ahead (as a share of their health) once this turn has been played. Null when level. */
+export async function turnWinner(fight: Pick<Fight, "id" | "a_max_hp" | "b_max_hp">, turn: number): Promise<"a" | "b" | null> {
+  const { data } = await createAdminClient().from("fight_rounds").select("round, a_hp, b_hp").eq("fight_id", fight.id).eq("turn", turn).order("round", { ascending: false }).limit(1);
+  const last = data?.[0] as { a_hp: number; b_hp: number } | undefined;
+  if (!last) return null;
+  const pa = last.a_hp / (fight.a_max_hp || 100), pb = last.b_hp / (fight.b_max_hp || 100);
+  return pa > pb ? "a" : pb > pa ? "b" : null;
 }
 
 export async function settlePredictions(fight: Fight, turn: number) {
   const db = createAdminClient();
-  const side = await turnWinner(fight.id, turn);
+  const side = await turnWinner(fight, turn);
   if (!side) return;
   await db.from("predictions").update({ correct: true }).eq("fight_id", fight.id).eq("turn", turn).eq("pick", side).is("correct", null);
   await db.from("predictions").update({ correct: false }).eq("fight_id", fight.id).eq("turn", turn).neq("pick", side).is("correct", null);

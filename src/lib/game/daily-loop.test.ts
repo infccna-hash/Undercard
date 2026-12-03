@@ -2,6 +2,7 @@
  * Daily loop: house fighters, ghosts, scars, weekly fight cards, rival, morning report.
  * Runs the real services against the Supabase-like harness.
  */
+import { finishByKo as koNow, playOutAs } from "@/test/ring-helpers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
@@ -19,17 +20,8 @@ beforeEach(async () => {
 const fight = async (id: string) => (await h.sql<Fight>(`select * from fights where id = $1`, [id]))[0];
 const profile = async (id: string) => (await h.sql<Profile>(`select * from profiles where id = $1`, [id]))[0];
 
-/** Plays a practice fight to the end: heavy when affordable, else strike. */
-async function playOut(user: Profile, fightId: string) {
-  for (let i = 0; i < 20; i++) {
-    const f = await fight(fightId);
-    if (f.status !== "active") return f;
-    const move = (f.a_stamina ?? 0) >= 25 ? "heavy" : "strike";
-    const res = await svc.submitMove(user, fightId, move);
-    expect(res.ok, (res as { error?: string }).error).toBe(true);
-  }
-  return fight(fightId);
-}
+/** Plays a practice fight to the end, thinking one turn ahead. */
+const playOut = (user: Profile, fightId: string) => playOutAs(h, fightId, user);
 
 describe("house fighters", () => {
   it("eight house fighters exist and stay off the leaderboard math", async () => {
@@ -180,12 +172,8 @@ describe("weekly fight card", () => {
     return { cid, people };
   }
 
-  async function finishByKo(fightId: string, winner: Profile, loser: Profile) {
-    const f = await fight(fightId);
-    const loserSide = f.challenger_id === loser.id ? "a" : "b";
-    await h.sql(`update fights set ${loserSide}_hp = 5 where id = $1`, [fightId]);
-    await svc.submitMove(winner, fightId, "heavy");
-    await svc.submitMove(loser, fightId, "block");
+  async function finishByKo(fightId: string, winner: Profile, _loser: Profile) {
+    await koNow(h, fightId, winner);
     expect((await fight(fightId)).status).toBe("finished");
   }
 

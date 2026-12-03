@@ -184,9 +184,13 @@ export const MOVE_COLOR: Record<Move, string> = {
   block: "#12a150",
   grapple: "#7a3ff2",
   feint: "#ffb800",
+  shove: "#ff7a1a",
+  advance: "#e9eef7",
+  retreat: "#e9eef7",
+  rest: "#bfe9ff",
 };
 
-export function MoveIcon({ move, size = 28, className = "" }: { move: Move | "stumble"; size?: number; className?: string }) {
+export function MoveIcon({ move, size = 28, className = "" }: { move: Move | "stumble" | "wait"; size?: number; className?: string }) {
   const s = { stroke: "#000", strokeWidth: 2.2, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden className={className}>
@@ -226,6 +230,30 @@ export function MoveIcon({ move, size = 28, className = "" }: { move: Move | "st
           <path d="M5 24 Q5 10 16 10 Q24 10 24 16" fill="none" stroke="#fff" strokeWidth="1.4" />
           <path d="M19 15 L24 22 L29 15 Z" fill="#fff" />
         </g>
+      ) : move === "advance" || move === "retreat" ? (
+        // footstep arrow
+        <g {...s} transform={move === "retreat" ? "translate(32 0) scale(-1 1)" : undefined}>
+          <path d="M4 16 H22" fill="none" strokeWidth="3.6" />
+          <path d="M4 16 H22" fill="none" stroke="#fff" strokeWidth="1.4" />
+          <path d="M19 8 L29 16 L19 24 Z" fill="#fff" />
+        </g>
+      ) : move === "shove" ? (
+        // two open palms
+        <g {...s} fill="#fff">
+          <rect x="6" y="6" width="9" height="20" rx="4" />
+          <rect x="17" y="6" width="9" height="20" rx="4" />
+          <path d="M2 11 L5 11 M2 16 L5 16 M2 21 L5 21" fill="none" />
+        </g>
+      ) : move === "rest" ? (
+        // breath
+        <g {...s} fill="none">
+          <path d="M4 12 H20 Q26 12 26 7 Q26 3 22 3" strokeWidth="3.4" />
+          <path d="M4 12 H20 Q26 12 26 7 Q26 3 22 3" stroke="#fff" strokeWidth="1.3" />
+          <path d="M4 20 H24 Q29 20 29 25 Q29 29 25 29" strokeWidth="3.4" />
+          <path d="M4 20 H24 Q29 20 29 25 Q29 29 25 29" stroke="#fff" strokeWidth="1.3" />
+        </g>
+      ) : move === "wait" ? (
+        <g {...s} fill="#fff"><circle cx="16" cy="16" r="3" /></g>
       ) : (
         // stumble: dizzy stars
         <g {...s} fill="#fff">
@@ -237,8 +265,8 @@ export function MoveIcon({ move, size = 28, className = "" }: { move: Move | "st
   );
 }
 
-export function MoveToken({ move, size = 40 }: { move: Move | "stumble"; size?: number }) {
-  const bg = move === "stumble" ? "#c9d3e3" : MOVE_COLOR[move];
+export function MoveToken({ move, size = 40 }: { move: Move | "stumble" | "wait"; size?: number }) {
+  const bg = move === "stumble" || move === "wait" ? "#c9d3e3" : MOVE_COLOR[move];
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-xl border-[2.5px] border-ink"

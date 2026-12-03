@@ -1,153 +1,149 @@
 import { describe, expect, it } from "vitest";
-import { BEATS, MOVES, MOVE_INFO, checkOutcome, freshFighter, resolveRound, type FighterState, type Move } from "./engine";
+import { legalPlans, newBoard, outcomeOf, playTurn, type Action, type Board, type Side } from "./ring";
+import { choosePlan, randomPlan } from "./ring-ai";
 import {
   GHOST_MIN_SAMPLES,
+  HOUSE_BRAINS,
   HOUSE_STYLES,
   buildGhostModel,
-  ghostMove,
+  ghostPlan,
+  ghostStyle,
   ghostTells,
-  houseMove,
+  housePlan,
   seededRng,
-  type BotView,
   type GhostSample,
   type HouseStyle,
 } from "./bots";
 
-const view = (over: Partial<BotView> = {}): BotView => ({
-  me: freshFighter(0),
-  opp: freshFighter(0),
-  myMoves: [],
-  oppMoves: [],
-  ...over,
-});
+const noEdges = { a: [], b: [] } as Record<Side, never[]>;
 
-/** Plays a whole fight: style A (a house style) against a fixed move function. */
-function playOut(style: HouseStyle, other: (v: BotView, r: () => number) => Move, seed: string) {
-  const rng = seededRng(seed);
-  let a: FighterState = freshFighter(0), b: FighterState = freshFighter(0);
-  const ma: (Move | "stumble")[] = [], mb: (Move | "stumble")[] = [];
-  for (let round = 1; ; round++) {
-    const pa = houseMove(style, { me: a, opp: b, myMoves: ma, oppMoves: mb }, rng);
-    const pb = other({ me: b, opp: a, myMoves: mb, oppMoves: ma }, rng);
-    const r = resolveRound(a, b, pa, pb);
-    ma.push(r.moveA); mb.push(r.moveB);
-    a = r.after.a; b = r.after.b;
-    const o = checkOutcome(a, b, round);
-    if (o.over) return { winner: o.winner, stumblesA: ma.filter((m) => m === "stumble").length };
+/** A whole fight: `pa` in the challenger's corner against `pb`. */
+function playOut(pa: (b: Board) => Action[], pb: (b: Board) => Action[]) {
+  let b = newBoard(100, 100);
+  let o = outcomeOf(b);
+  const used: Action[] = [];
+  while (!o.over) {
+    const plan = (b.toMove === "a" ? pa : pb)(b);
+    if (b.toMove === "a") used.push(...plan);
+    const t = playTurn(b, plan);
+    b = t.after;
+    o = t.outcome;
   }
+  return { winner: o.over ? o.winner : null, used };
 }
 
 describe("house fighters", () => {
-  it("every style only throws affordable moves", () => {
-    const rng = seededRng("afford");
+  it("every style only ever plays legal plans", () => {
     for (const style of HOUSE_STYLES) {
-      for (let stamina = 0; stamina <= 100; stamina += 5) {
-        for (let i = 0; i < 40; i++) {
-          const m = houseMove(style, view({ me: { hp: 50, maxHp: 100, stamina: Math.max(stamina, 5) }, oppMoves: ["strike", "heavy"] }), rng);
-          expect(MOVE_INFO[m].cost).toBeLessThanOrEqual(Math.max(stamina, 5));
-        }
+      const rng = seededRng(style);
+      let b = newBoard(100, 100);
+      for (let i = 0; i < 12 && !outcomeOf(b).over; i++) {
+        const plan = housePlan(style, b, noEdges, rng);
+        expect(legalPlans(b).map((p) => p.join())).toContain(plan.join());
+        b = playTurn(b, plan).after;
       }
     }
   });
 
-  it("no style ever stumbles over a whole fight", () => {
-    for (const style of HOUSE_STYLES) {
-      const res = playOut(style, () => "strike", `stumble-${style}`);
-      expect(res.stumblesA).toBe(0);
-    }
-  });
-
-  it("each style shows its tell", () => {
-    const rng = seededRng("tells");
-    const share = (style: HouseStyle, m: Move, v = view()) => {
-      let n = 0;
-      for (let i = 0; i < 2000; i++) if (houseMove(style, v, rng) === m) n++;
-      return n / 2000;
+  it("each style shows its habit", () => {
+    const share = (style: HouseStyle, action: Action) => {
+      let hits = 0, total = 0;
+      for (let i = 0; i < 6; i++) {
+        const rng = seededRng(`${style}${i}`);
+        const r = playOut((b) => housePlan(style, b, noEdges, rng), (b) => choosePlan(b, { depth: 1, noise: 3 }, noEdges, rng));
+        hits += r.used.filter((x) => x === action).length;
+        total += r.used.length;
+      }
+      return hits / total;
     };
-    expect(share("wall", "block")).toBeGreaterThan(0.45);
-    expect(share("haymaker", "heavy")).toBeGreaterThan(0.75);
-    expect(share("liar", "feint")).toBeGreaterThan(0.45);
-    expect(share("clinch", "grapple")).toBeGreaterThan(0.45);
-    expect(share("mirror", "grapple", view({ oppMoves: ["grapple"] }))).toBeGreaterThan(0.85);
-    const counterVsHeavy = (() => {
-      let n = 0;
-      for (let i = 0; i < 2000; i++) {
-        const m = houseMove("counter", view({ oppMoves: ["heavy"] }), rng);
-        if (BEATS[m].includes("heavy")) n++;
-      }
-      return n / 2000;
-    })();
-    expect(counterVsHeavy).toBeGreaterThan(0.8);
+    expect(share("wall", "block")).toBeGreaterThan(0.3);
+    expect(share("haymaker", "heavy")).toBeGreaterThan(0.12);
+    expect(share("liar", "feint") + share("liar", "retreat")).toBeGreaterThan(0.15);
+    expect(share("clinch", "grapple") + share("clinch", "shove")).toBeGreaterThan(0.12);
   });
 
-  it("the tell is exploitable: playing the counter beats the predictable styles most of the time", () => {
-    const exploit: Partial<Record<HouseStyle, Move>> = { wall: "grapple", haymaker: "feint", liar: "block", clinch: "strike" };
-    for (const [style, counter] of Object.entries(exploit) as [HouseStyle, Move][]) {
-      let wins = 0;
-      for (let i = 0; i < 200; i++) {
-        const res = playOut(style, (v) => (v.me.stamina >= MOVE_INFO[counter].cost ? counter : "block"), `${style}-${i}`);
-        if (res.winner === "b") wins++;
-      }
-      expect(wins / 200, `${style} should lose to ${counter}`).toBeGreaterThan(0.6);
+  it("the ladder gets harder: the Old Timer beats Coin Flip nearly every time", () => {
+    let oldTimer = 0;
+    for (let i = 0; i < 10; i++) {
+      const rng = seededRng(`ladder${i}`);
+      const first = i % 2 === 0;
+      const ot = (b: Board) => housePlan("adaptive", b, noEdges, rng);
+      const cf = (b: Board) => housePlan("random", b, noEdges, rng);
+      const r = first ? playOut(ot, cf) : playOut(cf, ot);
+      if (r.winner === (first ? "a" : "b")) oldTimer++;
     }
+    expect(oldTimer).toBeGreaterThanOrEqual(9);
   });
 
-  it("Old Timer punishes a one-move player", () => {
+  it("is beatable: thinking further than a one-turn fighter wins more often than not", () => {
     let wins = 0;
-    for (let i = 0; i < 200; i++) if (playOut("adaptive", () => "block", `ot-${i}`).winner === "a") wins++;
-    expect(wins / 200).toBeGreaterThan(0.8);
+    for (let i = 0; i < 16; i++) {
+      const rng = seededRng(`beat${i}`);
+      const first = i % 2 === 0;
+      const me = (b: Board) => choosePlan(b, { depth: 3, noise: 2 }, noEdges, rng);
+      const mirror = (b: Board) => housePlan("mirror", b, noEdges, rng);
+      const r = first ? playOut(me, mirror) : playOut(mirror, me);
+      if (r.winner === (first ? "a" : "b")) wins++;
+    }
+    expect(wins).toBeGreaterThan(8);
+  });
+
+  it("random play loses to even the gentlest thinker", () => {
+    let wins = 0;
+    for (let i = 0; i < 10; i++) {
+      const rng = seededRng(`rand${i}`);
+      const r = playOut((b) => housePlan("mirror", b, noEdges, rng), (b) => randomPlan(b, noEdges, rng));
+      if (r.winner === "a") wins++;
+    }
+    expect(wins).toBeGreaterThanOrEqual(9);
+  });
+
+  it("the Keeper thinks deepest and wobbles least", () => {
+    expect(HOUSE_BRAINS.keeper.depth).toBe(3);
+    expect(HOUSE_BRAINS.keeper.noise).toBeLessThan(HOUSE_BRAINS.adaptive.noise);
   });
 });
 
 describe("ghosts", () => {
-  /** A player who opens with strike, and always answers a heavy with feint. */
+  /** A player who opens with a step in, and always answers a heavy by covering up. */
   function habitSamples(n: number): GhostSample[] {
     const out: GhostSample[] = [];
-    const cycle: Move[] = ["strike", "grapple", "block", "strike"];
+    const cycle: Action[] = ["strike", "grapple", "strike", "advance"];
     for (let i = 0; i < n; i++) {
       const round = (i % 6) + 1;
-      const prevOpp: Move | undefined = round === 1 ? undefined : i % 3 === 0 ? "heavy" : "strike";
-      const move: Move = round === 1 ? "strike" : prevOpp === "heavy" ? "feint" : cycle[i % cycle.length];
-      out.push({ move, round, prevOpp, prevOwn: round === 1 ? undefined : "strike" });
+      const prevOpp: Action | undefined = round === 1 ? undefined : i % 3 === 0 ? "heavy" : "strike";
+      const move: Action = round === 1 ? "advance" : prevOpp === "heavy" ? "block" : cycle[i % cycle.length];
+      out.push({ move, round, prevOpp });
     }
     return out;
   }
 
-  it("reproduces a player's strong habit", () => {
+  it("leans towards the player's habits", () => {
     const model = buildGhostModel(habitSamples(120));
-    const rng = seededRng("habit");
-    let feints = 0;
-    for (let i = 0; i < 1000; i++) {
-      if (ghostMove(model, view({ myMoves: ["strike"], oppMoves: ["heavy"] }), rng) === "feint") feints++;
-    }
-    expect(feints / 1000).toBeGreaterThan(0.6);
+    const afterHeavy = ghostStyle(model, "heavy", false);
+    expect(afterHeavy.block!).toBeGreaterThan(afterHeavy.heavy!);
+    expect(ghostStyle(model, undefined, true).advance!).toBeGreaterThan(0);
   });
 
-  it("opens the way the player opens", () => {
-    const model = buildGhostModel(habitSamples(120));
-    const rng = seededRng("opener");
-    let strikes = 0;
-    for (let i = 0; i < 1000; i++) if (ghostMove(model, view(), rng) === "strike") strikes++;
-    expect(strikes / 1000).toBeGreaterThan(0.6);
-  });
-
-  it("respects stamina even when the habit is heavy", () => {
-    const model = buildGhostModel(Array.from({ length: 30 }, (_, i) => ({ move: "heavy" as Move, round: (i % 5) + 1 })));
-    const rng = seededRng("tired");
-    for (let i = 0; i < 300; i++) {
-      const m = ghostMove(model, view({ me: { hp: 50, maxHp: 100, stamina: 20 }, myMoves: ["heavy"], oppMoves: ["block"] }), rng);
-      expect(m).not.toBe("heavy");
+  it("still only plays legal plans", () => {
+    const model = buildGhostModel(habitSamples(60));
+    const rng = seededRng("legal");
+    let b = newBoard(100, 100);
+    for (let i = 0; i < 10 && !outcomeOf(b).over; i++) {
+      const plan = ghostPlan(model, b, noEdges, "heavy", rng);
+      expect(legalPlans(b).map((p) => p.join())).toContain(plan.join());
+      b = playTurn(b, plan).after;
     }
   });
 
   it("describes its tells in plain words", () => {
     const tells = ghostTells(buildGhostModel(habitSamples(120)));
     expect(tells.length).toBeGreaterThan(0);
-    expect(tells.join(" ")).toMatch(/heavy, answers with feint|Opens with strike/);
+    expect(tells.join(" ")).toMatch(/After your heavy, answers with guard|Opens with step in/);
   });
 
-  it("needs a minimum of evidence", () => {
+  it("needs a minimum of evidence, and ignores junk", () => {
     expect(GHOST_MIN_SAMPLES).toBeGreaterThanOrEqual(5);
-    expect(MOVES.length).toBe(5);
+    expect(buildGhostModel([{ move: "stumble" as Action, round: 1 }]).samples).toBe(0);
   });
 });

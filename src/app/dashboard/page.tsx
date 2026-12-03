@@ -34,7 +34,7 @@ export default async function Dashboard() {
   const reportPeople = await profilesById(supabase, report.ghostFights.map((f) => f.challenger_id));
   const [people, locked, chapterRes, assignmentRes] = await Promise.all([
     profilesById(supabase, fights.flatMap((f) => [f.challenger_id, f.opponent_id])),
-    lockedInFightIds(supabase, fights),
+    lockedInFightIds(supabase, fights, me.id),
     supabase.from("chapter_members").select("chapters(*)").eq("user_id", me.id).maybeSingle(),
     supabase.from("assignments").select("*").eq("week_start", currentWeekStart()).maybeSingle<Assignment>(),
   ]);

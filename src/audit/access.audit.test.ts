@@ -35,7 +35,7 @@ describe("VERIFIED RLS blocks every direct write, even with Supabase's table gra
   it("authenticated users cannot insert, update or delete in any table", async () => {
     const c = await svc.createChallenge(a, b.handle);
     await svc.acceptChallenge(b, c.fightId!);
-    await svc.submitMove(a, c.fightId!, "strike");
+    await svc.submitMove(a, c.fightId!, "advance");
     const me = h.as(a.id);
     for (const t of TABLES) {
       const before = await h.sql(`select count(*)::int as n from ${t}`);
@@ -55,11 +55,14 @@ describe("VERIFIED RLS blocks every direct write, even with Supabase's table gra
   });
 });
 
-describe("VERIFIED hidden information stays hidden", () => {
-  it("the opponent's locked-in move is invisible until the round resolves", async () => {
+describe("VERIFIED information: the board is open, raw move rows stay private", () => {
+  it("both fighters read the same board the moment a move lands; fight_moves rows stay own-only", async () => {
     const c = await svc.createChallenge(a, b.handle);
     await svc.acceptChallenge(b, c.fightId!);
-    await svc.submitMove(a, c.fightId!, "heavy");
+    await svc.submitMove(a, c.fightId!, "advance");
+    const boardForB = (await h.as(b.id).from("fights").select("board").eq("id", c.fightId!).maybeSingle()).data as { board: { a: { pos: number }; toMove: string } };
+    expect(boardForB.board.a.pos).toBe(2);
+    expect(boardForB.board.toMove).toBe("b");
     const seenByB = await h.as(b.id).from("fight_moves").select("*").eq("fight_id", c.fightId!);
     expect(seenByB.data).toEqual([]);
     const seenByA = await h.as(a.id).from("fight_moves").select("*").eq("fight_id", c.fightId!);

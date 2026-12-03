@@ -46,7 +46,7 @@ export async function lockIn(_: ActionState, form: FormData): Promise<ActionStat
   const beats = form.getAll("beat").map(String);
   const res = await fights.submitMove(me, id, beats.length ? beats : String(form.get("move") ?? ""));
   revalidatePath(`/fights/${id}`);
-  return res.ok ? { ok: "Combo thrown." } : { error: res.error };
+  return res.ok ? { ok: "Move made." } : { error: res.error };
 }
 
 export async function forfeit(_: ActionState, form: FormData): Promise<ActionState> {

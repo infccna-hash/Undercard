@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
-import { botComboFor, ghostIsReady } from "./opponents";
+import { botPlanFor, ghostIsReady } from "./opponents";
 import { usableSkills } from "./skills";
 import { afterDiscovery } from "./cult";
 import { drainEvents, emit } from "./outbox";
@@ -11,19 +11,24 @@ import {
   RULES,
   addBruises,
   bruisesGained,
-  canAfford,
   edgesFor,
   eloDelta,
   freshFighter,
   healBruises,
-  isMove,
-  resolveTurn,
+  isPlan,
+  newBoard,
+  outcomeOf,
+  playTurn,
   ruleForWeek,
-  RULES as R,
-  type Combo,
+  whyNot,
+  beginTurn,
+  applyAction,
+  type Action,
+  type Board,
   type FighterState,
-  type Move,
+  type Edge,
   type NamedCombo,
+  type Side,
 } from "./engine";
 
 /**
@@ -57,6 +62,31 @@ export function stateFor(f: Fight, side: "a" | "b"): FighterState {
     ? { hp: f.a_hp ?? 0, maxHp: f.a_max_hp ?? 0, stamina: f.a_stamina ?? 0 }
     : { hp: f.b_hp ?? 0, maxHp: f.b_max_hp ?? 0, stamina: f.b_stamina ?? 0 };
 }
+
+/** A fight's board: what's stored, or the opening position for a fight that hasn't got one yet. */
+export function boardOf(f: Fight): Board & { steps: number } {
+  const stored = f.board as (Board & { steps?: number }) | null;
+  if (stored && stored.a && stored.b) return { ...stored, steps: stored.steps ?? 0 };
+  const b = newBoard(f.a_max_hp ?? RULES.baseHp, f.b_max_hp ?? RULES.baseHp);
+  b.a.hp = f.a_hp ?? b.a.hp;
+  b.b.hp = f.b_hp ?? b.b.hp;
+  return { ...b, steps: 0 };
+}
+
+/** Whose move it is: "a" (the challenger) or "b". */
+export const toMoveOf = (f: Fight): Side => boardOf(f).toMove;
+
+/** Why an action can't be taken: in words, for error messages. */
+export const WHY_TEXT = {
+  reach: "They're out of reach for that.",
+  stamina: "You don't have the stamina for that.",
+  blocked_square: "You're already right on top of them.",
+  ropes: "You're on the ropes. There's nowhere to step back to.",
+  tied: "You're tied up. You can't step back this turn.",
+  pinned: "They're already on the ropes. You can't shove them any further.",
+  turn_over: "That's more than this turn allows.",
+  no_heavy_twice: "One heavy a turn.",
+} as const;
 
 export function sideOf(f: Fight, userId: string): "a" | "b" | null {
   if (f.challenger_id === userId) return "a";
@@ -145,6 +175,7 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
       current_round: 1,
       a_hp: a.hp, a_max_hp: a.maxHp, a_stamina: a.stamina,
       b_hp: b.hp, b_max_hp: b.maxHp, b_stamina: b.stamina,
+      board: { ...newBoard(a.maxHp, b.maxHp), steps: 0 },
       accepted_at: now,
       last_action_at: now,
     })
@@ -172,12 +203,12 @@ export async function closeChallenge(user: Profile, fightId: string, how: "decli
 }
 
 /**
- * Lock in this turn's combo: three moves, played beat by beat once both are in.
- * A single move is accepted too and thrown three times (older clients, tests).
+ * Take your turn: one or two actions, played at once. Fighters alternate, and
+ * nothing is hidden, so the result is final the moment it's in.
  */
 export async function submitMove(user: Profile, fightId: string, move: string | string[]): Promise<Result> {
-  const combo = (Array.isArray(move) ? move : [move, move, move]) as string[];
-  if (combo.length !== R.beatsPerTurn || !combo.every(isMove)) return fail("Build a combo of three moves.");
+  const plan = (Array.isArray(move) ? move : [move]) as string[];
+  if (!isPlan(plan)) return fail("Pick one or two actions.");
   const db = createAdminClient();
   const fight = await loadFight(fightId);
   if (!fight) return fail("Fight not found.");
@@ -186,32 +217,36 @@ export async function submitMove(user: Profile, fightId: string, move: string | 
   if (fight.status !== "active") return fail("This fight isn't live.");
   const practice = fight.mode === "house" || fight.mode === "ghost";
   if (practice && side !== "a") return fail("Your ghost fights this one on its own.");
-  const mySkills = edgesFor(side === "a" ? fight.a_skills : fight.b_skills, fight.rule_key);
-  // You can overspend on later beats (and stumble), but you have to be able to open.
-  if (!canAfford(stateFor(fight, side), combo[0] as Move, mySkills)) return fail("You don't have the stamina to open with that.");
+  const board = boardOf(fight);
+  if (board.toMove !== side) return fail("It's not your move. Wait for them.");
+  const why = planProblem(board, plan, edgesFor(side === "a" ? fight.a_skills : fight.b_skills, fight.rule_key), edgesFor(side === "a" ? fight.b_skills : fight.a_skills, fight.rule_key));
+  if (why) return fail(why);
 
   const { error } = await db.from("fight_moves").insert({
     fight_id: fight.id,
     round: fight.current_round,
     fighter_id: user.id,
-    move: combo[0],
-    beats: combo,
+    move: plan[0],
+    beats: plan,
   });
-  if (error?.code === UNIQUE_VIOLATION) return fail("You've already locked in this turn.");
-  if (error) return fail("Couldn't lock in your combo. Try again.");
+  if (error?.code === UNIQUE_VIOLATION) return fail("You've already moved this turn.");
+  if (error) return fail("Couldn't make your move. Try again.");
 
-  await db.from("fights").update({ last_action_at: new Date().toISOString() }).eq("id", fight.id);
-
-  if (practice) {
-    // The house fighter or ghost answers at once, so the turn resolves in this request.
-    const { data: opp } = await db.from("profiles").select("*").eq("id", fight.opponent_id).single<Profile>();
-    if (opp) {
-      const answer = await botComboFor(fight, opp, stateFor(fight, "b"));
-      await db.from("fight_moves").insert({ fight_id: fight.id, round: fight.current_round, fighter_id: opp.id, move: answer[0], beats: answer });
-    }
-  }
   await resolveIfReady(fight.id);
   return { ok: true };
+}
+
+/** Why a plan can't be played from this board, in words, or null if it can. */
+export function planProblem(board: Board, plan: readonly Action[], edgesMe: Edge[], edgesThem: Edge[]): string | null {
+  let cur = beginTurn(board, edgesMe);
+  for (let i = 0; i < plan.length; i++) {
+    const why = whyNot(cur, plan[i], edgesMe, plan.slice(0, i));
+    if (why) return WHY_TEXT[why];
+    const step = applyAction(cur, plan[i], edgesMe, edgesThem, plan.slice(0, i));
+    cur = step.after;
+    if ((cur.a.hp <= 0 || cur.b.hp <= 0) && i < plan.length - 1) return "They're already down.";
+  }
+  return null;
 }
 
 /**
@@ -277,6 +312,7 @@ export async function startPracticeFight(
       current_round: 1,
       a_hp: a.hp, a_max_hp: a.maxHp, a_stamina: a.stamina,
       b_hp: b.hp, b_max_hp: b.maxHp, b_stamina: b.stamina,
+      board: { ...newBoard(a.maxHp, b.maxHp), steps: 0 },
       accepted_at: now,
       last_action_at: now,
     })
@@ -299,71 +335,83 @@ export async function throwInTowel(user: Profile, fightId: string): Promise<Resu
   return done ? { ok: true } : fail("This fight already ended.");
 }
 
-/** If both combos for the current turn are in, play the turn. Safe to call repeatedly. */
-export async function resolveIfReady(fightId: string) {
+/**
+ * If the fighter to move has made their move, play it. In a practice fight the
+ * house fighter or ghost answers straight away. Safe to call repeatedly.
+ */
+export async function resolveIfReady(fightId: string, depth = 0): Promise<void> {
   const db = createAdminClient();
   const fight = await loadFight(fightId);
   if (!fight || fight.status !== "active") return;
+  const practice = fight.mode === "house" || fight.mode === "ghost";
 
+  const board = boardOf(fight);
   const turn = fight.current_round;
+  const mover = board.toMove;
+  const moverId = mover === "a" ? fight.challenger_id : fight.opponent_id;
   const { data: moves } = await db
     .from("fight_moves")
     .select("fighter_id, move, beats")
     .eq("fight_id", fight.id)
-    .eq("round", turn);
-  const comboOf = (id: string) => {
-    const m = moves?.find((x) => x.fighter_id === id);
-    if (!m) return null;
-    return ((m.beats as string[] | null) ?? [m.move, m.move, m.move]) as Combo;
-  };
-  const comboA = comboOf(fight.challenger_id);
-  const comboB = comboOf(fight.opponent_id);
-  if (!comboA || !comboB) return;
+    .eq("round", turn)
+    .eq("fighter_id", moverId);
+  let plan = ((moves?.[0]?.beats as string[] | null) ?? (moves?.[0] ? [moves[0].move] : null)) as Action[] | null;
 
-  const beatsBefore = (turn - 1) * R.beatsPerTurn;
-  const t = resolveTurn(
-    stateFor(fight, "a"),
-    stateFor(fight, "b"),
-    comboA,
-    comboB,
-    edgesFor(fight.a_skills, fight.rule_key),
-    edgesFor(fight.b_skills, fight.rule_key),
-    { counterA: fight.a_counter, counterB: fight.b_counter },
-    beatsBefore,
-  );
+  if (!plan && practice && mover === "b") {
+    const { data: opp } = await db.from("profiles").select("*").eq("id", fight.opponent_id).single<Profile>();
+    if (!opp) return;
+    plan = await botPlanFor(fight, opp, board);
+    const { error } = await db.from("fight_moves").insert({ fight_id: fight.id, round: turn, fighter_id: opp.id, move: plan[0], beats: plan });
+    if (error && error.code !== UNIQUE_VIOLATION) return;
+  }
+  if (!plan) return;
 
-  const rounds = t.beats.map((b) => ({
-    round: beatsBefore + b.beat,
+  const edgesA = edgesFor(fight.a_skills, fight.rule_key);
+  const edgesB = edgesFor(fight.b_skills, fight.rule_key);
+  const [edgesMe, edgesThem] = mover === "a" ? [edgesA, edgesB] : [edgesB, edgesA];
+  if (planProblem(board, plan, edgesMe, edgesThem)) {
+    // The board moved on under a stale move (shouldn't happen): drop it so they can move again.
+    await db.from("fight_moves").delete().eq("fight_id", fight.id).eq("round", turn).eq("fighter_id", moverId);
+    return;
+  }
+  const t = playTurn(board, plan, edgesMe, edgesThem);
+
+  const rounds = t.steps.map((st, i) => ({
+    round: board.steps + i + 1,
     turn,
-    beat: b.beat,
-    move_a: b.moveA,
-    move_b: b.moveB,
-    damage_to_a: b.damageToA,
-    damage_to_b: b.damageToB,
-    bonus_a: b.bonusToA,
-    bonus_b: b.bonusToB,
-    tags: b.tags,
-    exchange: b.exchange,
-    narration: b.narration,
-    a_hp: b.after.a.hp,
-    b_hp: b.after.b.hp,
-    a_stamina: b.after.a.stamina,
-    b_stamina: b.after.b.stamina,
+    beat: i + 1,
+    actor: mover,
+    move_a: mover === "a" ? st.action : "wait",
+    move_b: mover === "b" ? st.action : "wait",
+    damage_to_a: mover === "b" ? st.damage : 0,
+    damage_to_b: mover === "a" ? st.damage : 0,
+    bonus_a: 0,
+    bonus_b: 0,
+    tags: st.tags.map((tag) => ({ ...tag, side: mover })),
+    exchange: st.damage > 0 ? mover : "standoff",
+    narration: st.narration,
+    a_hp: st.after.a.hp,
+    b_hp: st.after.b.hp,
+    a_stamina: st.after.a.stamina,
+    b_stamina: st.after.b.stamina,
+    board: st.after,
   }));
+  const after = { ...t.after, steps: board.steps + t.steps.length };
   const state = {
-    a_hp: t.after.a.hp, a_stamina: t.after.a.stamina,
-    b_hp: t.after.b.hp, b_stamina: t.after.b.stamina,
-    a_counter: t.carry.counterA, b_counter: t.carry.counterB,
+    a_hp: after.a.hp, a_stamina: after.a.stamina,
+    b_hp: after.b.hp, b_stamina: after.b.stamina,
+    a_counter: after.a.counter, b_counter: after.b.counter,
+    board: after,
   };
 
-  const outcome = t.outcome.over || turn >= R.maxTurns ? t.outcome : { over: false as const };
-  const settled = outcome.over
-    ? await finishFight(fight, outcome.winner, outcome.reason, turn, rounds, state)
+  const settled = t.outcome.over
+    ? await finishFight(fight, t.outcome.winner, t.outcome.reason, turn, rounds, state)
     : await settle({ fight_id: fight.id, expected_round: turn, rounds, state, next_round: turn + 1 });
   if (!settled) return; // another request played this turn first, or it failed and can be retried
 
-  await recordDiscoveries(fight, t.landed);
+  if (t.landed) await recordDiscoveries(fight, mover, t.landed);
   await drainEvents();
+  if (practice && !t.outcome.over && after.toMove === "b" && depth < 2) await resolveIfReady(fight.id, depth + 1);
 }
 
 /** The one write that moves a fight forward. See the note at the top of this file. */
@@ -378,39 +426,26 @@ async function settle(p: Record<string, unknown>): Promise<boolean> {
 }
 
 /** A named combo landed by a real person (not a house fighter, not a ghost) is theirs to keep. */
-async function recordDiscoveries(fight: Fight, landed: { a: NamedCombo | null; b: NamedCombo | null }) {
-  const db = createAdminClient();
-  const found: [string, NamedCombo][] = [];
-  if (landed.a) found.push([fight.challenger_id, landed.a]);
-  if (landed.b && fight.mode !== "house" && fight.mode !== "ghost") found.push([fight.opponent_id, landed.b]);
-  for (const [userId, combo] of found) {
-    const { error } = await db.from("combo_discoveries").insert({ user_id: userId, combo, fight_id: fight.id });
-    if (error) continue; // already known
-    try {
-      await afterDiscovery(userId, combo, fight.id);
-    } catch (e) {
-      console.error("afterDiscovery failed", e);
-    }
+async function recordDiscoveries(fight: Fight, side: Side, combo: NamedCombo) {
+  if (side === "b" && (fight.mode === "house" || fight.mode === "ghost")) return;
+  const userId = side === "a" ? fight.challenger_id : fight.opponent_id;
+  const { error } = await createAdminClient().from("combo_discoveries").insert({ user_id: userId, combo, fight_id: fight.id });
+  if (error) return; // already known
+  try {
+    await afterDiscovery(userId, combo, fight.id);
+  } catch (e) {
+    console.error("afterDiscovery failed", e);
   }
 }
 
-/** A fighter who has locked in can claim the win if the other side goes silent. */
+/** If it's the other fighter's move and their clock has run out, you can claim the win. */
 export async function claimForfeit(user: Profile, fightId: string): Promise<Result> {
-  const db = createAdminClient();
   const fight = await loadFight(fightId);
   if (!fight) return fail("Fight not found.");
   const side = sideOf(fight, user.id);
   if (!side || fight.status !== "active") return fail("You can't claim this fight.");
   if (fight.mode === "house" || fight.mode === "ghost") return fail("Practice fights answer straight away.");
-
-  const { data: moves } = await db
-    .from("fight_moves")
-    .select("fighter_id")
-    .eq("fight_id", fight.id)
-    .eq("round", fight.current_round);
-  const iMoved = moves?.some((m) => m.fighter_id === user.id);
-  const theyMoved = moves?.some((m) => m.fighter_id !== user.id);
-  if (!iMoved || theyMoved) return fail("Lock in your move first, then wait for them.");
+  if (boardOf(fight).toMove === side) return fail("It's your move. Make it, then wait for them.");
   if (forfeitAvailableAt(fight).getTime() > Date.now()) return fail("They still have time to answer.");
 
   const done = await finishFight(fight, side, "forfeit", fight.current_round);

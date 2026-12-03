@@ -9,6 +9,8 @@ import { gradeClaim, postRumour, talkCount, tipsterRecords, visibleRumours, type
 import { equipSkills, ownedSkills, teachSkill, usableSkills } from "@/lib/game/skills";
 import { cancelOffer, makeOffer, respondToOffer } from "@/lib/game/offers";
 import { buildGhostModel } from "@/lib/game/bots";
+import { legalPlans, type Action } from "@/lib/game/ring";
+import { closeIn, playOutAs } from "@/test/ring-helpers";
 import type { Fight, Profile } from "@/lib/types";
 
 let h: Harness;
@@ -19,30 +21,28 @@ beforeEach(async () => {
 const fight = async (id: string) => (await h.sql<Fight>(`select * from fights where id = $1`, [id]))[0];
 const profile = async (id: string) => (await h.sql<Profile>(`select * from profiles where id = $1`, [id]))[0];
 
-/** A live fight between two players, played to the end with fixed habits. */
+/** A live fight between two players with fixed habits: their move whenever it's possible, otherwise step in. */
 async function liveFight(x: Profile, y: Profile, xMove: string, yMove: string) {
   const c = await svc.createChallenge(x, y.handle);
   expect(c.ok, (c as { error?: string }).error).toBe(true);
   await svc.acceptChallenge(y, c.fightId!);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 60; i++) {
     const f = await fight(c.fightId!);
     if (f.status !== "active") break;
-    await svc.submitMove(x, c.fightId!, (f.a_stamina ?? 0) >= 25 || xMove !== "heavy" ? xMove : "strike");
-    await svc.submitMove(y, c.fightId!, (f.b_stamina ?? 0) >= 25 || yMove !== "heavy" ? yMove : "strike");
+    const b = svc.boardOf(f);
+    const habit = (b.toMove === "a" ? xMove : yMove) as Action;
+    const legal = legalPlans(b).map((p) => p.join());
+    const plan = [[habit, habit], [habit], ["advance", habit], ["advance"], ["rest"], ["block"]].find((p) => legal.includes(p.join()))!;
+    await svc.submitMove(b.toMove === "a" ? x : y, c.fightId!, plan);
   }
   return c.fightId!;
 }
 
-async function playPractice(user: Profile, handle: string, mode: "house" | "ghost") {
+const playPractice = async (user: Profile, handle: string, mode: "house" | "ghost") => {
   const s = await svc.startPracticeFight(user, handle, mode);
   expect(s.ok, (s as { error?: string }).error).toBe(true);
-  for (let i = 0; i < 20; i++) {
-    const f = await fight(s.fightId!);
-    if (f.status !== "active") return f;
-    await svc.submitMove(user, s.fightId!, (f.a_stamina ?? 0) >= 25 ? "heavy" : "strike");
-  }
-  return fight(s.fightId!);
-}
+  return playOutAs(h, s.fightId!, user);
+};
 
 describe("intel", () => {
   it("you hold a file on everyone you fought, built from what they did", async () => {
@@ -52,7 +52,8 @@ describe("intel", () => {
     const [file] = await myFiles(me.id);
     expect(file.targetId).toBe(them.id);
     expect(file.samples).toBeGreaterThanOrEqual(3);
-    expect(file.model.overall.grapple).toBe(file.samples); // they only ever grappled
+    const fav = Object.entries(file.model.overall).sort((p, q) => q[1] - p[1])[0][0];
+    expect(fav).toBe("grapple"); // they grapple whenever they can
     expect(file.tells.join(" ")).toMatch(/grapple/);
   });
 
@@ -136,14 +137,17 @@ describe("rumours", () => {
   });
 
   it("grading rules", () => {
+    // Grapples a lot; steps back every time they take a strike.
     const model = buildGhostModel(
-      Array.from({ length: 12 }, (_, i) => ({ move: i % 4 === 0 ? "strike" : "grapple", round: (i % 3) + 1 }) as const),
+      Array.from({ length: 12 }, (_, i) =>
+        i % 3 === 0 ? ({ move: "retreat", round: 2, prevOpp: "strike" } as const) : ({ move: "grapple", round: (i % 3) + 1, prevOpp: "heavy" } as const),
+      ),
     );
     const r = (claim: Rumour["claim"], move: Rumour["move"]) => gradeClaim({ claim, move, after_move: null }, model);
     expect(r("loves", "grapple")).toBe(true);
     expect(r("loves", "heavy")).toBe(false);
-    expect(r("folds_to", "strike")).toBe(true); // strike beats grapple, their favourite
-    expect(r("folds_to", "block")).toBe(false);
+    expect(r("folds_to", "strike")).toBe(true); // after a strike, they back off
+    expect(r("folds_to", "heavy")).toBe(false); // after a heavy, they grapple
     expect(gradeClaim({ claim: "loves", move: "heavy", after_move: null }, buildGhostModel([]))).toBeNull();
   });
 });
@@ -171,11 +175,12 @@ describe("skills", () => {
     const c = await svc.createChallenge(fresh, opp.handle);
     await svc.acceptChallenge(opp, c.fightId!);
     expect((await fight(c.fightId!)).a_skills).toEqual(["iron_guard", "slippery"]);
-    // Iron guard applies in the turn: block beats strike for 9 on the first beat.
+    // Iron guard applies in the fight: a strike into that guard does nothing at all.
+    await closeIn(h, c.fightId!, { toMove: "a" });
     await svc.submitMove(fresh, c.fightId!, "block");
     await svc.submitMove(opp, c.fightId!, "strike");
-    const [first] = await h.sql<{ damage_to_b: number }>(`select damage_to_b from fight_rounds where fight_id = $1 and beat = 1`, [c.fightId]);
-    expect(first.damage_to_b).toBe(9);
+    const [hit] = await h.sql<{ damage_to_a: number }>(`select damage_to_a from fight_rounds where fight_id = $1 and actor = 'b'`, [c.fightId]);
+    expect(hit.damage_to_a).toBe(0);
   });
 
   it("teaching gives the student the skill for good and benches the teacher's copy for 24 hours", async () => {

@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightLive } from "@/components/fight-live";
-import { MOVE_COLOR, MoveIcon, MoveToken } from "@/components/game-ui";
+import { MoveToken } from "@/components/game-ui";
 import { Result } from "@/components/fight-hud";
-import { MoveChart } from "@/components/move-chart";
-import { Arena, type ArenaBeat } from "@/components/arena/arena";
-import { ComboBuilder } from "@/components/arena/combo-builder";
+import { RingGuide } from "@/components/ring-guide";
+import { Arena, stepsFromRows } from "@/components/arena/arena";
+import { TurnPlanner } from "@/components/arena/turn-planner";
 import { accept, cancel, decline, forfeit } from "@/app/actions/fights";
 import { towel } from "@/app/actions/daily";
 import { ghostTells } from "@/lib/game/bots";
@@ -16,8 +16,8 @@ import { myFiles, receivedFiles } from "@/lib/game/intel";
 import { rumourText, visibleRumours } from "@/lib/game/rumours";
 import { QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/street-ui";
 import { requireFighter } from "@/lib/auth";
-import { MOVE_INFO, NAMED_COMBOS, RULES, WEEKLY_RULES, isRuleKey, type Move, type NamedCombo } from "@/lib/game/engine";
-import { forfeitAvailableAt } from "@/lib/game/fight-service";
+import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo } from "@/lib/game/engine";
+import { boardOf, forfeitAvailableAt } from "@/lib/game/fight-service";
 import { TAUNTS } from "@/lib/game/taunts";
 import { predictTurn, taunt } from "@/app/actions/social";
 import { ShareFight, TurnClock } from "@/components/social-ui";
@@ -37,16 +37,9 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const { data: fight } = await supabase.from("fights").select("*").eq("id", id).maybeSingle<Fight>();
   if (!fight) notFound();
 
-  const [people, roundsRes, myMoveRes, discRes] = await Promise.all([
+  const [people, roundsRes, discRes] = await Promise.all([
     profilesById(supabase, [fight.challenger_id, fight.opponent_id]),
     supabase.from("fight_rounds").select("*").eq("fight_id", id).order("round", { ascending: false }),
-    supabase
-      .from("fight_moves")
-      .select("move, beats")
-      .eq("fight_id", id)
-      .eq("round", fight.current_round)
-      .eq("fighter_id", me.id)
-      .maybeSingle(),
     supabase.from("combo_discoveries").select("combo"), // RLS: only your own
   ]);
   const { data: pagesHere } = fight.status === "finished"
@@ -59,28 +52,19 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const b = people.get(fight.opponent_id)!;
   const mySide = fight.challenger_id === me.id ? "a" : fight.opponent_id === me.id ? "b" : null;
   const opponent = mySide === "a" ? b : mySide === "b" ? a : null;
-  const lockedRow = fight.status === "active" ? myMoveRes.data : null;
-  const myLockedCombo = lockedRow
-    ? (((lockedRow.beats as string[] | null) ?? [lockedRow.move, lockedRow.move, lockedRow.move]) as Move[])
-    : undefined;
+  const board = boardOf(fight);
+  const myMove = fight.status === "active" && mySide !== null && board.toMove === mySide;
 
-  // The latest turn, for the arena replay, and the state just before it.
+  // The latest turn, for the ring replay, and the board just before it.
   const ordered = [...rounds].sort((x, y) => x.round - y.round);
-  const lastTurn = ordered.at(-1)?.turn ?? ordered.at(-1)?.round ?? 0;
-  const turnBeats = ordered.filter((r) => (r.turn ?? r.round) === lastTurn);
-  const prev = ordered.filter((r) => (r.turn ?? r.round) < lastTurn).at(-1);
-  const before = turnBeats.length
-    ? {
-        aHp: prev?.a_hp ?? fight.a_max_hp ?? 100,
-        bHp: prev?.b_hp ?? fight.b_max_hp ?? 100,
-        aStamina: prev?.a_stamina ?? RULES.maxStamina,
-        bStamina: prev?.b_stamina ?? RULES.maxStamina,
-      }
-    : null;
+  const allSteps = stepsFromRows(ordered, board);
+  const lastTurn = allSteps.at(-1)?.turn ?? 0;
+  const turnSteps = allSteps.filter((st) => st.turn === lastTurn);
+  const prevStep = allSteps.filter((st) => st.turn < lastTurn).at(-1);
+  const before: Board | null = turnSteps.length ? (prevStep?.board ?? newBoard(fight.a_max_hp ?? 100, fight.b_max_hp ?? 100)) : null;
   const winnerSide = fight.winner_id === fight.challenger_id ? "a" : fight.winner_id === fight.opponent_id ? "b" : null;
-  const turnsByNumber = new Map<number, FightRound[]>();
-  for (const r of ordered) turnsByNumber.set(r.turn ?? r.round, [...(turnsByNumber.get(r.turn ?? r.round) ?? []), r]);
-  const myCounter = mySide === "a" ? fight.a_counter : mySide === "b" ? fight.b_counter : false;
+  const turnsByNumber = new Map<number, typeof allSteps>();
+  for (const st of allSteps) turnsByNumber.set(st.turn, [...(turnsByNumber.get(st.turn) ?? []), st]);
   const forfeitAt = forfeitAvailableAt(fight);
   const windowText = fight.turn_seconds < 3600 ? `${Math.round(fight.turn_seconds / 60) || 1} minute${fight.turn_seconds >= 120 ? "s" : ""}` : `${Math.round(fight.turn_seconds / 3600)} hours`;
   const twist = isRuleKey(fight.rule_key) && fight.rule_key !== "standard" ? WEEKLY_RULES[fight.rule_key] : null;
@@ -110,6 +94,16 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ghost: `Ghost fight`,
   }[fight.mode];
 
+  const fighterA = { handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a" };
+  const fighterB = {
+          handle: b.handle,
+          name: name(b),
+          respect: b.respect,
+          skills: fight.b_skills,
+          isYou: mySide === "b",
+          tag: (fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined) as "House" | "Ghost" | undefined,
+        };
+
   return (
     <div className="space-y-6">
       <FightLive fightId={fight.id} />
@@ -129,19 +123,12 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         fightId={fight.id}
         status={fight.status}
         turn={fight.current_round}
-        a={{ handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a" }}
-        b={{
-          handle: b.handle,
-          name: name(b),
-          respect: b.respect,
-          skills: fight.b_skills,
-          isYou: mySide === "b",
-          tag: fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined,
-        }}
-        aState={{ hp: fight.a_hp ?? fight.a_max_hp ?? 100, maxHp: fight.a_max_hp ?? 100, stamina: fight.a_stamina ?? RULES.maxStamina }}
-        bState={{ hp: fight.b_hp ?? fight.b_max_hp ?? 100, maxHp: fight.b_max_hp ?? 100, stamina: fight.b_stamina ?? RULES.maxStamina }}
+        toMove={board.toMove}
+        a={fighterA}
+        b={fighterB}
+        board={board}
         before={before}
-        beats={turnBeats.map((r) => ({ ...r, turn: r.turn ?? r.round, beat: r.beat ?? 1, tags: r.tags ?? [] })) as ArenaBeat[]}
+        steps={turnSteps}
         result={fight.status === "finished" ? { winner: winnerSide, reason: fight.end_reason ?? "decision" } : null}
       />
 
@@ -187,45 +174,34 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
               <p className="mt-2 text-muted">It plays the way you do. You&apos;ll see the result in your morning report.</p>
             </section>
           ) : fight.status === "active" && mySide ? (
-            myLockedCombo ? (
-              <section className="card-game-lg flex flex-wrap items-center gap-5 p-5">
-                <div className="relative flex gap-1.5">
-                  {myLockedCombo.map((m, i) => (
-                    <span key={i} className="flex size-14 items-center justify-center rounded-xl border-[3px] border-ink" style={{ background: MOVE_COLOR[m], boxShadow: "3px 3px 0 #000" }}>
-                      <MoveIcon move={m} size={30} />
-                    </span>
-                  ))}
-                  <span className="game absolute -right-4 -top-3 rotate-12 rounded-lg border-[3px] border-ink bg-p2 px-2 py-0.5 text-xs text-white" style={{ boxShadow: "2px 2px 0 #000" }}>
-                    Thrown
-                  </span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="game text-xl">Waiting for {name(opponent)}</p>
-                  <p className="mt-1 text-sm font-medium text-muted">
-                    You threw {myLockedCombo.map((m) => MOVE_INFO[m].label.toLowerCase()).join(", ")}. The turn plays out the moment they throw theirs.
-                  </p>
-                  {forfeitAt.getTime() <= Date.now() ? (
-                    <ActionForm action={forfeit} className="mt-3">
-                      <input type="hidden" name="fight_id" value={fight.id} />
-                      <p className="mb-2 text-sm font-bold">They&apos;ve been silent for over {windowText}.</p>
-                      <SubmitButton pending="Claiming…">Claim win by forfeit</SubmitButton>
-                    </ActionForm>
-                  ) : (
-                    <p className="mt-2 text-xs font-medium text-muted">No answer within {windowText} and you can claim the win.</p>
-                  )}
-                </div>
-              </section>
-            ) : (
-              <ComboBuilder
+            myMove ? (
+              <TurnPlanner
                 key={fight.current_round}
                 fightId={fight.id}
-                turn={fight.current_round}
-                stamina={(mySide === "a" ? fight.a_stamina : fight.b_stamina) ?? 0}
-                skills={mySide === "a" ? fight.a_skills : fight.b_skills}
-                counterReady={myCounter}
+                board={board}
+                side={mySide}
+                edgesMe={edgesFor(mySide === "a" ? fight.a_skills : fight.b_skills, fight.rule_key)}
+                edgesThem={edgesFor(mySide === "a" ? fight.b_skills : fight.a_skills, fight.rule_key)}
+                me={mySide === "a" ? fighterA : fighterB}
+                them={mySide === "a" ? fighterB : fighterA}
                 discovered={discovered}
-                rule={fight.rule_key}
               />
+            ) : (
+              <section className="card-game-lg p-5">
+                <p className="game text-xl">{name(opponent)} to move</p>
+                <p className="mt-1 text-sm font-medium text-muted">
+                  You&apos;ll see exactly what they do the moment they do it{real ? ", and get a notification" : ""}. Use the time: look at the ring from their side.
+                </p>
+                {real && forfeitAt.getTime() <= Date.now() ? (
+                  <ActionForm action={forfeit} className="mt-3">
+                    <input type="hidden" name="fight_id" value={fight.id} />
+                    <p className="mb-2 text-sm font-bold">They&apos;ve been silent for over {windowText}.</p>
+                    <SubmitButton pending="Claiming…">Claim win by forfeit</SubmitButton>
+                  </ActionForm>
+                ) : real ? (
+                  <p className="mt-2 text-xs font-medium text-muted">No move within {windowText} and you can claim the win.</p>
+                ) : null}
+              </section>
             )
           ) : null}
 
@@ -268,7 +244,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           {fight.status === "active" && real && !mySide ? (
             <section className="card-game overflow-hidden" aria-labelledby="call">
               <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-4 py-2">
-                <h2 id="call" className="game text-base text-paper">Who takes turn {fight.current_round}?</h2>
+                <h2 id="call" className="game text-base text-paper">Who&apos;s ahead after turn {fight.current_round}?</h2>
                 <span className="text-xs font-bold text-paper/80">{callsA + callsB} {callsA + callsB === 1 ? "call" : "calls"}</span>
               </div>
               <div className="p-4">
@@ -285,7 +261,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                     ))}
                   </div>
                 )}
-                <p className="mt-2 text-xs font-medium text-muted">Whoever deals more damage over the turn&apos;s three beats takes it. Right calls count as reads on your profile.</p>
+                <p className="mt-2 text-xs font-medium text-muted">Whoever has more of their health left once {board.toMove === "a" ? name(a) : name(b)} has moved. Right calls count as reads on your profile.</p>
               </div>
             </section>
           ) : null}
@@ -349,17 +325,12 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                   <div key={t} className="card-game overflow-hidden">
                     <p className="game border-b-2 border-ink/10 bg-paper px-3 py-1 text-xs text-muted">Turn {t}</p>
                     <ol className="divide-y-2 divide-ink/5">
-                      {rs.map((r) => (
-                        <li key={r.round} className="flex items-center gap-2 px-3 py-2">
-                          <MoveToken move={r.move_a} size={26} />
-                          <span className={`game w-12 text-center text-[0.65rem] ${r.exchange === "a" ? "text-p1" : r.exchange === "b" ? "text-p2" : "text-muted"}`}>
-                            {r.exchange === "a" ? "◀ hit" : r.exchange === "b" ? "hit ▶" : r.exchange === "trade" ? "trade" : "miss"}
-                          </span>
-                          <MoveToken move={r.move_b} size={26} />
-                          <span className="ml-auto text-right text-xs font-bold tabular-nums">
-                            {r.damage_to_a ? <span className="block text-p1">−{r.damage_to_a}</span> : null}
-                            {r.damage_to_b ? <span className="block text-p2">−{r.damage_to_b}</span> : null}
-                          </span>
+                      {rs.map((st) => (
+                        <li key={st.round} className="flex items-center gap-2 px-3 py-2">
+                          <span className={`size-2.5 shrink-0 rounded-full border-[1.5px] border-ink ${st.actor === "a" ? "bg-p1" : "bg-p2"}`} aria-hidden />
+                          <MoveToken move={st.action} size={24} />
+                          <span className="min-w-0 flex-1 truncate text-xs font-bold">{st.actor === "a" ? name(a) : name(b)}: {ACTION_INFO[st.action].label.toLowerCase()}</span>
+                          {st.damage ? <span className={`text-xs font-bold tabular-nums ${st.actor === "a" ? "text-p2" : "text-p1"}`}>−{st.damage}</span> : null}
                         </li>
                       ))}
                     </ol>
@@ -387,19 +358,15 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
               })}
             </ul>
             <p className="mt-2 text-xs font-medium text-muted">
-              Land all three moves of a secret combo in one turn to discover it. Nobody can tell you which they are, except
-              someone who already knows.
+              A secret combo is three of your actions in a row (steps don&apos;t count), ending on a hit that lands. It can
+              span turns. Nobody can tell you which they are, except someone who already knows.
             </p>
           </section>
 
-          <section aria-labelledby="matchups">
-            <h2 id="matchups" className="panel">Matchups</h2>
-            <MoveChart compact />
-            <p className="mt-3 text-sm text-muted">
-              Each turn is three moves. Hits in a row build a combo: +3, then +6. Win a beat with block or feint and your next
-              hit counters for +50%.{twist ? ` This fight: ${twist.blurb}` : ""} Stamina refills {RULES.staminaRegen} a beat; a move you can&apos;t afford becomes a stumble.
-              After {RULES.maxTurns} turns the judges decide on health left.
-            </p>
+          <section aria-labelledby="how">
+            <h2 id="how" className="panel">How the ring works</h2>
+            <RingGuide compact />
+            {twist ? <p className="mt-2 text-sm font-bold">This fight: {twist.blurb}</p> : null}
           </section>
         </aside>
       </div>

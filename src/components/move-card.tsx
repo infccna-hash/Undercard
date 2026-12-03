@@ -1,4 +1,4 @@
-import { BEATS, MOVE_INFO, type Move } from "@/lib/game/engine";
+import { MOVE_INFO, type Move } from "@/lib/game/engine";
 import { Bolt, MOVE_COLOR, MoveIcon } from "@/components/game-ui";
 
 /** One move as a playing card. Purely visual; the picker wraps it in a radio. */
@@ -20,7 +20,7 @@ export function MoveCard({
   const info = { ...MOVE_INFO[move], cost: cost ?? MOVE_INFO[move].cost, damage: damage ?? MOVE_INFO[move].damage };
   const boosted = info.damage > MOVE_INFO[move].damage;
   const color = MOVE_COLOR[move];
-  const darkText = move === "feint";
+  const darkText = !["strike", "heavy", "grapple", "block"].includes(move);
   return (
     <span
       className={`flex h-full flex-col overflow-hidden rounded-2xl border-[3px] border-ink bg-card transition-[transform,box-shadow] duration-150 ${
@@ -36,7 +36,7 @@ export function MoveCard({
       >
         {info.label}
         <span className="flex items-center gap-0.5" aria-label={`Costs ${info.cost} stamina`}>
-          {Array.from({ length: Math.max(1, Math.round(info.cost / 5)) }, (_, i) => (
+          {Array.from({ length: info.cost }, (_, i) => (
             <Bolt key={i} size={7} />
           ))}
         </span>
@@ -60,23 +60,12 @@ export function MoveCard({
             clipPath: "polygon(50% 0,62% 30%,96% 18%,74% 46%,100% 66%,66% 70%,70% 100%,50% 78%,28% 100%,32% 70%,0 66%,26% 46%,4% 18%,38% 30%)",
           }}
         >
-          {info.damage}
+          {info.damage || "–"}
         </span>
       </span>
       <span className="flex items-center justify-between gap-1 px-2 py-1.5 text-[0.7rem] font-bold">
-        <span>Beats</span>
-        <span className="flex gap-1">
-          {BEATS[move].map((b) => (
-            <span
-              key={b}
-              title={MOVE_INFO[b].label}
-              className="flex size-6 items-center justify-center rounded-md border-2 border-ink"
-              style={{ background: MOVE_COLOR[b] }}
-            >
-              <MoveIcon move={b} size={16} />
-            </span>
-          ))}
-        </span>
+        <span>{info.reach ? `Reach ${info.reach}` : info.endsTurn ? "Ends turn" : "Footwork"}</span>
+        {info.guarded !== null && info.damage ? <span className="text-muted">{info.guarded} into a guard</span> : null}
       </span>
     </span>
   );

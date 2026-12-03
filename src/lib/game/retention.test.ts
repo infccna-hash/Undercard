@@ -12,7 +12,8 @@ import { grudgeStatus, offerGrudge, respondGrudge } from "@/lib/game/grudges";
 import { closeFinishedWars, declareWar, respondWar } from "@/lib/game/wars";
 import { offerMentorship, respondMentorship } from "@/lib/game/mentors";
 import { closeSeason, seasonOf } from "@/lib/game/seasons";
-import { counterShare, edgesFor, moveCost, ruleForWeek, staminaRegen, RULE_KEYS } from "@/lib/game/engine";
+import { costOf, counterShareOf, edgesFor, regenOf, ruleForWeek, RULE_KEYS } from "@/lib/game/engine";
+import { closeIn, finishByKo } from "@/test/ring-helpers";
 import type { Fight, Profile } from "@/lib/types";
 
 let h: Harness;
@@ -33,13 +34,10 @@ async function start(a: Profile, b: Profile, opts: { quick?: boolean } = {}) {
   return c.fightId!;
 }
 
-/** Finish an active fight with the challenger (or `winner`) knocking the other out in one beat. */
+/** Finish an active fight with the challenger (or `winner`) knocking the other out with one strike. */
 async function knockout(id: string, winner: "a" | "b" = "a") {
   const f = await fight(id);
-  await h.sql(`update fights set ${winner === "a" ? "b_hp" : "a_hp"} = 5 where id = $1`, [id]);
-  const [pa, pb] = [await profile(f.challenger_id), await profile(f.opponent_id)];
-  await svc.submitMove(pa, id, winner === "a" ? ["strike", "strike", "strike"] : ["grapple", "grapple", "grapple"]);
-  await svc.submitMove(pb, id, winner === "a" ? ["grapple", "grapple", "grapple"] : ["strike", "strike", "strike"]);
+  await finishByKo(h, id, { id: winner === "a" ? f.challenger_id : f.opponent_id });
   const done = await fight(id);
   expect(done.status).toBe("finished");
   return done;
@@ -54,10 +52,13 @@ describe("outbox and notifications", () => {
     await svc.acceptChallenge(b, c.fightId!);
     expect((await inbox(a.id)).map((n) => n.kind)).toEqual(["challenge_accepted"]);
 
-    await svc.submitMove(a, c.fightId!, ["block", "block", "block"]);
-    await svc.submitMove(b, c.fightId!, ["block", "block", "block"]);
-    expect((await inbox(a.id)).filter((n) => n.kind === "turn_resolved")).toHaveLength(1);
+    // Only whoever's up next is nudged.
+    await svc.submitMove(a, c.fightId!, "block");
     expect((await inbox(b.id)).filter((n) => n.kind === "turn_resolved")).toHaveLength(1);
+    expect((await inbox(a.id)).filter((n) => n.kind === "turn_resolved")).toHaveLength(0);
+    await svc.submitMove(b, c.fightId!, ["block"]);
+    expect((await inbox(a.id)).filter((n) => n.kind === "turn_resolved")).toHaveLength(1);
+    expect((await inbox(a.id)).at(-1)!.title).toContain("Your move");
 
     await knockout(c.fightId!);
     expect((await inbox(a.id)).at(-1)!.title).toContain("You beat");
@@ -73,11 +74,10 @@ describe("outbox and notifications", () => {
     const a = await makeFighter(h, "crash_a");
     const b = await makeFighter(h, "crash_b");
     const id = await start(a, b);
-    await h.sql(`update fights set b_hp = 5 where id = $1`, [id]);
-    await svc.submitMove(a, id, ["strike", "strike", "strike"]);
+    await closeIn(h, id, { toMove: "a", b: { hp: 5 } });
     // The settle commits, but the drain right after it can't read the outbox.
     h.faults.push({ table: "events", op: "select" });
-    await svc.submitMove(b, id, ["grapple", "grapple", "grapple"]);
+    await svc.submitMove(a, id, "strike");
     expect((await fight(id)).status).toBe("finished");
     expect((await profile(a.id)).wins).toBe(1); // stats are part of the settle itself
     expect(await h.sql(`select * from scars where user_id = $1`, [a.id])).toEqual([]);
@@ -101,7 +101,7 @@ describe("quick fights and turn timers", () => {
     const b = await makeFighter(h, "quick_b");
     const id = await start(a, b, { quick: true });
     expect((await fight(id)).turn_seconds).toBe(60);
-    await svc.submitMove(a, id, ["strike", "strike", "strike"]);
+    await svc.submitMove(a, id, "advance");
     expect((await svc.claimForfeit(a, id)).ok).toBe(false);
     await h.sql(`update fights set last_action_at = now() - interval '61 seconds' where id = $1`, [id]);
     expect((await svc.claimForfeit(a, id)).ok).toBe(true);
@@ -138,17 +138,17 @@ describe("weekly rules", () => {
   });
 
   it("rules change the numbers the engine uses", () => {
-    expect(moveCost("grapple", edgesFor([], "cheap_grapple"))).toBe(10);
-    expect(moveCost("feint", edgesFor([], "cheap_feint"))).toBe(5);
-    expect(staminaRegen(edgesFor([], "second_wind"))).toBe(13);
-    expect(counterShare(edgesFor([], "counter_week"))).toBe(1);
-    expect(counterShare(edgesFor(["ring_general"], "counter_week"))).toBe(1.5);
-    expect(moveCost("grapple", edgesFor([], "standard"))).toBe(15);
+    expect(costOf("grapple", edgesFor([], "cheap_grapple"))).toBe(2);
+    expect(costOf("feint", edgesFor([], "cheap_feint"))).toBe(0);
+    expect(regenOf(edgesFor([], "second_wind"))).toBe(3);
+    expect(counterShareOf(edgesFor([], "counter_week"))).toBe(1);
+    expect(counterShareOf(edgesFor(["ring_general"], "counter_week"))).toBe(1.5);
+    expect(costOf("grapple", edgesFor([], "standard"))).toBe(3);
   });
 });
 
 describe("watch and predict", () => {
-  it("spectators call a turn; fighters can't; calls settle when the turn plays", async () => {
+  it("spectators call who'll be ahead after the turn; fighters can't; calls settle when it's played", async () => {
     const a = await makeFighter(h, "pred_a");
     const b = await makeFighter(h, "pred_b");
     const fan = await makeFighter(h, "pred_fan");
@@ -158,8 +158,8 @@ describe("watch and predict", () => {
     expect((await predict(fan, id, "a")).ok).toBe(true);
     expect((await predict(fan, id, "b")).ok).toBe(false);
     expect((await predict(doubter, id, "b")).ok).toBe(true);
-    await svc.submitMove(a, id, ["strike", "strike", "strike"]);
-    await svc.submitMove(b, id, ["grapple", "grapple", "grapple"]);
+    await closeIn(h, id, { toMove: "a" });
+    await svc.submitMove(a, id, "strike");
     const rows = await h.sql<{ user_id: string; correct: boolean }>(`select user_id, correct from predictions where fight_id = $1`, [id]);
     expect(rows.find((r) => r.user_id === fan.id)!.correct).toBe(true);
     expect(rows.find((r) => r.user_id === doubter.id)!.correct).toBe(false);

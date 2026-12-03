@@ -2,9 +2,10 @@
 
 An invite-only fight club you play with friends. Asynchronous, turn-based, social.
 
-- **Fights**: call someone out by handle. Each turn both fighters secretly build a three-move combo from five moves (strike, heavy, block, grapple, feint), then the two combos play out beat by beat. Every move beats two and loses to two. Moves cost stamina; a move you can't afford becomes a stumble. First to zero health loses; after 5 turns it goes to a decision.
-- **Combos and counters**: landing beats in a row builds flow (+3, then +6 damage). Win a beat with a block or a feint and you earn a counter: your next beat hits 50% harder if it lands, even across turns, so a combo you stuff sets up your answer. Five secret named combos (e.g. strike, strike, heavy) add +6 when the whole thing lands; their names stay hidden until you pull one off. `npm run sim:combos` checks that no fixed combo is safe to spam and that mixing it up beats random play without being unbeatable.
-- **Arena**: every resolved turn replays in a full-width ring, beat by beat: lunges, hit sparks, damage numbers, combo and counter banners, a KO screen. A turn you haven't seen plays on its own the first time; Replay runs it again. Reduced-motion settings skip straight to the result.
+- **Fights, like chess with fists**: call someone out by handle. Fighters take turns, and nothing is hidden or random: both stand on a ring seven squares wide, and everyone sees health, stamina, position, guards, counters and who's tied up. On your turn you take two actions (the opener gets one on their first turn) from nine: step in, step back, strike (reach 2), heavy, grapple and shove (reach 1), feint, guard, breathe. Guards soak strikes and heavies but not grapples, feints or shoves; a heavy into a guard hands them a counter and leaves you open; the ropes add damage and block your retreat; a grapple stops them stepping back. The same move from the same position always does the same thing, so the turn planner shows the exact result of every action before you commit, plus the most they can hit you back for. First to zero health loses; after 20 turns the judges go on health share.
+- **Combos and counters**: the second hit in a turn lands +3. Soak a heavy with your guard and your next hit lands 50% harder. Five secret named combos are three of your actions in a row (steps don't count), across turns, ending on a hit that lands, for +6; the planner hints that a sequence is special without naming it until you land one.
+- **Skill decides it**: `npm run sim` plays about 130,000 fights between bots that look 1, 2 or 3 turns ahead, random players and fixed habits, under every weekly rule, plus every skill and pair. It fails unless a one-turn thinker crushes random play (99%+), no fixed habit holds up against a thinker, looking three turns ahead beats looking one or two, and the first corner wins about half of equal fights.
+- **Arena**: the ring itself, both fighters on their squares with their status (guard, open, tied up, counter, ropes). Each turn replays action by action: footwork, lunges, damage numbers, banners, a KO screen. A turn you haven't seen plays on its own the first time; Replay runs it again. Reduced-motion settings skip straight to the result.
 - **Bruises**: every fight leaves bruises (losers get more). Each bruise lowers your max health by 4 until it heals (one every 8 hours). Shown as the purple hatched part of the health bar.
 - **Respect**: Elo rating, starts at 1000. Weekly assignments add a little on top.
 - **Chapters**: invite-only clubs with a leader, house rules and a rotating invite code. One chapter per fighter.
@@ -30,7 +31,7 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **Rumours**: claims built from fixed pieces (opens with, answers X with, throws X whenever they can, folds to X). They can be bluffs. After 72 hours each is graded against how the subject really fights, and the author's tip record shows it. Five a day. Told to one fighter or to your whole chapter.
 - **Skills**: eight small edges, two equipped at a time. Each house fighter teaches one the first time you beat them. Teaching another fighter gives them the skill for good and benches your copy for 24 hours. A fight locks in both sides' skills when it starts.
 - **Deals**: offer a file or a lesson, and optionally ask for a file or a lesson back. Gifts go through at once; trades wait for the other fighter, and both sides are checked again when they accept.
-- **Skill balance**: `npm run sim:skills` plays 296,000 fights of every skill and every pair against equal, unskilled play. Against the turn-based combo engine with several opponent strategies, the script fails if any single skill passes 58% or any pair passes 65%.
+- **Skill balance**: most skills are trade-offs (quick jab: cheaper but lighter; heavy hands: harder but dearer; iron guard: a tighter guard that no longer gives stamina back). `npm run sim` fails if any single skill passes 60% against equal unskilled play, any pair passes 66%, or any loadout makes you worse.
 
 ### The cult (`/lore`)
 
@@ -40,7 +41,7 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **The Unwritten**: 14 secret pages of club lore. Each opens when you do what its one-line hint points at (lose a fight, land a named combo, stop a combo and counter it, fight a ghost, finish a fight after midnight UTC...). Pages are private to the fighter (RLS), and a fight that opens a page says so under the result.
 - **The Chronicle**: the club's history, written by the game: comebacks, upsets, finishes with a named combo, the first person ever to land each named combo, card champions, Basement clean sweeps, legends being made (with their vow). Every entry has a unique key, so a retried request never writes it twice. Filter by your chapter.
 - **Legends and the Hall**: 25 wins against real fighters, 5 scars and 1150 respect make you a legend the moment your next real fight ends, once and for good. Legends' ghosts stay in the Hall for anyone to fight; the first time you beat each one goes in the Chronicle.
-- **The Hour**: the last Friday of each month, 21:00 to 24:00 UTC (22:00 to 01:00 in Algiers). A ninth house fighter, the Keeper, comes down. He reads the shape of your combos slot by slot. The door at `/the-hour` isn't linked anywhere except one page of the Unwritten, and returns a 404 to anyone who hasn't found that page.
+- **The Hour**: the last Friday of each month, 21:00 to 24:00 UTC (22:00 to 01:00 in Algiers). A ninth house fighter, the Keeper, comes down. He's the deepest thinker in the house: three turns ahead, almost no slips. The door at `/the-hour` isn't linked anywhere except one page of the Unwritten, and returns a 404 to anyone who hasn't found that page.
 
 Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, Auth, Realtime, RLS), Tailwind CSS 4, Vitest.
 
@@ -49,7 +50,7 @@ Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, 
 - **Notifications**: your turn, a challenge, an acceptance, a result, your ghost's fights, a taunt, your intel file going around, grudge and war offers, a season finish. An inbox with a live unread bell, plus optional web push to phone or desktop (needs VAPID keys). Every notification is keyed, so nothing arrives twice.
 - **Quick fights**: the dashboard shows who's in the gym right now. One tap sends a quick fight: one minute a turn, with a visible clock. A quick challenge goes cold after ten minutes.
 - **Shorter clocks for newcomers**: if either fighter has fewer than five real fights, they get 12 hours a turn instead of 24.
-- **Weekly rule**: one twist for everyone, rotating each Monday in a fixed order (Clinch week, Counter week, Jab week, Flow week, Iron week, Second wind, Liar's week, then standard). A fight keeps the rule it started under. `npm run sim:combos` runs every balance check under every rule; Heavy week was cut because no version of it passed.
+- **Weekly rule**: one twist for everyone, rotating each Monday in a fixed order (Clinch week, Counter week, Ropes week, Footwork week, Iron week, Second wind, Liar's week, then standard). A fight keeps the rule it started under. `npm run sim` runs every check under every rule. Jab week and Flow week were replaced in the ring: extra raw damage turned fights back into races where thinking ahead mattered less.
 - **Seasons**: every calendar month. Standings are respect gained in real fights that month, so everyone starts level without anyone's all-time respect being reset. The top three go in the Chronicle when the month ends.
 - **Taunts**: the winner of a real fight can leave the loser one line from a fixed list.
 - **Grudge matches**: after three real fights between the same two people, either can offer a best-of-three. Games start one after another, sides alternate, first to two wins takes a scar and a Chronicle entry.
@@ -73,7 +74,7 @@ That fixes the audit's UC-01 to UC-04, and the audit tests are now regression te
 ## Run it
 
 1. **Create a Supabase project** at supabase.com (free tier is fine).
-2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`), then `supabase/seed.sql`.
+2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`, `…_ring.sql`), then `supabase/seed.sql`.
    With the Supabase CLI instead: `supabase link` then `supabase db push`, and run the seed.
 3. **Configure env.** `cp .env.example .env.local` and fill in values from Project Settings > API.
    `SUPABASE_SERVICE_ROLE_KEY` is server-only. Never expose it to the browser.
@@ -96,9 +97,8 @@ That fixes the audit's UC-01 to UC-04, and the audit tests are now regression te
 | `npm run dev` | Dev server on :3000 |
 | `npm test` | All tests: engine, house fighters and ghosts, the daily loop against an in-memory Supabase, and the audit suite |
 | `npm run audit` | The security and gameplay audit tests only |
-| `npm run sim` | Combat balance simulation (152,100 fights) |
-| `npm run sim:combos` | Combo balance under the standard rules and every weekly rule: fixed combos must be exploitable, mixed play capped vs random, seats even |
-| `npm run sim:skills` | Skill balance check (296,000 fights); exits non-zero if a skill or pair is too strong |
+| `npm run sim` | Does thinking win? ~130,000 fights: lookahead bots vs random play and fixed habits under every weekly rule, seat fairness, every skill and pair. Exits non-zero on any failure |
+| `npm run sim:quick` | The same at a tenth of the size |
 | `npm run db:check` | Applies the migration to an in-memory Postgres and checks the RLS rules (hidden moves, no self-editing respect) |
 | `npm run typecheck` | TypeScript |
 | `npm run build` | Production build |
@@ -107,9 +107,11 @@ That fixes the audit's UC-01 to UC-04, and the audit tests are now regression te
 
 ```
 src/
-  lib/game/engine.ts        All combat rules. Pure functions, no I/O. Tweak balance here.
+  lib/game/ring.ts          The ring: every combat rule. Pure, deterministic, no I/O. Tweak balance here.
+  lib/game/ring-ai.ts       Lookahead search over whole turns (house fighters, ghosts, sims)
+  lib/game/engine.ts        Health, bruises, respect, skills, weekly rules; re-exports the ring
   lib/game/fight-service.ts Fight state transitions (challenge, accept, lock in, resolve, forfeit, practice fights)
-  lib/game/bots.ts          House fighter styles and the ghost habit model. Pure, seeded, tested.
+  lib/game/bots.ts          House fighters (depth, wobble, habit) and ghosts (a thinker leaning on a player's habits)
   lib/game/opponents.ts     Loads a player's ghost from their rounds; picks the bot's move each round
   lib/game/scars.ts         Scar rules and awarding
   lib/game/cards.ts         Weekly chapter fight cards (brackets)
@@ -138,13 +140,13 @@ supabase/
   seed.sql                  Six weeks of assignments anchored to the current week
 ```
 
-**Security model.** The browser only ever *reads*, through row level security. Every write goes through a server action that checks the signed-in user and then writes with the service role. That keeps the rules in one TypeScript file instead of half in SQL. The one secret in the game, your opponent's move, is protected by an RLS policy on `fight_moves` that only returns your own rows; moves become public in `fight_rounds` once both are in.
+**Security model.** The browser only ever *reads*, through row level security. Every write goes through a server action that checks the signed-in user and then writes with the service role. That keeps the rules in one TypeScript file instead of half in SQL. There are no secrets in a fight: the whole board lives on the `fights` row, and every action is logged in `fight_rounds` with the board after it.
 
-**Concurrency.** Both players can lock in at the same moment. `fight_rounds` is keyed on `(fight_id, round)` and `settle_turn()` only moves a fight whose `status` and `current_round` still match, all inside one transaction, so a turn resolves exactly once and stats are applied exactly once.
+**Concurrency.** A move and a forfeit, or two tabs, can land at the same moment. `fight_rounds` is keyed on `(fight_id, round)` and `settle_turn()` only moves a fight whose `status` and `current_round` still match, all inside one transaction, so a turn resolves exactly once and stats are applied exactly once.
 
 ## Tuning
 
-Everything lives in `RULES`, `MOVE_INFO`, `FLOW_BONUS`, `COUNTER_MULTIPLIER` and `NAMED_COMBOS` in `src/lib/game/engine.ts`: damage, stamina costs, regen, round limit, bruise penalty, forfeit window, Elo K-factor. The bruise healing rate is mirrored in the `apply_fight_stats` SQL function; change both together. Run `npm test` after tweaking.
+Combat lives in `RING` and `ACTION_INFO` in `src/lib/game/ring.ts` (squares, damage, costs, reach, regen, turn limit, bonuses); bruises, forfeit window and Elo in `RULES` in `engine.ts`. The bruise healing rate is mirrored in the `apply_fight_stats` SQL function; change both together. Run `npm test` and `npm run sim` after tweaking.
 
 ## Good next steps
 

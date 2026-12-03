@@ -7,8 +7,8 @@ import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
 import { afterFight, takeVow, unlockPage } from "@/lib/game/cult";
 import { checkVow, hourWindow, isHourOpen, LORE, LORE_PAGES, orderRank, qualifiesAsLegend } from "@/lib/cult";
-import { BEATS, type Move } from "@/lib/game/engine";
-import { keeperMove, seededRng } from "@/lib/game/bots";
+import { HOUSE_BRAINS } from "@/lib/game/bots";
+import { closeIn, finishByKo, setBoard } from "@/test/ring-helpers";
 import type { Fight, Profile } from "@/lib/types";
 
 describe("pure rules", () => {
@@ -53,16 +53,9 @@ describe("pure rules", () => {
     expect(checkVow("I will beat @someone").ok).toBe(false);
   });
 
-  it("the Keeper answers what you keep throwing in the same slot", () => {
-    const me = { hp: 100, maxHp: 100, stamina: 100 };
-    // Opponent always opens with strike, then mixes the other slots.
-    const oppMoves: Move[] = ["strike", "block", "grapple", "strike", "feint", "heavy", "strike", "grapple", "block", "strike", "heavy", "feint"];
-    let answered = 0;
-    for (let i = 0; i < 200; i++) {
-      const m = keeperMove({ me, opp: me, myMoves: [], oppMoves }, 0, seededRng(`k${i}`));
-      if (BEATS[m].includes("strike")) answered++;
-    }
-    expect(answered / 200).toBeGreaterThan(0.75);
+  it("the Keeper is the deepest thinker in the house", () => {
+    expect(HOUSE_BRAINS.keeper.depth).toBeGreaterThanOrEqual(Math.max(...Object.values(HOUSE_BRAINS).map((b) => b.depth)));
+    expect(HOUSE_BRAINS.keeper.noise).toBe(Math.min(...Object.values(HOUSE_BRAINS).map((b) => b.noise)));
   });
 });
 
@@ -78,16 +71,24 @@ const profile = async (id: string) => (await h.sql<Profile>(`select * from profi
 const pages = async (id: string) => (await h.sql<{ page: string }>(`select page from lore_unlocks where user_id = $1 order by page`, [id])).map((r) => r.page);
 const chronicle = async () => h.sql<{ kind: string; line: string; subject_id: string }>(`select kind, line, subject_id from chronicle order by created_at`);
 
-/** A live fight where A finishes B in the first beat. */
+/** A live fight where A finishes B with one strike. */
 async function liveKnockout(a: Profile, b: Profile) {
   const c = await svc.createChallenge(a, b.handle);
   await svc.acceptChallenge(b, c.fightId!);
-  await h.sql(`update fights set b_hp = 10 where id = $1`, [c.fightId]);
-  await svc.submitMove(a, c.fightId!, ["strike", "strike", "strike"]);
-  await svc.submitMove(b, c.fightId!, ["grapple", "grapple", "grapple"]);
+  await finishByKo(h, c.fightId!, a);
   const f = await fight(c.fightId!);
   expect(f.status).toBe("finished");
   return f;
+}
+
+/** A lands the One-Two Bomb on B: strike, (B breathes), strike + heavy. */
+async function landOneTwoBomb(a: Profile, b: Profile) {
+  const c = await svc.createChallenge(a, b.handle);
+  await svc.acceptChallenge(b, c.fightId!);
+  await closeIn(h, c.fightId!, { toMove: "a" });
+  await svc.submitMove(a, c.fightId!, "strike");
+  await svc.submitMove(b, c.fightId!, "rest");
+  await svc.submitMove(a, c.fightId!, ["strike", "heavy"]);
 }
 
 describe("pages of the Unwritten", () => {
@@ -138,10 +139,7 @@ describe("the Chronicle", () => {
   it("the first fighter ever to land a named combo is written down; the second isn't", async () => {
     const a = await makeFighter(h, "namer_a");
     const b = await makeFighter(h, "namer_b");
-    const c = await svc.createChallenge(a, b.handle);
-    await svc.acceptChallenge(b, c.fightId!);
-    await svc.submitMove(a, c.fightId!, ["strike", "strike", "heavy"]);
-    await svc.submitMove(b, c.fightId!, ["grapple", "grapple", "grapple"]);
+    await landOneTwoBomb(a, b);
     expect(await pages(a.id)).toContain("a_name");
     const firsts = (await chronicle()).filter((r) => r.kind === "first_name");
     expect(firsts).toHaveLength(1);
@@ -149,10 +147,7 @@ describe("the Chronicle", () => {
 
     const x = await makeFighter(h, "namer_x");
     const y = await makeFighter(h, "namer_y");
-    const d = await svc.createChallenge(x, y.handle);
-    await svc.acceptChallenge(y, d.fightId!);
-    await svc.submitMove(x, d.fightId!, ["strike", "strike", "heavy"]);
-    await svc.submitMove(y, d.fightId!, ["grapple", "grapple", "grapple"]);
+    await landOneTwoBomb(x, y);
     expect(await pages(x.id)).toContain("a_name");
     expect((await chronicle()).filter((r) => r.kind === "first_name")).toHaveLength(1);
   });
@@ -235,9 +230,9 @@ describe("the Hour and the Keeper", () => {
     vi.setSystemTime(new Date("2026-12-25T22:00:00Z"));
     const a = await makeFighter(h, "keeper_beater");
     const res = await svc.startPracticeFight(a, "the_keeper", "house");
-    // Out of gas and one hit from done: whatever he plans, he stumbles and the strike lands.
-    await h.sql(`update fights set b_hp = 1, b_stamina = 0 where id = $1`, [res.fightId]);
-    await svc.submitMove(a, res.fightId!, ["strike", "strike", "strike"]);
+    // One hit from done and right in front of you.
+    await setBoard(h, res.fightId!, (b) => { b.a.pos = 2; b.b.pos = 3; b.b.hp = 1; });
+    await svc.submitMove(a, res.fightId!, "strike");
     const f = await fight(res.fightId!);
     expect(f.winner_id).toBe(a.id);
     expect(await pages(a.id)).toContain("the_keeper");

@@ -79,8 +79,8 @@ export const LORE: Record<LorePage, { title: string; hint: string; text: string[
     title: "The answer",
     hint: "Stop what they throw, then make them pay for it.",
     text: [
-      "A good guard isn't a wall, it's a question. When they commit and you're not there, they owe you, and the bill comes due on the very next beat.",
-      "Every combo is a promise. Learn to read the promise and you'll always have an answer ready.",
+      "A good guard isn't a wall, it's a question. When they commit and you're not there, they owe you, and the bill comes due on your very next turn.",
+      "Every position is a promise. Read what they can do from where they stand and you'll always have an answer ready.",
     ],
   },
   the_basement: {
@@ -130,7 +130,7 @@ export const LORE: Record<LorePage, { title: string; hint: string; text: string[
     hint: "Beat the one who keeps the book.",
     text: [
       "The Keeper writes everything down: who you fought, what you threw first, what you threw when you were scared. He's the reason the Chronicle exists.",
-      "He reads the shape of your combos, not the moves. You beat him by not having a shape. He'll write that down too.",
+      "He sees every line you could take, three turns deep. You beat him by finding the one he can't answer. He'll write that down too.",
     ],
   },
   the_hall: {

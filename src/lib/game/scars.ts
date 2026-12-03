@@ -15,7 +15,7 @@ export interface ScarContext {
   side: "a" | "b";
   won: boolean;
   reason: NonNullable<Fight["end_reason"]>;
-  roundsPlayed: number;
+  roundsPlayed: number; // turns played, both fighters' together
   minHpShare: number; // lowest health share this fighter reached during the fight
   startMaxHp: number;
   ownRespect: number;
@@ -24,7 +24,7 @@ export interface ScarContext {
 
 export function scarsEarned(c: ScarContext): ScarKind[] {
   const out: ScarKind[] = [];
-  if (c.roundsPlayed >= RULES.maxRounds) out.push("full_distance");
+  if (c.roundsPlayed >= RULES.maxTurns) out.push("full_distance");
   if (!c.won || c.reason === "towel") return out;
   out.push("first_blood");
   if (c.reason === "knockout") out.push("knockout_artist");
@@ -38,10 +38,11 @@ export async function awardScars(fight: Fight, winner: "a" | "b" | null, pa: Pro
   const db = createAdminClient();
   const { data } = await db
     .from("fight_rounds")
-    .select("round, a_hp, b_hp")
+    .select("round, turn, a_hp, b_hp")
     .eq("fight_id", fight.id)
     .order("round", { ascending: true });
-  const rounds = (data ?? []) as Pick<FightRound, "round" | "a_hp" | "b_hp">[];
+  const rounds = (data ?? []) as Pick<FightRound, "round" | "turn" | "a_hp" | "b_hp">[];
+  const turnsPlayed = rounds.reduce((m, r) => Math.max(m, r.turn ?? 0), 0);
   const reason = fight.end_reason ?? "decision";
 
   for (const [p, side, other] of [[pa, "a", pb], [pb, "b", pa]] as const) {
@@ -54,7 +55,7 @@ export async function awardScars(fight: Fight, winner: "a" | "b" | null, pa: Pro
       side,
       won: winner === side,
       reason,
-      roundsPlayed: rounds.length,
+      roundsPlayed: turnsPlayed,
       minHpShare: maxHp ? minHp / maxHp : 1,
       startMaxHp: maxHp,
       ownRespect: p.respect,

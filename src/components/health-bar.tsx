@@ -48,7 +48,7 @@ export function HealthBar({
         </div>
         {/* segment ticks every 10 health */}
         <div className="pointer-events-none absolute inset-0 flex">
-          {Array.from({ length: 10 }, (_, i) => (
+          {Array.from({ length: RULES.maxStamina }, (_, i) => (
             <span key={i} className="h-full flex-1 border-r-2 border-ink/25 last:border-r-0" />
           ))}
         </div>
@@ -63,7 +63,7 @@ export function HealthBar({
 
 /** Stamina as ten pips of 10. */
 export function StaminaBar({ stamina, side = "p1" }: { stamina: number; side?: "p1" | "p2" }) {
-  const full = Math.floor(stamina / 10);
+  const full = Math.round(stamina);
   const mirror = side === "p2";
   return (
     <div
@@ -76,7 +76,7 @@ export function StaminaBar({ stamina, side = "p1" }: { stamina: number; side?: "
     >
       <Bolt size={11} />
       <div className={`flex gap-[2px] sm:gap-[3px] ${mirror ? "flex-row-reverse" : ""}`}>
-        {Array.from({ length: 10 }, (_, i) => (
+        {Array.from({ length: RULES.maxStamina }, (_, i) => (
           <span
             key={i}
             className={`h-2 w-1.5 -skew-x-[20deg] rounded-[2px] border-[1.5px] border-ink sm:h-2.5 sm:w-3 ${i < full ? "bg-stamina" : "bg-card"}`}
