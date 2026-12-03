@@ -216,6 +216,7 @@ class Query implements PromiseLike<Result> {
   gte(c: string, v: unknown) { return this.push((n) => `"${c}" >= $${n}`, v); }
   lte(c: string, v: unknown) { return this.push((n) => `"${c}" <= $${n}`, v); }
   neq(c: string, v: unknown) { return this.push((n) => `"${c}" <> $${n}`, v); }
+  ilike(c: string, v: unknown) { return this.push((n) => `"${c}" ilike $${n}`, v); }
   not(c: string, op: "is", v: null) {
     void op; void v;
     this.filters.push({ sql: "", params: [], make: () => `"${c}" is not null` } as Filter & { make: (n: number) => string });

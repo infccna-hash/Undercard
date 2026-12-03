@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { createChapter, joinChapter } from "@/app/actions/chapters";
+import { askToJoin, createChapter, joinChapter, withdrawAsk } from "@/app/actions/chapters";
 import { requireFighter } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Chapters" };
@@ -21,13 +21,15 @@ export default async function Chapters() {
     .gt("members", 0)
     .order("members", { ascending: false })
     .limit(30);
+  const { data: asksData } = await supabase.from("chapter_requests").select("id, chapter_id").eq("user_id", me.id).eq("status", "pending"); // RLS: your own
+  const asked = new Map(((asksData ?? []) as { id: string; chapter_id: string }[]).map((r) => [r.chapter_id, r.id]));
 
   return (
     <div>
       <h1 className="display-pop text-5xl sm:text-6xl">Chapters</h1>
       <p className="mt-3 max-w-xl text-lg text-muted">
-        A chapter is a small club with its own house rules. You can only get in with an invite code from a member, and you can
-        only belong to one at a time.
+        A chapter is a small club with its own house rules. Ask to join one below and its leader decides, or skip the queue
+        with an invite code from a member. You can only belong to one at a time.
       </p>
 
       <Link href="/gym" className="card-game mt-8 flex flex-wrap items-center justify-between gap-3 p-4 hover:-translate-y-0.5" style={{ background: "#e9defd" }}>
@@ -65,15 +67,31 @@ export default async function Chapters() {
       </div>
 
       <section aria-labelledby="existing" className="mt-14">
-        <h2 id="existing" className="panel">Chapters that exist</h2>
-        <p className="mt-1 text-sm text-muted">You can see who&apos;s in them. You still need a code to get in.</p>
+        <h2 id="existing" className="panel">Find a chapter</h2>
+        <p className="mt-1 text-sm text-muted">Look at who&apos;s in them, then ask to join. You can have three requests open at once.</p>
         {chapters?.length ? (
           <ul className="space-y-3">
             {(chapters as Standing[]).map((c) => (
-              <li key={c.id} className="card-game px-4 py-3">
-                <Link href={`/chapters/${c.slug}`} className="font-semibold hover:text-p2">{c.name}</Link>
-                <span className="ml-2 text-sm text-muted">{c.members} {c.members === 1 ? "member" : "members"}</span>
-                {c.motto ? <p className="text-sm text-muted">{c.motto}</p> : null}
+              <li key={c.id} className="card-game flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/chapters/${c.slug}`} className="game text-lg hover:text-p2">{c.name}</Link>
+                  <span className="ml-2 text-sm font-semibold text-muted">{c.members} {c.members === 1 ? "member" : "members"}</span>
+                  {c.motto ? <p className="text-sm text-muted">{c.motto}</p> : null}
+                </div>
+                {asked.has(c.id) ? (
+                  <form action={withdrawAsk} className="flex items-center gap-3">
+                    <input type="hidden" name="request_id" value={asked.get(c.id)} />
+                    <span className="chip bg-volt-soft">Asked</span>
+                    <button className="text-sm font-bold text-muted underline underline-offset-4">Withdraw</button>
+                  </form>
+                ) : (
+                  <ActionForm action={askToJoin} className="flex w-full gap-2 sm:w-auto">
+                    <input type="hidden" name="chapter_id" value={c.id} />
+                    <label className="sr-only" htmlFor={`msg-${c.id}`}>A line to the leader (optional)</label>
+                    <input id={`msg-${c.id}`} name="message" maxLength={140} placeholder="A line to the leader (optional)" className="field min-w-0 flex-1 py-1.5 text-sm sm:w-56" />
+                    <SubmitButton className="shrink-0 px-3 py-1.5 text-sm" pending="…">Ask to join</SubmitButton>
+                  </ActionForm>
+                )}
               </li>
             ))}
           </ul>

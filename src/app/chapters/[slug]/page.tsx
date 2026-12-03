@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightRow } from "@/components/fight-row";
 import { FighterAvatar } from "@/components/game-ui";
-import { leaveChapter, removeMember, rotateInvite, updateChapter } from "@/app/actions/chapters";
+import { answerAsk, askToJoin, leaveChapter, removeMember, rotateInvite, updateChapter, withdrawAsk } from "@/app/actions/chapters";
 import { startCard } from "@/app/actions/daily";
 import { FightCardBracket } from "@/components/fight-card-bracket";
 import { WarPanel } from "@/components/war-panel";
@@ -53,6 +53,12 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
 
   const mine = members.find((m) => m.user_id === me.id);
   const isLeader = mine?.role === "leader";
+  // RLS: the leader sees requests to this chapter; anyone else sees only their own.
+  const { data: asksData } = await supabase.from("chapter_requests").select("id, user_id, message, created_at").eq("chapter_id", chapter.id).eq("status", "pending").order("created_at", { ascending: true });
+  const asks = (asksData ?? []) as { id: string; user_id: string; message: string | null; created_at: string }[];
+  const myAsk = asks.find((r) => r.user_id === me.id);
+  const askers = isLeader ? await profilesById(supabase, asks.map((r) => r.user_id)) : new Map();
+  const { data: myMembership } = mine ? { data: mine } : await supabase.from("chapter_members").select("chapter_id").eq("user_id", me.id).maybeSingle();
   await closeFinishedWars();
   const wars = chapter.is_house ? [] : await warsFor(chapter.id);
   const otherIds = [...new Set(wars.flatMap((w) => [w.chapter_a, w.chapter_b]))];
@@ -162,13 +168,71 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
               </form>
             ) : null}
           </section>
+        ) : myAsk ? (
+          <section className="card-game p-4">
+            <h2 className="game text-lg">You asked to join</h2>
+            <p className="mt-1 text-sm font-medium text-muted">The leader will let you in or turn you away. You&apos;ll get a notification either way.</p>
+            <form action={withdrawAsk} className="mt-3">
+              <input type="hidden" name="request_id" value={myAsk.id} />
+              <button className="text-sm font-bold text-muted underline underline-offset-4">Withdraw request</button>
+            </form>
+          </section>
+        ) : !myMembership ? (
+          <section className="card-game overflow-hidden" aria-labelledby="ask">
+            <h2 id="ask" className="game border-b-[3px] border-ink bg-ink px-4 py-2.5 text-lg text-paper">Want in?</h2>
+            <ActionForm action={askToJoin} className="space-y-3 p-4">
+              <input type="hidden" name="chapter_id" value={chapter.id} />
+              <label htmlFor="message" className="label">A line to the leader (optional)</label>
+              <input id="message" name="message" maxLength={140} className="field" placeholder="Who you are, why this crew" />
+              <SubmitButton className="w-full" pending="Asking…">Ask to join</SubmitButton>
+              <p className="text-xs font-medium text-muted">Got an invite code? <Link href="/chapters" className="underline">Enter it here</Link> and walk straight in.</p>
+            </ActionForm>
+          </section>
         ) : (
           <section>
             <h2 className="panel">Members only</h2>
-            <p className="mt-3 text-muted">Ask someone on the roster for the invite code, then enter it on the chapters page.</p>
-            <Link href="/chapters" className="btn-link mt-2 inline-block">Enter a code</Link>
+            <p className="mt-3 text-muted">You&apos;re in another chapter. Leave it before asking to join this one.</p>
           </section>
         )}
+
+        {isLeader ? (
+          <section aria-labelledby="asks">
+            <h2 id="asks" className="panel">Asking to join {asks.length ? `(${asks.length})` : ""}</h2>
+            {asks.length ? (
+              <ul className="mt-3 space-y-3">
+                {asks.map((r) => {
+                  const p = askers.get(r.user_id);
+                  return (
+                    <li key={r.id} className="card-game p-3">
+                      <div className="flex items-center gap-2.5">
+                        {p ? <FighterAvatar handle={p.handle} size={40} /> : null}
+                        <div className="min-w-0 flex-1">
+                          {p ? <Link href={`/fighters/${p.handle}`} className="game block truncate hover:text-p2">{name(p)}</Link> : null}
+                          {p ? <p className="text-xs font-semibold text-muted">{p.respect} respect · {p.wins}–{p.losses}</p> : null}
+                        </div>
+                      </div>
+                      {r.message ? <p className="mt-2 text-sm font-medium">“{r.message}”</p> : null}
+                      <div className="mt-2 flex gap-2">
+                        <ActionForm action={answerAsk}>
+                          <input type="hidden" name="request_id" value={r.id} />
+                          <input type="hidden" name="answer" value="accept" />
+                          <SubmitButton className="px-3 py-1.5 text-sm" pending="…">Let them in</SubmitButton>
+                        </ActionForm>
+                        <ActionForm action={answerAsk}>
+                          <input type="hidden" name="request_id" value={r.id} />
+                          <input type="hidden" name="answer" value="decline" />
+                          <SubmitButton variant="quiet" className="px-3 py-1.5 text-sm" pending="…">Turn away</SubmitButton>
+                        </ActionForm>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-muted">Nobody&apos;s asking right now. Requests show up here and in your inbox.</p>
+            )}
+          </section>
+        ) : null}
 
         {isLeader ? (
           <section aria-labelledby="edit">

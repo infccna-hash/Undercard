@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FighterPicker } from "@/components/fighter-picker";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightRow } from "@/components/fight-row";
@@ -243,12 +244,13 @@ export default async function Dashboard() {
             handle={me.handle}
           />
 
-          <section aria-labelledby="call-out" className="card-game overflow-hidden">
-            <h2 id="call-out" className="game border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">Call someone out</h2>
+          <section aria-labelledby="call-out" className="card-game relative z-20">
+            <h2 id="call-out" className="game rounded-t-[13px] border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">Call someone out</h2>
             <ActionForm action={challenge} className="space-y-3 p-4">
-              <label htmlFor="handle" className="label">Their handle</label>
-              <input id="handle" name="handle" placeholder="@handle" required autoCapitalize="off" className="field" />
+              <label htmlFor="handle" className="label">Who? Type a handle or a name</label>
+              <FighterPicker id="handle" />
               <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
+              <Link href="/fighters" className="block text-center text-sm font-bold underline decoration-2 underline-offset-4 hover:text-p2">Browse every fighter</Link>
             </ActionForm>
           </section>
 

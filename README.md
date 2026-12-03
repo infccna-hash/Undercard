@@ -8,7 +8,8 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **Arena**: the ring itself, both fighters on their squares with their status (guard, open, tied up, counter, ropes). Each turn replays action by action: footwork, lunges, damage numbers, banners, a KO screen. A turn you haven't seen plays on its own the first time; Replay runs it again. Reduced-motion settings skip straight to the result.
 - **Bruises**: every fight leaves bruises (losers get more). Each bruise lowers your max health by 4 until it heals (one every 8 hours). Shown as the purple hatched part of the health bar.
 - **Respect**: Elo rating, starts at 1000. Weekly assignments add a little on top.
-- **Chapters**: invite-only clubs with a leader, house rules and a rotating invite code. One chapter per fighter.
+- **Chapters**: clubs with a leader, house rules and a rotating invite code. One chapter per fighter. Ask to join any chapter from `/chapters` or its page (with an optional line to the leader, up to three open requests); the leader gets a notification and lets you in or turns you away. An invite code skips the queue.
+- **Finding fighters**: `/fighters` lists everyone (who's around now, most respected, or a search by handle or name) with Challenge and Quick fight buttons. Every handle field suggests fighters as you type (`/api/fighters/search`).
 - **Assignments**: one small real-world challenge per week, self-reported.
 - **Live updates**: the fight page refreshes over Supabase Realtime when a round resolves. Without it the game still works; it's async by design.
 
@@ -74,7 +75,7 @@ That fixes the audit's UC-01 to UC-04, and the audit tests are now regression te
 ## Run it
 
 1. **Create a Supabase project** at supabase.com (free tier is fine).
-2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`, `…_ring.sql`), then `supabase/seed.sql`.
+2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`, `…_ring.sql`, `…_finding.sql`), then `supabase/seed.sql`.
    With the Supabase CLI instead: `supabase link` then `supabase db push`, and run the seed.
 3. **Configure env.** `cp .env.example .env.local` and fill in values from Project Settings > API.
    `SUPABASE_SERVICE_ROLE_KEY` is server-only. Never expose it to the browser.

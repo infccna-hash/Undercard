@@ -7,6 +7,7 @@ import { currentFighter } from "@/lib/auth";
 import { slugify } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionState, Chapter, ChapterMember } from "@/lib/types";
+import { answerRequest, requestToJoin, withdrawRequest } from "@/lib/game/finder";
 
 const newCode = () => randomBytes(5).toString("hex"); // 10 hex chars
 
@@ -52,6 +53,7 @@ export async function createChapter(_: ActionState, form: FormData): Promise<Act
     return { error: "You joined another chapter in the meantime." };
   }
   await db.from("chapter_invites").insert({ chapter_id: chapter.id, code: newCode() });
+  await closeMyRequests(me.id);
   redirect(`/chapters/${chapter.slug}`);
 }
 
@@ -67,6 +69,7 @@ export async function joinChapter(_: ActionState, form: FormData): Promise<Actio
 
   const { error } = await db.from("chapter_members").insert({ chapter_id: invite.chapter_id, user_id: me.id });
   if (error) return { error: "Couldn't join. You may already be in a chapter." };
+  await closeMyRequests(me.id);
   const { data: chapter } = await db.from("chapters").select("slug").eq("id", invite.chapter_id).single();
   redirect(`/chapters/${chapter!.slug}`);
 }
@@ -146,4 +149,39 @@ export async function removeMember(form: FormData): Promise<void> {
   await db.from("chapter_members").delete().eq("chapter_id", m.chapter_id).eq("user_id", target);
   const { data } = await db.from("chapters").select("slug").eq("id", m.chapter_id).single();
   revalidatePath(`/chapters/${data?.slug}`);
+}
+
+/** Once you're in a chapter, your other requests are moot. */
+async function closeMyRequests(userId: string) {
+  await createAdminClient()
+    .from("chapter_requests")
+    .update({ status: "withdrawn", decided_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .eq("status", "pending");
+}
+
+export async function askToJoin(_: ActionState, form: FormData): Promise<ActionState> {
+  const me = await currentFighter();
+  if (!me) return { error: "Sign in first." };
+  const res = await requestToJoin(me, String(form.get("chapter_id") ?? ""), String(form.get("message") ?? ""));
+  if (!res.ok) return { error: res.error };
+  revalidatePath("/chapters");
+  return { ok: "Asked. The leader will see it in their inbox." };
+}
+
+export async function withdrawAsk(form: FormData): Promise<void> {
+  const me = await currentFighter();
+  if (!me) return;
+  await withdrawRequest(me, String(form.get("request_id") ?? ""));
+  revalidatePath("/chapters");
+}
+
+export async function answerAsk(_: ActionState, form: FormData): Promise<ActionState> {
+  const me = await currentFighter();
+  if (!me) return { error: "Sign in first." };
+  const res = await answerRequest(me, String(form.get("request_id") ?? ""), form.get("answer") === "accept");
+  if (!res.ok) return { error: res.error };
+  const { data } = await createAdminClient().from("chapter_members").select("chapters(slug)").eq("user_id", me.id).maybeSingle();
+  revalidatePath(`/chapters/${(data?.chapters as unknown as { slug: string } | null)?.slug ?? ""}`);
+  return { ok: form.get("answer") === "accept" ? "They're in." : "Turned away." };
 }

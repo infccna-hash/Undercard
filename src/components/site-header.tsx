@@ -8,6 +8,7 @@ import { PresencePing } from "@/components/presence-ping";
 
 const NAV = [
   { href: "/dashboard", label: "Fights" },
+  { href: "/fighters", label: "Fighters" },
   { href: "/gym", label: "Gym" },
   { href: "/intel", label: "Intel" },
   { href: "/lore", label: "Lore" },
