@@ -63,7 +63,7 @@ export const ACTION_INFO: Record<Action, ActionInfo> = {
   block: { label: "Guard", cost: 0, reach: null, damage: 0, guarded: null, endsTurn: true, blurb: "Ends your turn. Cover up until your next turn and catch your breath (+1 stamina)." },
   rest: { label: "Breathe", cost: 0, reach: null, damage: 0, guarded: null, endsTurn: true, blurb: "Ends your turn. Get 3 stamina back, but you're not covered." },
   long_jab: { label: "Long jab", cost: 3, reach: 3, damage: 6, guarded: 1, blurb: "Outfighter. Reaches three squares: hit them before they can reach you." },
-  throw: { label: "Throw", cost: 4, reach: 1, damage: 8, guarded: null, blurb: "Wrestler. Up close, through the guard: you swap squares, so whoever was on the ropes isn't any more." },
+  throw: { label: "Throw", cost: 4, reach: 2, damage: 8, guarded: null, blurb: "Wrestler. From up to two squares: close in, then throw through the guard and swap squares, so whoever was on the ropes isn't any more." },
   parry: { label: "Parry", cost: 0, reach: null, damage: 0, guarded: null, endsTurn: true, blurb: "Counterpuncher. Ends your turn. Strikes into it do nothing and earn you a counter; a heavy still gets through a little." },
   charge: { label: "Charge", cost: 4, reach: 3, damage: 12, guarded: 3, blurb: "Slugger. From two or three squares away: rush in next to them and hit." },
   surge: { label: "Surge", cost: 0, reach: null, damage: 0, guarded: null, blurb: "Spend a full momentum meter: one extra action this turn." },
@@ -378,7 +378,7 @@ export function applyAction(
     case "long_jab":
     case "throw":
     case "charge": {
-      if (action === "charge") me.pos = them.pos - dir; // rush in next to them
+      if (action === "charge" || action === "throw") me.pos = them.pos - dir; // rush in next to them (a throw closes one square first)
       const guardedHit = them.guard && ACTION_INFO[action].guarded !== null;
       let d = guardedHit ? guardedDamage(action, edgesMe, edgesThem, them.parry) : baseDamage(action, edgesMe);
       if (guardedHit) tags.push({ kind: them.parry && action !== "heavy" ? "parried" : "guarded" });
