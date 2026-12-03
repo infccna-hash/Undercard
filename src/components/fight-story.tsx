@@ -1,4 +1,4 @@
-import type { FightStory } from "@/lib/game/story";
+import type { FightLabel, FightStory } from "@/lib/game/story";
 import { storyPoints } from "@/lib/game/story";
 import type { Side } from "@/lib/game/engine";
 import type { Key } from "@/lib/i18n/dict";
@@ -7,7 +7,7 @@ import type { getT } from "@/lib/i18n/server";
 type T = Awaited<ReturnType<typeof getT>>;
 
 /** "Why it went this way": the finishing blow and the two or three things that decided the fight. */
-export function FightStoryPanel({ story, side, names, t, explain }: { story: FightStory; side: Side; names: Record<Side, string>; t: T; explain: boolean }) {
+export function FightStoryPanel({ story, side, names, t, explain, labels = [] }: { story: FightStory; side: Side; names: Record<Side, string>; t: T; explain: boolean; labels?: FightLabel[] }) {
   const other: Side = side === "a" ? "b" : "a";
   const act = (a: string) => t(`act.${a}` as Key);
   const points = explain ? storyPoints(story, side) : [];
@@ -15,6 +15,15 @@ export function FightStoryPanel({ story, side, names, t, explain }: { story: Fig
   return (
     <section aria-labelledby="story" className="card-game space-y-3 p-4">
       <h2 id="story" className="game text-lg">{t("story.title")}</h2>
+      {labels.length ? (
+        <ul className="flex flex-wrap gap-1.5">
+          {labels.map((l) => (
+            <li key={l} className="game rounded-lg border-[2.5px] border-ink bg-ink px-2 py-0.5 text-sm text-volt" style={{ boxShadow: "2px 2px 0 #ffd21f" }}>
+              {t(`label.${l}` as Key)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {f ? (
         <p className="font-bold">
           {f.trap

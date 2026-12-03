@@ -128,6 +128,12 @@ describe("quick fights and turn timers", () => {
     expect(f.status).toBe("finished");
     expect(f.end_reason).toBe("forfeit");
     expect(f.winner_id).toBe(a.id);
+    // Blitz moves its own rating, not respect.
+    expect([f.respect_delta_a, f.respect_delta_b]).toEqual([0, 0]);
+    expect([f.blitz_delta_a, f.blitz_delta_b]).toEqual([16, -16]);
+    const ps = await h.sql<{ id: string; respect: number; blitz_rating: number; wins: number }>(`select id, respect, blitz_rating, wins from profiles where id in ($1, $2)`, [a.id, b.id]);
+    expect(ps.find((p) => p.id === a.id)).toMatchObject({ respect: 1000, blitz_rating: 1016, wins: 1 });
+    expect(ps.find((p) => p.id === b.id)).toMatchObject({ respect: 1000, blitz_rating: 984 });
   });
 
   it("blitz: a turn of your own resets the count", async () => {

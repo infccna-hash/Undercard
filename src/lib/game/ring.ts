@@ -109,7 +109,8 @@ export function costOf(action: Action, edges: readonly Edge[] = []): number {
   if (action === "feint" && edges.includes("cheap_feint")) c = 0;
   if (action === "retreat" && (edges.includes("slippery") || edges.includes("footwork_week"))) c = 0;
   if (action === "strike" && edges.includes("quick_jab")) c -= 1;
-    return c;
+  if (action === "heavy" && edges.includes("quick_jab")) c += 1;
+  return c;
 }
 
 export function regenOf(edges: readonly Edge[] = []): number {
@@ -123,8 +124,8 @@ export function counterShareOf(edges: readonly Edge[] = []): number {
 function baseDamage(action: Action, edges: readonly Edge[]): number {
   let d = ACTION_INFO[action].damage;
   if (action === "heavy" && edges.includes("heavy_hands")) d += 3;
+  if (action === "strike" && edges.includes("quick_jab")) d -= 2;
   if (action === "grapple" && edges.includes("clinch_master")) d += 3;
-  if (action === "strike" && edges.includes("quick_jab")) d -= 3;
   return d;
 }
 
@@ -410,7 +411,7 @@ export function applyAction(
           tags.push({ kind: "flow" });
         }
         if (edgesMe.includes("finisher")) {
-          if (them.hp <= them.maxHp * 0.3) { d += 3; tags.push({ kind: "finisher" }); } else d -= 1;
+          if (them.hp <= them.maxHp * 0.25) { d += 3; tags.push({ kind: "finisher" }); }
         }
         const combo = namedComboFor(me.chain);
         if (combo && !guardedHit) { d += RING.comboBonus; tags.push({ kind: "combo", combo }); }

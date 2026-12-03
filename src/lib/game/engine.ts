@@ -70,10 +70,10 @@ export const SKILL_INFO: Record<Skill, { label: string; blurb: string; teacher: 
   heavy_hands: { label: "Heavy hands", blurb: "Your heavy lands for 3 more.", teacher: "haymaker" },
   clinch_master: { label: "Clinch master", blurb: "Your grapple lands for 3 more.", teacher: "clinch_king" },
   slippery: { label: "Slippery", blurb: "Stepping back costs you nothing.", teacher: "the_liar" },
-  quick_jab: { label: "Quick jab", blurb: "Your strike costs 1 stamina instead of 2, but lands for 3 less.", teacher: "coin_flip" },
+  quick_jab: { label: "Quick jab", blurb: "Your strike costs 1 stamina instead of 2 and lands for 2 less, and your heavy costs 1 more.", teacher: "coin_flip" },
   ring_general: { label: "Ring general", blurb: "Your counters hit twice as hard: +100% instead of +50%.", teacher: "old_timer" },
   thick_skin: { label: "Thick skin", blurb: "Your first bruise costs you no health.", teacher: "mirror_man" },
-  finisher: { label: "Finisher", blurb: "+3 on every hit once they're at 30% health or less, but 1 less before that.", teacher: "counterpunch" },
+  finisher: { label: "Finisher", blurb: "+3 on every hit once they're down to a quarter of their health.", teacher: "counterpunch" },
 };
 
 /* ------------------------------------------------------------------ */

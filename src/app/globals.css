@@ -234,6 +234,20 @@ body {
   100% { transform: translate(calc(-50% + 14px), -140px) scale(1); opacity: 0; }
 }
 .a-crowd { animation: crowd-rise 2100ms ease-out both; }
+@keyframes combo-dark {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes combo-name {
+  0% { transform: scale(2.4); letter-spacing: 0.4em; opacity: 0; }
+  18% { transform: scale(0.94); letter-spacing: 0.02em; opacity: 1; }
+  26% { transform: scale(1); }
+  100% { transform: scale(1.04); opacity: 1; }
+}
+.a-combo { animation: combo-dark 2300ms ease-out 300ms both; }
+.a-combo-name { animation: combo-name 2000ms cubic-bezier(0.2, 0.9, 0.3, 1.1) 380ms both; }
 .a-fly-left { animation: fly-in-left 360ms cubic-bezier(0.3, 1.3, 0.5, 1) both; }
 .a-fly-right { animation: fly-in-right 360ms cubic-bezier(0.3, 1.3, 0.5, 1) both; }
 .a-banner { animation: banner-drop 420ms cubic-bezier(0.3, 1.4, 0.5, 1) 250ms both; }

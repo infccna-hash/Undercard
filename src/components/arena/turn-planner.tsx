@@ -73,6 +73,8 @@ interface PlannerProps {
   submit?: (state: ActionState, form: FormData) => Promise<ActionState>;
   /** Offer the one trap (not in puzzles). */
   traps?: boolean;
+  /** Mind games: you're picking blind. `first` says whether you have the initiative this exchange. */
+  blind?: { first: boolean };
 }
 
 /**
@@ -94,6 +96,7 @@ function TurnPlanner({
   coach,
   submit = lockIn,
   traps = true,
+  blind,
 }: PlannerProps & { plan: Action[]; setPlan: (f: (p: Action[]) => Action[]) => void; coach: boolean }) {
   const t = useT();
   const [state, action] = useActionState(submit, null);
@@ -116,9 +119,9 @@ function TurnPlanner({
   const surged = plan.includes("surge");
   const done = used >= max + (surged ? 1 : 0) || plan.some((p) => ACTION_INFO[p].endsTurn) || cur[other].hp <= 0;
   const myStyle = STYLE_KEYS.find((k) => edgesMe.includes(k)) ?? null;
-  const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), "surge"];
+  const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), ...(blind ? [] : (["surge"] as Action[]))];
   const [trap, setTrap] = useState<string>("");
-  const canTrap = traps && !board[side].trapUsed;
+  const canTrap = traps && !blind && !board[side].trapUsed;
 
   // The most they could hit you for on their next turn, from where your plan leaves you.
   const threat = useMemo(() => {
@@ -192,6 +195,12 @@ function TurnPlanner({
           );
         })}
       </div>
+
+      {blind ? (
+        <p className="border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm" role="note">
+          {blind.first ? t("mind.first", { name: them.name }) : t("mind.second", { name: them.name })}
+        </p>
+      ) : null}
 
       {/* the trap: secret, once per fight; the warning when theirs is armed */}
       {board[other].trap || canTrap ? (

@@ -5,6 +5,7 @@ export interface Profile {
   handle: string;
   display_name: string | null;
   respect: number;
+  blitz_rating?: number;
   wins: number;
   losses: number;
   draws: number;
@@ -106,6 +107,9 @@ export interface Fight {
   quick: boolean;
   turn_seconds: number;
   tier: number;
+  simultaneous?: boolean;
+  blitz_delta_a?: number | null;
+  blitz_delta_b?: number | null;
   rule_key: string | null;
   grudge_id: string | null;
   board: unknown;

@@ -147,6 +147,23 @@ async function handle(ev: EventRow) {
       // Only the fighter whose move it is now needs a nudge. Read it from the
       // fight itself, not the event: if the fight has already moved on (they
       // answered before this ran), the nudge is stale and nobody gets it.
+      if (fight.simultaneous) {
+        // Mind games: the exchange played out, and both of them pick the next one.
+        if (fight.current_round !== turn + 2) return;
+        const ps = await people([fight.challenger_id, fight.opponent_id]);
+        for (const [me, them] of [[fight.challenger_id, fight.opponent_id], [fight.opponent_id, fight.challenger_id]]) {
+          if (!real(ps.get(me))) continue;
+          await notify({
+            userId: me,
+            kind: ev.kind,
+            title: `The exchange with ${name(ps.get(them))} played out`,
+            body: "See what happened, then lock in your next turn.",
+            link: `/fights/${fight.id}`,
+            dedupe: `turn:${fight.id}:${turn}:${me}`,
+          });
+        }
+        return;
+      }
       if (fight.current_round !== turn + 1) return;
       const toMove = boardOf(fight).toMove;
       const me = toMove === "a" ? fight.challenger_id : fight.opponent_id;

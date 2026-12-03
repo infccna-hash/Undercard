@@ -43,15 +43,28 @@ export function Result({ fight, a, b, viewerId }: { fight: Fight; a: Profile; b:
         )}
       </div>
       <div className="mt-6 flex flex-wrap gap-2">
-        <span className="chip px-3 py-1 text-sm">
-          {name(a)} <strong className={(fight.respect_delta_a ?? 0) >= 0 ? "text-win" : "text-blood"}>{signed(fight.respect_delta_a ?? 0)}</strong> respect
-        </span>
-        {fight.mode !== "house" ? (
-          <span className="chip px-3 py-1 text-sm">
-            {fight.mode === "ghost" ? `${name(b)}'s ghost` : name(b)}{" "}
-            <strong className={(fight.respect_delta_b ?? 0) >= 0 ? "text-win" : "text-blood"}>{signed(fight.respect_delta_b ?? 0)}</strong> respect
-          </span>
-        ) : null}
+        {fight.quick && fight.mode === "live" ? (
+          <>
+            <span className="chip px-3 py-1 text-sm">
+              {name(a)} <strong className={(fight.blitz_delta_a ?? 0) >= 0 ? "text-win" : "text-blood"}>{signed(fight.blitz_delta_a ?? 0)}</strong> blitz rating
+            </span>
+            <span className="chip px-3 py-1 text-sm">
+              {name(b)} <strong className={(fight.blitz_delta_b ?? 0) >= 0 ? "text-win" : "text-blood"}>{signed(fight.blitz_delta_b ?? 0)}</strong> blitz rating
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="chip px-3 py-1 text-sm">
+              {name(a)} <strong className={(fight.respect_delta_a ?? 0) >= 0 ? "text-win" : "text-blood"}>{signed(fight.respect_delta_a ?? 0)}</strong> respect
+            </span>
+            {fight.mode !== "house" ? (
+              <span className="chip px-3 py-1 text-sm">
+                {fight.mode === "ghost" ? `${name(b)}'s ghost` : name(b)}{" "}
+                <strong className={(fight.respect_delta_b ?? 0) >= 0 ? "text-win" : "text-blood"}>{signed(fight.respect_delta_b ?? 0)}</strong> respect
+              </span>
+            ) : null}
+          </>
+        )}
         {practice ? (
           <span className="chip bg-volt-soft px-3 py-1 text-sm">
             {fight.rated ? "Practice: quarter respect, not on your record" : "Unrated rematch"}

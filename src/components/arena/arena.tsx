@@ -35,6 +35,9 @@ export interface ArenaStep {
 }
 
 const STEP_MS = 1500;
+/** A named combo gets the stage to itself for a moment longer. */
+const COMBO_EXTRA_MS = 1000;
+const stepMs = (st: ArenaStep | undefined) => STEP_MS + (st?.tags.some((x) => x.kind === "combo") ? COMBO_EXTRA_MS : 0);
 /** A beat of stillness after the last hit before the result lands, so a knockout never comes out of nowhere. */
 const RESULT_PAUSE_MS = 1100;
 
@@ -42,10 +45,13 @@ function stepSounds(s: ArenaStep) {
   const has = (k: BeatTag["kind"]) => s.tags.some((t) => t.kind === k);
   if (has("counter")) sfx("counter");
   const delay = has("counter") ? 0.12 : 0;
-  const map: Partial<Record<Action, Sfx>> = { strike: "strike", heavy: "heavy", grapple: "grapple", feint: "feint", block: "block", shove: "grapple", rest: "standoff", advance: "tap", retreat: "tap" };
+  const map: Partial<Record<Action, Sfx>> = { strike: "strike", heavy: "heavy", grapple: "grapple", feint: "feint", block: "block", shove: "grapple", rest: "standoff", advance: "tap", retreat: "tap", long_jab: "strike", throw: "grapple", parry: "block", charge: "heavy", surge: "flow" };
   sfx(has("guarded") ? "block" : map[s.action] ?? "tap", delay);
   if (has("flow")) sfx("flow", delay + 0.15);
-  if (has("combo")) sfx("combo", delay + 0.2);
+  if (has("combo")) {
+    sfx("combo", delay + 0.2);
+    sfx("crowd", delay + 0.7);
+  }
   else if (s.damage >= 18) sfx("crowd", delay + 0.05);
 }
 
@@ -145,9 +151,14 @@ export function Arena({
     setPlaying(true);
     setFrame(-1);
     const t0 = performance.now() + 450;
-    for (let i = first; i < all.length; i++) timers.current.push(window.setTimeout(() => showStep(i), t0 - performance.now() + (i - first) * STEP_MS));
+    let at = t0;
+    for (let i = first; i < all.length; i++) {
+      const when = at;
+      timers.current.push(window.setTimeout(() => showStep(i), Math.max(0, when - performance.now())));
+      at += stepMs(all[i]);
+    }
     scheduledTo.current = all.length - 1;
-    queueEnd.current = t0 + (all.length - first) * STEP_MS;
+    queueEnd.current = at;
     finishAt(queueEnd.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seenKey]);
@@ -162,7 +173,7 @@ export function Arena({
     for (let i = scheduledTo.current + 1; i < all.length; i++) {
       const at = queueEnd.current;
       timers.current.push(window.setTimeout(() => showStep(i), Math.max(0, at - performance.now())));
-      queueEnd.current = at + STEP_MS;
+      queueEnd.current = at + stepMs(all[i]);
     }
     scheduledTo.current = all.length - 1;
     finishAt(queueEnd.current);
@@ -247,6 +258,7 @@ export function Arena({
           ) : null}
           {cur ? <Banner key={`banner-${frame}`} step={cur} a={a} b={b} /> : null}
           {drama ? <DramaCallout key={`drama-${frame}`} d={drama} a={a} b={b} /> : null}
+          {playing && cur ? <ComboFlash key={`combo-${frame}`} step={cur} a={a} b={b} /> : null}
           {showKo ? (
             <div className="absolute inset-0 flex items-center justify-center bg-card/70">
               <p className="a-ko display-pop text-center text-6xl sm:text-7xl" style={{ color: result!.winner === "a" ? "#1a8cff" : result!.winner === "b" ? "#ff3341" : "#000" }}>
@@ -488,6 +500,20 @@ function DramaCallout({ d, a, b }: { d: { kind: Drama; side: Side }; a: ArenaFig
   return (
     <div className="a-banner game pointer-events-none absolute bottom-1 left-1/2 z-10 whitespace-nowrap rounded-lg border-[2.5px] border-ink px-2.5 py-0.5 text-center text-sm text-white sm:text-base" style={{ background: bg, boxShadow: "2px 2px 0 #000" }}>
       {t(`drama.${d.kind}` as Key)} <span className="text-[0.7rem] opacity-85">{who.name}</span>
+    </div>
+  );
+}
+
+/** A named combo landing: the ring goes dark, the name slams in, the crowd lifts. */
+function ComboFlash({ step, a, b }: { step: ArenaStep; a: ArenaFighter; b: ArenaFighter }) {
+  const combo = step.tags.find((x) => x.kind === "combo");
+  if (!combo || combo.kind !== "combo") return null;
+  const who = step.actor === "a" ? a : b;
+  return (
+    <div className="a-combo pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl" style={{ background: "rgba(20,10,40,0.82)" }} aria-hidden>
+      <p className="text-xs font-bold uppercase tracking-[0.3em] text-volt">Combo</p>
+      <p className="a-combo-name display-pop text-center text-4xl text-white sm:text-6xl">{NAMED_COMBOS[combo.combo].label}</p>
+      <p className="mt-1 text-sm font-bold text-white/85">{who.name}</p>
     </div>
   );
 }

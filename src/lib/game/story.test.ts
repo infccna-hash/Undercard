@@ -26,3 +26,15 @@ describe("why the fight went that way", () => {
     expect(st.finisher).toMatchObject({ side: "b", trap: true });
   });
 });
+
+import { fightLabels } from "./story";
+describe("fight labels", () => {
+  it("names what actually happened", () => {
+    const comeback = fightStory([hit("b", "heavy", 60, 1), hit("a", "heavy", 50, 2), hit("a", "heavy", 50, 3), hit("b", "strike", 70, 4), hit("a", "strike", 45, 5)], { a: 140, b: 140 });
+    expect(fightLabels(comeback, "a")).toEqual(expect.arrayContaining(["comeback", "survivor"]));
+    const stomp = fightStory([hit("a", "heavy", 70, 1), hit("b", "strike", 8, 2), hit("a", "heavy", 70, 3)], { a: 140, b: 140 });
+    expect(fightLabels(stomp, "a")).toContain("untouched");
+    expect(fightLabels(stomp, "a", { revenge: true })).toContain("revenge");
+    expect(fightLabels(fightStory([], { a: 140, b: 140 }), null)).toEqual([]);
+  });
+});

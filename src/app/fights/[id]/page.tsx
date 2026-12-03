@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightLive } from "@/components/fight-live";
 import { FightStoryPanel } from "@/components/fight-story";
-import { fightStory } from "@/lib/game/story";
+import { fightLabels, fightStory } from "@/lib/game/story";
 import { FightCrowd } from "@/components/fight-crowd";
 import { AFTER_BELL_MINUTES, crowdTotals } from "@/lib/game/crowd";
 import { MoveToken } from "@/components/game-ui";
@@ -25,7 +25,7 @@ import { rumourText, visibleRumours } from "@/lib/game/rumours";
 import { QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/street-ui";
 import { requireFighter } from "@/lib/auth";
 import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo, type Side } from "@/lib/game/engine";
-import { boardOf, forfeitAvailableAt } from "@/lib/game/fight-service";
+import { boardOf, exchangeStatus, forfeitAvailableAt } from "@/lib/game/fight-service";
 import { fightEdges } from "@/lib/game/board";
 import { TAUNTS } from "@/lib/game/taunts";
 import { predictTurn, taunt } from "@/app/actions/social";
@@ -62,7 +62,9 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const mySide = fight.challenger_id === me.id ? "a" : fight.opponent_id === me.id ? "b" : null;
   const opponent = mySide === "a" ? b : mySide === "b" ? a : null;
   const board = boardOf(fight);
-  const myMove = fight.status === "active" && mySide !== null && board.toMove === mySide;
+  // Mind games: it's your move until you've locked in this exchange, whoever has the initiative.
+  const exchange = fight.simultaneous && fight.status === "active" && mySide ? await exchangeStatus(fight, me.id) : null;
+  const myMove = fight.status === "active" && mySide !== null && (exchange ? !exchange.mine : board.toMove === mySide);
 
   // The last two turns (your move and their answer) for the ring replay, and the board just before them.
   const ordered = [...rounds].sort((x, y) => x.round - y.round);
@@ -141,7 +143,21 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const crowd = practice ? {} : await crowdTotals(fight.id);
   // Told from your side, or from the loser's if you were only watching.
   const storySide: Side = mySide ?? (fight.winner_id === fight.challenger_id ? "b" : "a");
+  // Revenge: the winner lost the last fight these two had.
+  const { data: lastBetween } = fight.status === "finished" && winnerSide && fight.mode === "live"
+    ? await supabase
+        .from("fights")
+        .select("winner_id")
+        .eq("status", "finished")
+        .eq("mode", "live")
+        .or(`and(challenger_id.eq.${fight.challenger_id},opponent_id.eq.${fight.opponent_id}),and(challenger_id.eq.${fight.opponent_id},opponent_id.eq.${fight.challenger_id})`)
+        .lt("finished_at", fight.finished_at ?? new Date().toISOString())
+        .order("finished_at", { ascending: false })
+        .limit(1)
+    : { data: null };
+  const revenge = !!lastBetween?.[0]?.winner_id && lastBetween[0].winner_id !== fight.winner_id;
   const story = fight.status === "finished" ? fightStory([...rounds].reverse(), { a: fight.a_max_hp ?? 100, b: fight.b_max_hp ?? 100 }) : null;
+  const labels = story ? fightLabels(story, winnerSide, { revenge }) : [];
   const review = fight.status === "finished" && mySide ? await getReview(fight, me.id).catch(() => null) : null;
   const waitingPanel =
     fight.status !== "active" || !mySide ? null : practice && mySide === "b" ? (
@@ -152,7 +168,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ) : (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="game text-base">{t("wait.toMove", { name: name(opponent) })}</p>
+          <p className="game text-base">{exchange ? t("mind.waiting", { name: name(opponent) }) : t("wait.toMove", { name: name(opponent) })}</p>
           <p className="text-sm font-medium text-muted">
             {t("wait.text")} {real ? t("wait.notify") : ""}
           </p>
@@ -179,6 +195,8 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         {practice && !fight.rated ? <span className="chip bg-volt-soft">Unrated: you already had a rated one today</span> : null}
         {fight.mode === "live" && !fight.rated ? <span className="chip bg-volt-soft" title="The same two fighters only move respect three times a day.">No respect on the line: your 4th fight today</span> : null}
         {fight.quick ? <span className="chip bg-p2 text-white" title={t("blitz.rule")}>{t("blitz.chip")}</span> : null}
+        {fight.simultaneous ? <span className="chip bg-bruise text-white">{t("mind.chip")}</span> : null}
+        {exchange && !exchange.mine && exchange.theirs ? <span className="chip bg-volt">{t("mind.theyLocked", { name: name(opponent) })}</span> : null}
         {mySide && fight.status !== "pending" && (mySide === "a" ? fight.a_max_hp : fight.b_max_hp)! < (mySide === "a" ? fight.b_max_hp : fight.a_max_hp)! ? (
           <span className="chip bg-blood text-white" title={t("hurt.why")}>
             {t("hurt.chip", { n: (mySide === "a" ? fight.a_max_hp : fight.b_max_hp)!, them: (mySide === "a" ? fight.b_max_hp : fight.a_max_hp)! })}
@@ -199,8 +217,9 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           arena={arenaProps}
           planner={{
             fightId: fight.id,
-            board,
+            board: exchange ? { ...board, toMove: mySide } : board,
             side: mySide,
+            blind: exchange ? { first: board.toMove === mySide } : undefined,
             edgesMe: fightEdges(fight)[mySide],
             edgesThem: fightEdges(fight)[mySide === "a" ? "b" : "a"],
             me: mySide === "a" ? fighterA : fighterB,
@@ -273,6 +292,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
               names={{ a: name(a), b: name(b) }}
               t={t}
               explain={fight.winner_id !== me.id}
+              labels={labels}
             />
           ) : null}
           {review ? <FightReviewPanel review={review} t={t} /> : null}

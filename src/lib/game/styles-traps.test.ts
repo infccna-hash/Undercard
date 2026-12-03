@@ -156,7 +156,6 @@ describe("the daily puzzle", () => {
     expect(await streakOf(me.id)).toBe(2);
   });
 });
-void setBoard;
 
 describe("the Basement campaign in fights", () => {
   it("harder difficulties open one win at a time, and the championship needs two stars everywhere", async () => {
@@ -181,5 +180,50 @@ describe("the Basement campaign in fights", () => {
     const res = await svc.startPracticeFight(me, "the_keeper", "house", 4);
     expect(res.ok).toBe(true);
     expect((await fight(res.fightId!)).tier).toBe(4);
+  });
+});
+
+describe("mind games fights", () => {
+  it("both lock in blind; nothing plays until both are in; then the exchange plays and the initiative swaps", async () => {
+    const a = await makeFighter(h, "mg_a");
+    const b = await makeFighter(h, "mg_b");
+    const c = await svc.createChallenge(a, b.handle, { simultaneous: true });
+    await svc.acceptChallenge(b, c.fightId!);
+    const id = c.fightId!;
+    expect((await fight(id)).simultaneous).toBe(true);
+    await closeIn(h, id, { toMove: "a" });
+    await setBoard(h, id, (bd) => { bd.turn = 3; });
+    await h.sql(`update fights set current_round = 3 where id = $1`, [id]);
+
+    // b locks in first even though a has the initiative.
+    expect((await svc.submitMove(b, id, ["strike", "strike"])).ok).toBe(true);
+    let f = await fight(id);
+    expect(f.current_round).toBe(svc.boardOf(f).turn); // nothing played yet
+    expect(await svc.exchangeStatus(f, a.id)).toEqual({ mine: false, theirs: true });
+    expect((await h.as(a.id).from("fight_moves").select("beats").eq("fight_id", id)).data).toEqual([]); // b's plan is secret
+    expect(((await svc.submitMove(b, id, ["block"])) as { error?: string }).error).toMatch(/already locked in/);
+
+    const before = svc.boardOf(f);
+    expect((await svc.submitMove(a, id, ["retreat", "retreat"])).ok).toBe(true);
+    f = await fight(id);
+    const after = svc.boardOf(f);
+    expect(after.turn).toBe(before.turn + 2);
+    expect(after.toMove).toBe("b"); // b leads the next exchange
+    expect(f.a_hp).toBe(RULES.baseHp); // a stepped out of reach; b's strikes swung at air
+    const rows = await h.sql<{ actor: string; tags: { kind: string }[] }>(`select actor, tags from fight_rounds where fight_id = $1 order by round`, [id]);
+    expect(rows.slice(-2).every((r) => r.actor === "b" && r.tags.some((t) => t.kind === "whiff"))).toBe(true);
+  });
+
+  it("the initiative's plan must work from here; the other side can't claim a forfeit until they've locked in", async () => {
+    const a = await makeFighter(h, "mg2_a");
+    const b = await makeFighter(h, "mg2_b");
+    const c = await svc.createChallenge(a, b.handle, { simultaneous: true });
+    await svc.acceptChallenge(b, c.fightId!);
+    const id = c.fightId!;
+    expect(((await svc.submitMove(a, id, ["strike"])) as { error?: string }).error).toBeTruthy(); // out of reach at the bell
+    expect((await svc.claimForfeit(b, id)).ok).toBe(false);
+    await svc.submitMove(b, id, ["advance"]);
+    await h.sql(`update fights set last_action_at = now() - interval '25 hours' where id = $1`, [id]);
+    expect((await svc.claimForfeit(b, id)).ok).toBe(true);
   });
 });

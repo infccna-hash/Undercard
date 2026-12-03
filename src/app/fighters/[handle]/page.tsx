@@ -9,6 +9,9 @@ import { challenge } from "@/app/actions/fights";
 import { fightGhost, sparHouse } from "@/app/actions/daily";
 import { ScarBadges } from "@/components/scar-badges";
 import { ghostTells } from "@/lib/game/bots";
+import { personalityOf } from "@/lib/game/personality";
+import { getT } from "@/lib/i18n/server";
+import type { Key } from "@/lib/i18n/dict";
 import { ghostIsReady } from "@/lib/game/opponents";
 import type { Scar } from "@/lib/types";
 import { requireFighter } from "@/lib/auth";
@@ -52,6 +55,8 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
   const fights = allFights.filter((f) => f.mode === "live" || f.mode === "card").slice(0, 20);
   const scars = (scarsRes.data ?? []) as Scar[];
   const tells = ghost?.ready ? ghostTells(ghost.model) : [];
+  const persona = ghost ? personalityOf(ghost.model.overall) : null;
+  const t = await getT();
   const people = await profilesById(supabase, fights.flatMap((f) => [f.challenger_id, f.opponent_id]));
   const chapter = (chapterRes.data?.chapters ?? null) as unknown as Chapter | null;
   const finished = fights.filter((f) => f.status === "finished");
@@ -108,6 +113,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
 
         <dl className="card-game mt-8 grid grid-cols-2 gap-6 p-5 sm:grid-cols-4">
           <Stat label="Respect" value={fighter.respect} sub={fighter.is_house ? "House fighter" : `Ranked #${(rankRes.count ?? 0) + 1}`} />
+          {!fighter.is_house ? <Stat label="Blitz rating" value={fighter.blitz_rating ?? 1000} sub="Live 45-second fights" /> : null}
           <Stat label="Record" value={`${fighter.wins}–${fighter.losses}–${fighter.draws}`} sub="Wins, losses, draws" />
           <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights${reads.total ? `, ${reads.correct}/${reads.total} reads` : ""}`} />
           <div>
@@ -116,6 +122,48 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
             <dd className="mt-1 text-sm text-muted">{maxHpFor(bruises)} max health</dd>
           </div>
         </dl>
+
+        {!fighter.is_house ? (
+          <section className="mt-10" aria-labelledby="persona">
+            <h2 id="persona" className="panel">{t("persona.title")}</h2>
+            {persona ? (
+              <div className="card-game grid gap-4 p-5 sm:grid-cols-[1fr_16rem]">
+                <div className="min-w-0">
+                  <p className="game text-2xl">
+                    {t(`persona.${persona.archetype}.name` as Key)}
+                    {persona.lean ? <span className="ms-2 text-base text-muted">{t("persona.lean", { x: t(`persona.${persona.lean}.name` as Key).toLowerCase() })}</span> : null}
+                  </p>
+                  <p className="mt-1 max-w-prose font-medium">{t(`persona.${persona.archetype}.text` as Key)}</p>
+                  <p className="mt-2 text-xs font-medium text-muted">{t("persona.from", { n: persona.samples })}</p>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-xs font-bold">{t("persona.favs")}</p>
+                    <ul className="mt-1 space-y-1">
+                      {persona.favourites.map((f) => (
+                        <li key={f.action} className="flex items-center gap-2 text-sm font-semibold">
+                          <span className="w-20 shrink-0 truncate">{t(`act.${f.action}` as Key)}</span>
+                          <span className="h-2.5 flex-1 overflow-hidden rounded-full border-2 border-ink bg-card">
+                            <span className="block h-full bg-volt" style={{ width: `${Math.round(f.share * 100)}%` }} />
+                          </span>
+                          <span className="w-9 text-end text-xs tabular-nums">{Math.round(f.share * 100)}%</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold">{t("persona.aggression")}</p>
+                    <div className="relative mt-1 h-3 rounded-full border-2 border-ink" style={{ background: "linear-gradient(90deg,#12a150,#ffd21f,#ff3341)" }} role="img" aria-label={`${Math.round(persona.aggression * 100)}% attacking actions`}>
+                      <span className="absolute -top-1 h-4 w-1.5 -translate-x-1/2 rounded bg-ink" style={{ left: `${Math.round(persona.aggression * 100)}%` }} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="card-game p-4 font-medium text-muted">{t("persona.notYet")}</p>
+            )}
+          </section>
+        ) : null}
 
         {fighter.is_house && fighter.house_tell ? (
           <section className="mt-10" aria-labelledby="tell">
@@ -163,8 +211,12 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
               <section className="card-game p-4">
                 <h2 className="game text-lg">Call {name(fighter)} out</h2>
                 <p className="mt-1 text-sm font-medium text-muted">They&apos;ll see it on their fights page and can accept whenever they&apos;re ready.</p>
-                <ActionForm action={challenge} className="mt-4">
+                <ActionForm action={challenge} className="mt-4 space-y-2">
                   <input type="hidden" name="handle" value={fighter.handle} />
+                  <label className="flex items-start gap-2 text-sm font-semibold">
+                    <input type="checkbox" name="mindgames" className="mt-0.5 size-4 accent-[#7a3ff2]" />
+                    <span>{t("mind.option")}</span>
+                  </label>
                   <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
                 </ActionForm>
                 {online ? (

@@ -8,6 +8,7 @@ import { CHAMPION_TIER } from "./bots";
 import { pickTrap } from "./ring-ai";
 import { houseStyleOf } from "./bots";
 import { fightEdges } from "./board";
+import { exchangePlanProblem, playExchange } from "./exchange";
 import { boardOf } from "./board";
 import { CHALLENGE_EXPIRY_HOURS, SLOW_DOWN, allow, eitherBlocked, liveFightIsRated } from "./safety";
 import { usableSkills } from "./skills";
@@ -113,7 +114,7 @@ async function loadFight(id: string) {
 export async function createChallenge(
   challenger: Profile,
   opponentHandle: string,
-  opts: { quick?: boolean } = {},
+  opts: { quick?: boolean; simultaneous?: boolean } = {},
 ): Promise<Result & { fightId?: string }> {
   const db = createAdminClient();
   const handle = opponentHandle.trim().toLowerCase().replace(/^@/, "");
@@ -140,6 +141,7 @@ export async function createChallenge(
       opponent_id: opponent.id,
       chapter_id: mine && mine === theirs ? mine : null,
       quick: !!opts.quick,
+      simultaneous: !!opts.simultaneous && !opts.quick,
       turn_seconds: opts.quick
         ? TURN_SECONDS.quick
         : isNewcomer(challenger) || isNewcomer(opponent)
@@ -232,6 +234,7 @@ export async function submitMove(user: Profile, fightId: string, move: string | 
   if (fight.status !== "active") return fail("This fight isn't live.");
   const practice = fight.mode === "house" || fight.mode === "ghost";
   if (practice && side !== "a") return fail("Your ghost fights this one on its own.");
+  if (fight.simultaneous) return lockInExchange(fight, user, side, plan as Action[]);
   const board = boardOf(fight);
   if (board.toMove !== side) return fail("It's not your move. Wait for them.");
   const edges = fightEdges(fight);
@@ -376,6 +379,81 @@ export async function throwInTowel(user: Profile, fightId: string): Promise<Resu
  * If the fighter to move has made their move, play it. In a practice fight the
  * house fighter or ghost answers straight away. Safe to call repeatedly.
  */
+/* ------------------------------------------------------------------ */
+/* Mind games: both fighters lock in blind, then the exchange plays    */
+/* out (exchange.ts). Each side's plan stays secret (RLS on            */
+/* fight_moves) until both are in.                                     */
+/* ------------------------------------------------------------------ */
+
+async function lockInExchange(fight: Fight, user: Profile, side: Side, plan: Action[]): Promise<Result> {
+  const board = boardOf(fight);
+  const why = exchangePlanProblem(board, side, plan, fightEdges(fight));
+  if (why) return fail(WHY_TEXT[why as keyof typeof WHY_TEXT] ?? why);
+  const { error } = await createAdminClient().from("fight_moves").insert({ fight_id: fight.id, round: fight.current_round, fighter_id: user.id, move: plan[0], beats: plan });
+  if (error?.code === UNIQUE_VIOLATION) return fail("You've already locked in this exchange.");
+  if (error) return fail("Couldn't lock in. Try again.");
+  await resolveExchange(fight.id);
+  return { ok: true };
+}
+
+export async function resolveExchange(fightId: string): Promise<void> {
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  if (!fight || fight.status !== "active" || !fight.simultaneous) return;
+  const { data: moves } = await db.from("fight_moves").select("fighter_id, beats, move").eq("fight_id", fight.id).eq("round", fight.current_round);
+  const planOf = (id: string) => {
+    const m = (moves ?? []).find((x) => x.fighter_id === id);
+    return m ? (((m.beats as string[] | null) ?? [m.move]) as Action[]) : null;
+  };
+  const pa = planOf(fight.challenger_id), pb = planOf(fight.opponent_id);
+  if (!pa || !pb) return; // still waiting for one of them
+
+  const board = boardOf(fight);
+  const turn = fight.current_round;
+  const ex = playExchange(board, { a: pa, b: pb }, fightEdges(fight));
+  const rounds = ex.steps.map((st, i) => ({
+    round: board.steps + i + 1,
+    turn: ex.turnOf[i],
+    beat: i + 1,
+    actor: st.side,
+    move_a: st.side === "a" ? st.action : "wait",
+    move_b: st.side === "b" ? st.action : "wait",
+    damage_to_a: st.side === "b" ? st.damage : st.selfDamage,
+    damage_to_b: st.side === "a" ? st.damage : st.selfDamage,
+    bonus_a: 0,
+    bonus_b: 0,
+    tags: st.tags.map((tag) => ({ ...tag, side: st.side })),
+    exchange: st.damage > 0 ? st.side : "standoff",
+    narration: st.narration,
+    a_hp: st.after.a.hp,
+    b_hp: st.after.b.hp,
+    a_stamina: st.after.a.stamina,
+    b_stamina: st.after.b.stamina,
+    board: st.after,
+  }));
+  const after = { ...ex.after, steps: board.steps + ex.steps.length };
+  const state = {
+    a_hp: after.a.hp, a_stamina: after.a.stamina,
+    b_hp: after.b.hp, b_stamina: after.b.stamina,
+    a_counter: after.a.counter, b_counter: after.b.counter,
+    board: after,
+  };
+  const settled = ex.outcome.over
+    ? await finishFight(fight, ex.outcome.winner, ex.outcome.reason, turn, rounds, state)
+    : await settle({ fight_id: fight.id, expected_round: turn, rounds, state, next_round: after.turn });
+  if (!settled) return;
+  for (const l of ex.landed) await recordDiscoveries(fight, l.side, l.combo);
+  await drainEvents();
+}
+
+/** In a mind-games fight: have I locked in this exchange, and have they? */
+export async function exchangeStatus(fight: Fight, userId: string) {
+  const { data } = await createAdminClient().from("fight_moves").select("fighter_id").eq("fight_id", fight.id).eq("round", fight.current_round);
+  const ids = new Set((data ?? []).map((m) => m.fighter_id as string));
+  const them = fight.challenger_id === userId ? fight.opponent_id : fight.challenger_id;
+  return { mine: ids.has(userId), theirs: ids.has(them) };
+}
+
 export async function resolveIfReady(fightId: string, depth = 0): Promise<void> {
   const db = createAdminClient();
   const fight = await loadFight(fightId);
@@ -537,7 +615,11 @@ export async function claimForfeit(user: Profile, fightId: string): Promise<Resu
   if (!side || fight.status !== "active") return fail("You can't claim this fight.");
   if (fight.mode === "house" || fight.mode === "ghost") return fail("Practice fights answer straight away.");
   if (fight.quick) return fail("In a blitz fight the clock plays a turn for them instead.");
-  if (boardOf(fight).toMove === side) return fail("It's your move. Make it, then wait for them.");
+  if (fight.simultaneous) {
+    const st = await exchangeStatus(fight, user.id);
+    if (!st.mine) return fail("Lock in your own turn first.");
+    if (st.theirs) return fail("They've locked in. It's playing out.");
+  } else if (boardOf(fight).toMove === side) return fail("It's your move. Make it, then wait for them.");
   if (forfeitAvailableAt(fight).getTime() > Date.now()) return fail("They still have time to answer.");
 
   const done = await finishFight(fight, side, "forfeit", fight.current_round);
@@ -572,7 +654,12 @@ async function finishFight(
   const pb = people?.find((p) => p.id === fight.opponent_id) as Profile | undefined;
   if (!pa || !pb) return false;
 
-  const { deltaA, deltaB } = respectChange(fight.mode, fight.rated, pa, pb, winner);
+  // Blitz has a rating of its own: it moves blitz_rating, never respect.
+  const blitz = fight.quick && fight.mode === "live";
+  const { deltaA, deltaB } = blitz ? { deltaA: 0, deltaB: 0 } : respectChange(fight.mode, fight.rated, pa, pb, winner);
+  const blitzD = blitz && fight.rated
+    ? respectChange("live", true, { ...pa, respect: pa.blitz_rating ?? 1000 }, { ...pb, respect: pb.blitz_rating ?? 1000 }, winner)
+    : { deltaA: 0, deltaB: 0 };
   const resultFor = (side: "a" | "b") => (winner === null ? "draw" : winner === side ? "win" : "loss");
   const practice = fight.mode === "house" || fight.mode === "ghost";
   const record = (side: "a" | "b") => {
@@ -582,8 +669,8 @@ async function finishFight(
 
   const stats: Record<string, unknown>[] = [];
   if (!practice) {
-    stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, ...record("a"), bruises: bruisesGained(resultFor("a")) });
-    stats.push({ kind: "fight", user_id: pb.id, respect: deltaB, ...record("b"), bruises: bruisesGained(resultFor("b")) });
+    stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, ...record("a"), bruises: bruisesGained(resultFor("a")), blitz: blitzD.deltaA });
+    stats.push({ kind: "fight", user_id: pb.id, respect: deltaB, ...record("b"), bruises: bruisesGained(resultFor("b")), blitz: blitzD.deltaB });
   } else {
     // Practice: the challenger takes respect and bruises, but it isn't on their fight record.
     stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, win: 0, loss: 0, draw: 0, bruises: bruisesGained(resultFor("a")) });
@@ -603,6 +690,8 @@ async function finishFight(
       end_reason: reason,
       respect_delta_a: deltaA,
       respect_delta_b: deltaB,
+      blitz_delta_a: blitzD.deltaA,
+      blitz_delta_b: blitzD.deltaB,
       // the respect each side had going in, for scars like giant slayer
       respect_a: pa.respect,
       respect_b: pb.respect,

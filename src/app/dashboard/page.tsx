@@ -281,6 +281,10 @@ export default async function Dashboard() {
             <ActionForm action={challenge} className="space-y-3 p-4">
               <label htmlFor="handle" className="label">{t("callout.label")}</label>
               <FighterPicker id="handle" />
+              <label className="flex items-start gap-2 text-sm font-semibold">
+                <input type="checkbox" name="mindgames" className="mt-0.5 size-4 accent-[#7a3ff2]" />
+                <span>{t("mind.option")}</span>
+              </label>
               <SubmitButton className="w-full" pending={t("callout.sending")}>{t("callout.send")}</SubmitButton>
               <Link href="/fighters" className="block text-center text-sm font-bold underline decoration-2 underline-offset-4 hover:text-p2">{t("callout.browse")}</Link>
             </ActionForm>

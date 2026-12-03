@@ -5,7 +5,7 @@ same migrations. Do this once on the real thing before inviting strangers.
 
 ## 1. Database
 - [ ] New Supabase project (or a fresh branch of yours).
-- [ ] SQL editor: run every file in `supabase/migrations/` **in filename order** (the newest are `20261207000000_styles.sql` for styles, traps, reviews and the daily puzzle, and `20261208000000_blitz_campaign.sql` for blitz, the campaign and the crowd), then `supabase/seed.sql`.
+- [ ] SQL editor: run every file in `supabase/migrations/` **in filename order** (the newest are `20261207000000_styles.sql` for styles, traps, reviews and the daily puzzle, `20261208000000_blitz_campaign.sql` for blitz, the campaign and the crowd, and `20261209000000_blitz_rating_mindgames.sql` for the blitz rating and mind-games fights), then `supabase/seed.sql`.
       The last four are `…_ring.sql`, `…_finding.sql`, `…_safety.sql` (after `…_retention.sql`).
 - [ ] Table editor: `profiles` has `avatar_style`, `email_opt_in`, `locale`; tables `rate_limits`, `blocks`, `reports`, `regulars`, `chapter_requests` exist.
 - [ ] Database > Functions: `settle_turn`, `hit_limit`, `apply_fight_stats` exist. In the SQL editor, as the `authenticated` role, `select hit_limit('x', 60, 1);` must fail with *permission denied*.

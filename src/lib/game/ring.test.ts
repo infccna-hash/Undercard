@@ -219,9 +219,10 @@ describe("named combos", () => {
 });
 
 describe("skills are trade-offs", () => {
-  it("quick jab: cheaper and lighter", () => {
+  it("quick jab: a cheaper, lighter strike and a dearer heavy", () => {
     expect(costOf("strike", ["quick_jab"])).toBe(1);
-    expect(applyAction(beginTurn(at(2, 3), ["quick_jab"]), "strike", ["quick_jab"]).damage).toBe(5);
+    expect(costOf("heavy", ["quick_jab"])).toBe(5);
+    expect(applyAction(beginTurn(at(2, 3), ["quick_jab"]), "strike", ["quick_jab"]).damage).toBe(6);
   });
   it("heavy hands and clinch master: harder, same price", () => {
     expect(costOf("heavy", ["heavy_hands"])).toBe(4);
@@ -236,9 +237,10 @@ describe("skills are trade-offs", () => {
     const covered = applyAction(beginTurn(at(2, 4, { stamina: 5 })), "block", ["iron_guard"]);
     expect(covered.after.a.stamina).toBe(5 + RING.regen);
   });
-  it("finisher: +3 at 30% or less, 1 less before that", () => {
-    expect(applyAction(beginTurn(at(2, 3)), "strike", ["finisher"]).damage).toBe(7);
-    expect(applyAction(beginTurn(at(2, 3, {}, { hp: 30 })), "strike", ["finisher"]).damage).toBe(11);
+  it("finisher: +3 once they're down to a quarter", () => {
+    expect(applyAction(beginTurn(at(2, 3)), "strike", ["finisher"]).damage).toBe(8);
+    expect(applyAction(beginTurn(at(2, 3, {}, { hp: 30 })), "strike", ["finisher"]).damage).toBe(8);
+    expect(applyAction(beginTurn(at(2, 3, {}, { hp: 25 })), "strike", ["finisher"]).damage).toBe(11);
   });
   it("slippery and ring general", () => {
     expect(costOf("retreat", ["slippery"])).toBe(0);

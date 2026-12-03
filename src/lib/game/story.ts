@@ -29,6 +29,10 @@ export interface SideStory {
 export interface FightStory {
   a: SideStory;
   b: SideStory;
+  /** Health each side ended on, and the furthest behind each one ever was (health share, 0..1). */
+  endHp: { a: number; b: number };
+  worstGap: { a: number; b: number };
+  combos: { a: number; b: number };
   finisher: { side: Side; action: Action; damage: number; turn: number; trap: boolean } | null;
   /** Health each side started with (bruises take it away). */
   startHp: { a: number; b: number };
@@ -50,8 +54,16 @@ function sourceOf(action: string, tags: { kind: string }[]): Source {
 }
 
 export function fightStory(beats: StoryBeat[], startHp: { a: number; b: number }): FightStory {
-  const s: FightStory = { a: empty(), b: empty(), finisher: null, startHp, turns: 0 };
+  const s: FightStory = { a: empty(), b: empty(), finisher: null, startHp, turns: 0, endHp: { ...startHp }, worstGap: { a: 0, b: 0 }, combos: { a: 0, b: 0 } };
   let hp = { ...startHp };
+  const full = Math.max(startHp.a, startHp.b, 1);
+  const track = () => {
+    const share = (x: Side) => Math.max(0, hp[x]) / full;
+    s.worstGap.a = Math.max(s.worstGap.a, share("b") - share("a"));
+    s.worstGap.b = Math.max(s.worstGap.b, share("a") - share("b"));
+    s.endHp = { a: Math.max(0, hp.a), b: Math.max(0, hp.b) };
+  };
+  track();
   for (const r of beats) {
     if (!r.actor) continue;
     const me = r.actor, them: Side = me === "a" ? "b" : "a";
@@ -66,9 +78,11 @@ export function fightStory(beats: StoryBeat[], startHp: { a: number; b: number }
       s[them].bySource.trap += d;
       hp = { ...hp, [me]: hp[me] - d };
       if (hp[me] <= 0) s.finisher = { side: them, action, damage: d, turn, trap: true };
+      track();
       continue;
     }
     const d = them === "a" ? r.damage_to_a : r.damage_to_b;
+    if (r.tags.some((t) => t.kind === "combo")) s.combos[me]++;
     if (d <= 0) continue;
     s[me].dealt += d;
     s[me].hits++;
@@ -77,8 +91,31 @@ export function fightStory(beats: StoryBeat[], startHp: { a: number; b: number }
     if (!s[me].biggest || d > s[me].biggest!.damage) s[me].biggest = { action, damage: d, turn };
     hp = { ...hp, [them]: hp[them] - d };
     if (hp[them] <= 0 && !s.finisher) s.finisher = { side: me, action, damage: d, turn, trap: false };
+    track();
   }
   return s;
+}
+
+export type FightLabel = "dominant" | "comeback" | "survivor" | "untouched" | "combo_master" | "trap_finish" | "revenge" | "war";
+
+/**
+ * What kind of fight it was, from what actually happened, for the winner.
+ * Most remarkable first; at most three.
+ */
+export function fightLabels(st: FightStory, winner: Side | null, opts: { revenge?: boolean } = {}): FightLabel[] {
+  if (!winner) return st.a.dealt + st.b.dealt > (st.startHp.a + st.startHp.b) * 0.6 ? ["war"] : [];
+  const w = winner, l: Side = w === "a" ? "b" : "a";
+  const out: FightLabel[] = [];
+  const left = st.endHp[w] / Math.max(1, st.startHp[w]);
+  if (st.worstGap[w] >= 0.3) out.push("comeback");
+  if (opts.revenge) out.push("revenge");
+  if (st.finisher?.trap && st.finisher.side === w) out.push("trap_finish");
+  if (st[l].dealt <= st.startHp[w] * 0.1) out.push("untouched");
+  else if (left >= 0.6 && st.finisher) out.push("dominant");
+  if (left > 0 && left <= 0.1) out.push("survivor");
+  if (st.combos[w] >= 2) out.push("combo_master");
+  if (st.a.dealt + st.b.dealt > (st.startHp.a + st.startHp.b) * 0.75 && !out.includes("dominant")) out.push("war");
+  return out.slice(0, 3);
 }
 
 /** The two or three things that explain the result best, for the loser (or anyone). Most telling first. */
