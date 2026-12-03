@@ -7,7 +7,7 @@ import { MoveToken } from "@/components/game-ui";
 import { Result } from "@/components/fight-hud";
 import { RingGuide } from "@/components/ring-guide";
 import { Arena, stepsFromRows } from "@/components/arena/arena";
-import { TurnPlanner } from "@/components/arena/turn-planner";
+import { FightStage } from "@/components/arena/turn-planner";
 import { accept, cancel, decline, forfeit } from "@/app/actions/fights";
 import { towel } from "@/app/actions/daily";
 import { ghostTells } from "@/lib/game/bots";
@@ -16,7 +16,7 @@ import { myFiles, receivedFiles } from "@/lib/game/intel";
 import { rumourText, visibleRumours } from "@/lib/game/rumours";
 import { QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/street-ui";
 import { requireFighter } from "@/lib/auth";
-import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo } from "@/lib/game/engine";
+import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo, type Side } from "@/lib/game/engine";
 import { boardOf, forfeitAvailableAt } from "@/lib/game/fight-service";
 import { TAUNTS } from "@/lib/game/taunts";
 import { predictTurn, taunt } from "@/app/actions/social";
@@ -104,6 +104,43 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           tag: (fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined) as "House" | "Ghost" | undefined,
         };
 
+
+  const arenaProps = {
+    fightId: fight.id,
+    status: fight.status,
+    turn: fight.current_round,
+    toMove: board.toMove,
+    a: fighterA,
+    b: fighterB,
+    board,
+    before,
+    steps: turnSteps,
+    result: fight.status === "finished" ? { winner: winnerSide as Side | null, reason: fight.end_reason ?? "decision" } : null,
+  };
+  const waitingPanel =
+    fight.status !== "active" || !mySide ? null : practice && mySide === "b" ? (
+      <div className="px-4 py-3">
+        <p className="game text-base">Your ghost is fighting this one</p>
+        <p className="text-sm font-medium text-muted">It plays the way you do. You&apos;ll see the result in your morning report.</p>
+      </div>
+    ) : (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="game text-base">{name(opponent)} to move</p>
+          <p className="text-sm font-medium text-muted">
+            Their move plays out right here in the ring{real ? ", and you'll get a notification" : ""}. Meanwhile, look at the ring from their side.
+          </p>
+          {real && forfeitAt.getTime() > Date.now() ? <p className="text-xs font-medium text-muted">No move within {windowText} and you can claim the win.</p> : null}
+        </div>
+        {real && forfeitAt.getTime() <= Date.now() ? (
+          <ActionForm action={forfeit}>
+            <input type="hidden" name="fight_id" value={fight.id} />
+            <SubmitButton pending="Claiming…">Claim win by forfeit</SubmitButton>
+          </ActionForm>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className="space-y-6">
       <FightLive fightId={fight.id} />
@@ -119,18 +156,24 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         {fight.status === "active" && fight.quick ? <TurnClock until={forfeitAt.toISOString()} label="Clock" /> : null}
       </div>
 
-      <Arena
-        fightId={fight.id}
-        status={fight.status}
-        turn={fight.current_round}
-        toMove={board.toMove}
-        a={fighterA}
-        b={fighterB}
-        board={board}
-        before={before}
-        steps={turnSteps}
-        result={fight.status === "finished" ? { winner: winnerSide, reason: fight.end_reason ?? "decision" } : null}
-      />
+      {myMove && mySide ? (
+        <FightStage
+          key={fight.current_round}
+          arena={arenaProps}
+          planner={{
+            fightId: fight.id,
+            board,
+            side: mySide,
+            edgesMe: edgesFor(mySide === "a" ? fight.a_skills : fight.b_skills, fight.rule_key),
+            edgesThem: edgesFor(mySide === "a" ? fight.b_skills : fight.a_skills, fight.rule_key),
+            me: mySide === "a" ? fighterA : fighterB,
+            them: mySide === "a" ? fighterB : fighterA,
+            discovered,
+          }}
+        />
+      ) : (
+        <Arena {...arenaProps}>{waitingPanel}</Arena>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-6">
@@ -166,43 +209,6 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                 <p className="text-muted">This challenge hasn&apos;t been accepted yet.</p>
               )}
             </section>
-          ) : null}
-
-          {fight.status === "active" && practice && mySide === "b" ? (
-            <section className="card-game-lg p-6">
-              <p className="game text-2xl">Your ghost is fighting this one</p>
-              <p className="mt-2 text-muted">It plays the way you do. You&apos;ll see the result in your morning report.</p>
-            </section>
-          ) : fight.status === "active" && mySide ? (
-            myMove ? (
-              <TurnPlanner
-                key={fight.current_round}
-                fightId={fight.id}
-                board={board}
-                side={mySide}
-                edgesMe={edgesFor(mySide === "a" ? fight.a_skills : fight.b_skills, fight.rule_key)}
-                edgesThem={edgesFor(mySide === "a" ? fight.b_skills : fight.a_skills, fight.rule_key)}
-                me={mySide === "a" ? fighterA : fighterB}
-                them={mySide === "a" ? fighterB : fighterA}
-                discovered={discovered}
-              />
-            ) : (
-              <section className="card-game-lg p-5">
-                <p className="game text-xl">{name(opponent)} to move</p>
-                <p className="mt-1 text-sm font-medium text-muted">
-                  You&apos;ll see exactly what they do the moment they do it{real ? ", and get a notification" : ""}. Use the time: look at the ring from their side.
-                </p>
-                {real && forfeitAt.getTime() <= Date.now() ? (
-                  <ActionForm action={forfeit} className="mt-3">
-                    <input type="hidden" name="fight_id" value={fight.id} />
-                    <p className="mb-2 text-sm font-bold">They&apos;ve been silent for over {windowText}.</p>
-                    <SubmitButton pending="Claiming…">Claim win by forfeit</SubmitButton>
-                  </ActionForm>
-                ) : real ? (
-                  <p className="mt-2 text-xs font-medium text-muted">No move within {windowText} and you can claim the win.</p>
-                ) : null}
-              </section>
-            )
           ) : null}
 
           {fight.status === "active" && practice && mySide === "a" ? (

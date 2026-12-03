@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 import { lockIn } from "@/app/actions/fights";
 import { sfx } from "@/lib/audio/sound";
 import { Bolt, MOVE_COLOR, MoveIcon } from "@/components/game-ui";
-import { Ring, type ArenaFighter } from "@/components/arena/arena";
+import { Arena, type ArenaFighter, type ArenaProps } from "@/components/arena/arena";
 import {
   ACTIONS,
   ACTION_INFO,
@@ -28,9 +28,9 @@ import {
 } from "@/lib/game/engine";
 
 const WHY: Record<Why, string> = {
-  reach: "out of reach",
-  stamina: "not enough stamina",
-  blocked_square: "already next to them",
+  reach: "too far",
+  stamina: "no stamina",
+  blocked_square: "too close",
   ropes: "on the ropes",
   tied: "tied up",
   pinned: "they're on the ropes",
@@ -39,20 +39,26 @@ const WHY: Record<Why, string> = {
 };
 
 /**
- * Plan your turn. Every action shows exactly what it would do from where you
- * stand, because nothing is hidden and nothing is random. Pick one or two,
- * see the ring after them and the most they can hit you back for, then commit.
+ * The whole fight in one place: the ring on top, your turn right under it.
+ * Your plan shows up in the ring as you build it (faded fighters: where you'll
+ * both be), so you never scroll between planning and watching.
  */
-export function TurnPlanner({
-  fightId,
-  board,
-  side,
-  edgesMe,
-  edgesThem,
-  me,
-  them,
-  discovered,
-}: {
+export function FightStage({ arena, planner }: { arena: Omit<ArenaProps, "ghost" | "children">; planner: PlannerProps }) {
+  const [plan, setPlan] = useState<Action[]>([]);
+  const ghost = useMemo(() => {
+    if (!plan.length) return null;
+    let b = beginTurn(planner.board, planner.edgesMe);
+    for (let i = 0; i < plan.length; i++) b = applyAction(b, plan[i], planner.edgesMe, planner.edgesThem, plan.slice(0, i)).after;
+    return b;
+  }, [plan, planner.board, planner.edgesMe, planner.edgesThem]);
+  return (
+    <Arena {...arena} ghost={ghost}>
+      <TurnPlanner {...planner} plan={plan} setPlan={setPlan} />
+    </Arena>
+  );
+}
+
+interface PlannerProps {
   fightId: string;
   board: Board;
   side: Side;
@@ -61,8 +67,25 @@ export function TurnPlanner({
   me: ArenaFighter;
   them: ArenaFighter;
   discovered: string[];
-}) {
-  const [plan, setPlan] = useState<Action[]>([]);
+}
+
+/**
+ * Plan your turn. Every action shows exactly what it would do from where you
+ * stand, because nothing is hidden and nothing is random. Pick one or two,
+ * see the most they can hit you back for, then commit.
+ */
+function TurnPlanner({
+  fightId,
+  board,
+  side,
+  edgesMe,
+  edgesThem,
+  them,
+  me,
+  discovered,
+  plan,
+  setPlan,
+}: PlannerProps & { plan: Action[]; setPlan: (f: (p: Action[]) => Action[]) => void }) {
   const [state, action] = useActionState(lockIn, null);
   const max = actionsThisTurn(board);
   const other: Side = side === "a" ? "b" : "a";
@@ -101,35 +124,30 @@ export function TurnPlanner({
 
   const names = (t: string) => fillNarration(t, side === "a" ? me.name : them.name, side === "a" ? them.name : me.name);
   const dist = Math.abs(cur.a.pos - cur.b.pos);
-  const ghost = plan.length ? cur : null;
 
   return (
-    <form action={action} className="card-game-lg overflow-hidden" aria-labelledby="plan-heading">
+    <form action={action} aria-labelledby="plan-heading">
       <input type="hidden" name="fight_id" value={fightId} />
       {plan.map((p, i) => <input key={i} type="hidden" name="beat" value={p} />)}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-4 py-2.5">
-        <h2 id="plan-heading" className="game text-lg text-paper">Your move</h2>
-        <span className="flex items-center gap-2 text-sm font-bold text-paper">
-          <Bolt size={11} /> {cur[side].stamina} stamina
-          <span className="text-paper/60">·</span>
-          {dist} {dist === 1 ? "square" : "squares"} apart
-          <span className="text-paper/60">·</span>
-          {max === 1 ? "1 action (you opened)" : `${plan.length}/${max} actions`}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-ink px-3 py-1.5 sm:px-4">
+        <h2 id="plan-heading" className="game text-base text-volt">Your move</h2>
+        <span className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-paper sm:text-sm">
+          <span className="flex items-center gap-1"><Bolt size={10} /> {cur[side].stamina} stamina</span>
+          <span className="text-paper/50">·</span>
+          <span>{dist} {dist === 1 ? "square" : "squares"} apart</span>
+          <span className="text-paper/50">·</span>
+          <span>{max === 1 ? "1 action (you opened)" : `${plan.length}/${max} actions`}</span>
         </span>
       </div>
 
-      <div className="border-b-[3px] border-dashed border-ink/20 px-3 pt-3 sm:px-5">
-        <Ring board={beginTurn(board, edgesMe)} a={side === "a" ? me : them} b={side === "a" ? them : me} ghost={ghost} />
-        <p className="py-2 text-center text-xs font-bold text-muted">{plan.length ? "Faded: where you'll both be after this turn." : "Pick an action below. You'll see exactly what it does before you commit."}</p>
-      </div>
-
       {/* actions */}
-      <div className="grid grid-cols-3 gap-2 p-3 sm:grid-cols-5 sm:p-4 lg:grid-cols-9">
+      <div className="grid grid-cols-5 gap-1.5 p-2 sm:gap-2 sm:p-3 lg:grid-cols-9">
         {ACTIONS.map((a) => {
           const why = done ? "turn_over" : whyNot(cur, a, edgesMe, plan);
           const preview = !why ? applyAction(cur, a, edgesMe, edgesThem, plan) : null;
           const cost = costOf(a, edgesMe);
+          const dark = a === "heavy" || a === "grapple" || a === "strike";
           return (
             <button
               key={a}
@@ -138,14 +156,14 @@ export function TurnPlanner({
               onClick={() => add(a)}
               title={ACTION_INFO[a].blurb}
               aria-label={`${ACTION_INFO[a].label}: costs ${cost}. ${preview ? effectText(preview) : `Can't: ${WHY[why!]}`}. ${ACTION_INFO[a].blurb}`}
-              className="flex flex-col items-center rounded-xl border-[3px] border-ink px-1 pb-1.5 pt-2 text-center transition-transform enabled:hover:-translate-y-0.5 disabled:opacity-40"
-              style={{ background: MOVE_COLOR[a], boxShadow: why ? "none" : "3px 3px 0 #000" }}
+              className="flex flex-col items-center rounded-xl border-[2.5px] border-ink px-0.5 pb-1 pt-1.5 text-center transition-transform enabled:hover:-translate-y-0.5 disabled:opacity-35"
+              style={{ background: MOVE_COLOR[a], boxShadow: why ? "none" : "2px 2px 0 #000" }}
             >
-              <MoveIcon move={a} size={30} />
-              <span className="game mt-1 text-xs leading-none" style={{ color: a === "heavy" || a === "grapple" || a === "strike" ? "#fff" : "#000", WebkitTextStroke: a === "heavy" || a === "grapple" || a === "strike" ? "0.6px #000" : undefined }}>
+              <MoveIcon move={a} size={24} />
+              <span className="game mt-0.5 text-[0.62rem] leading-none sm:text-xs" style={{ color: dark ? "#fff" : "#000", WebkitTextStroke: dark ? "0.6px #000" : undefined }}>
                 {ACTION_INFO[a].label}
               </span>
-              <span className="mt-1 rounded bg-card/90 px-1 text-[0.65rem] font-bold leading-4 text-ink">
+              <span className="mt-1 max-w-full truncate rounded bg-card/90 px-1 text-[0.58rem] font-bold leading-4 text-ink sm:text-[0.65rem]">
                 {cost}⚡ {preview ? shortEffect(preview) : WHY[why!]}
               </span>
             </button>
@@ -153,40 +171,41 @@ export function TurnPlanner({
         })}
       </div>
 
-      {/* what the plan does */}
-      <div className="space-y-2 border-t-[3px] border-dashed border-ink/20 px-3 py-3 sm:px-5">
-        {steps.length ? (
-          <ol className="space-y-1.5">
-            {steps.map((s, i) => (
-              <li key={i} className="flex items-start gap-2 text-sm font-semibold">
-                <span className="game mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border-2 border-ink bg-volt text-[0.65rem]">{i + 1}</span>
-                <span>
-                  {names(s.narration)} <span className="text-muted">{effectText(s)}</span>
-                  {comboNote(s, discovered)}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-sm font-medium text-muted">Nothing planned yet.</p>
-        )}
-        {threat ? (
-          <p className={`rounded-lg border-2 border-ink px-3 py-1.5 text-sm font-bold ${threat.dmg >= 20 ? "bg-p2-soft" : "bg-paper"}`}>
-            {threat.dmg
-              ? `From there, the most ${them.name} can hit you for next turn is ${threat.dmg} (${threat.plan.map((x) => ACTION_INFO[x].label.toLowerCase()).join(" + ")}).`
-              : `From there, ${them.name} can't hit you next turn.`}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 border-t-[3px] border-ink px-3 py-3 sm:px-4">
-        <CommitButton ready={plan.length > 0} full={done} />
-        {plan.length ? (
-          <button type="button" onClick={() => setPlan((p) => p.slice(0, -1))} className="text-sm font-bold text-muted underline underline-offset-4">
-            Undo
-          </button>
-        ) : null}
-        {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{state.error}</p> : null}
+      {/* what the plan does, and commit */}
+      <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t-2 border-dashed border-ink/20 bg-card px-3 py-2 sm:static sm:flex-row sm:items-center sm:px-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          {steps.length ? (
+            <ol className="space-y-0.5">
+              {steps.map((s, i) => (
+                <li key={i} className="flex items-start gap-1.5 text-xs font-semibold sm:text-sm">
+                  <span className="game mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border-2 border-ink bg-volt text-[0.6rem]">{i + 1}</span>
+                  <span>
+                    {names(s.narration)} <span className="text-muted">{effectText(s)}</span>
+                    {comboNote(s, discovered)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-xs font-medium text-muted sm:text-sm">Pick an action. Faded fighters in the ring show where you&apos;ll both end up.</p>
+          )}
+          {threat ? (
+            <p className={`rounded-md border-2 border-ink px-2 py-0.5 text-xs font-bold sm:text-sm ${threat.dmg >= 20 ? "bg-p2-soft" : "bg-paper"}`}>
+              {threat.dmg
+                ? `Then the most ${them.name} can hit you for is ${threat.dmg} (${threat.plan.map((x) => ACTION_INFO[x].label.toLowerCase()).join(" + ")}).`
+                : `Then ${them.name} can't hit you next turn.`}
+            </p>
+          ) : null}
+          {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{state.error}</p> : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {plan.length ? (
+            <button type="button" onClick={() => setPlan((p) => p.slice(0, -1))} className="text-sm font-bold text-muted underline underline-offset-4">
+              Undo
+            </button>
+          ) : null}
+          <CommitButton ready={plan.length > 0} full={done} />
+        </div>
       </div>
     </form>
   );
@@ -235,7 +254,7 @@ function comboNote(s: Step, discovered: string[]) {
 function CommitButton({ ready, full }: { ready: boolean; full: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className="btn flex-1 py-3 text-lg sm:min-w-60 sm:flex-none" disabled={!ready || pending}>
+    <button type="submit" className="btn flex-1 py-2.5 text-base sm:min-w-52 sm:flex-none" disabled={!ready || pending}>
       {pending ? "Moving…" : !ready ? "Pick an action" : full ? "Make your move" : "End turn here"}
     </button>
   );

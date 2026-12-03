@@ -46,18 +46,7 @@ function stepSounds(s: ArenaStep) {
  * The latest turn replays action by action; a turn this browser hasn't seen
  * plays by itself. With reduced motion it jumps straight to the end.
  */
-export function Arena({
-  fightId,
-  status,
-  turn,
-  toMove,
-  a,
-  b,
-  board,
-  before,
-  steps,
-  result,
-}: {
+export interface ArenaProps {
   fightId: string;
   status: string;
   turn: number;
@@ -68,7 +57,24 @@ export function Arena({
   before: Board | null; // the board before the latest turn
   steps: ArenaStep[]; // the latest turn, in order
   result: { winner: Side | null; reason: string } | null;
-}) {
+  ghost?: Board | null; // where your planned turn leaves both fighters
+  children?: React.ReactNode; // your turn's controls, or what you're waiting on: right under the ring
+}
+
+export function Arena({
+  ghost,
+  children,
+  fightId,
+  status,
+  turn,
+  toMove,
+  a,
+  b,
+  board,
+  before,
+  steps,
+  result,
+}: ArenaProps) {
   const last = steps.length - 1;
   const [frame, setFrame] = useState(last);
   const [playing, setPlaying] = useState(false);
@@ -128,9 +134,9 @@ export function Arena({
   const hurt: Side | null = cur && cur.damage > 0 ? (cur.actor === "a" ? "b" : "a") : null;
 
   return (
-    <section aria-label="Arena" className="card-game-lg overflow-hidden">
+    <section aria-label="Arena" className="card-game-lg overflow-clip">
       {/* HUD */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 border-b-[3px] border-ink p-3 sm:gap-5 sm:p-4">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 border-b-[3px] border-ink p-3 sm:gap-5 sm:px-4 sm:py-3">
         <HudSide f={a} side="p1" state={show.a} hit={hurt === "a"} frameKey={`${frame}`} active={status === "active" && toMove === "a" && !playing} />
         <div className="flex size-14 flex-col items-center justify-center rounded-full border-[3px] border-ink bg-volt sm:size-16" style={{ boxShadow: "3px 3px 0 #000" }}>
           {status === "finished" ? (
@@ -149,9 +155,9 @@ export function Arena({
       </div>
 
       {/* The ring */}
-      <div ref={stageRef} className="relative bg-card pb-12 pt-4" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.07) 1.2px, transparent 1.4px)", backgroundSize: "14px 14px" }}>
+      <div ref={stageRef} className="relative bg-card pb-11 pt-2" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.07) 1.2px, transparent 1.4px)", backgroundSize: "14px 14px" }}>
         <div key={`shake-${frame}`} className={`relative mx-3 sm:mx-6 ${cur && cur.damage >= 18 ? "a-shake" : ""}`}>
-          <Ring board={show} a={a} b={b} cur={cur} frame={frame} />
+          <Ring board={show} a={a} b={b} cur={cur} frame={frame} ghost={!playing && frame === last ? ghost : null} />
           {cur ? <Banner key={`banner-${frame}`} step={cur} a={a} b={b} /> : null}
           {showKo ? (
             <div className="absolute inset-0 flex items-center justify-center bg-card/70">
@@ -185,6 +191,7 @@ export function Arena({
           ) : null}
         </div>
       </div>
+      {children ? <div className="border-t-[3px] border-ink">{children}</div> : null}
     </section>
   );
 }
@@ -195,7 +202,7 @@ export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: 
   const pct = (pos: number) => `${((pos + 0.5) / RING.squares) * 100}%`;
   return (
     <div className="relative">
-      <div className="relative h-28 sm:h-44">
+      <div className="relative h-24 sm:h-32">
         {/* fighters */}
         {(["a", "b"] as const).map((side) => {
           const f = board[side];
