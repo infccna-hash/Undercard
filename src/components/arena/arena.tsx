@@ -33,7 +33,9 @@ export interface ArenaStep {
   board: Board; // right after the action
 }
 
-const STEP_MS = 1300;
+const STEP_MS = 1500;
+/** A beat of stillness after the last hit before the result lands, so a knockout never comes out of nowhere. */
+const RESULT_PAUSE_MS = 1100;
 
 function stepSounds(s: ArenaStep) {
   const has = (k: BeatTag["kind"]) => s.tags.some((t) => t.kind === k);
@@ -94,41 +96,101 @@ export function Arena({
     timers.current = [];
   };
 
+  // The page re-renders whenever the live connection catches up, which hands us a new
+  // `steps` array even when nothing changed. Read it through a ref so a re-render never
+  // restarts (or cuts short) a replay that's already running.
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
+  const playingRef = useRef(false);
+  const scheduledTo = useRef(-1); // last step index with a timer
+  const queueEnd = useRef(0); // when the scheduled steps finish (performance.now())
+
+  // Mark a step as watched only once it's actually on screen, so a replay cut off by a
+  // re-mount or a closed tab starts again from the first step you didn't see.
+  const showStep = (i: number) => {
+    setFrame(i);
+    const r = stepsRef.current[i]?.round;
+    if (r === undefined) return;
+    try {
+      if (Number(window.localStorage.getItem(seenKey) ?? 0) < r) window.localStorage.setItem(seenKey, String(r));
+    } catch {}
+  };
+
+  const finishAt = (at: number) => {
+    timers.current.push(
+      window.setTimeout(() => {
+        playingRef.current = false;
+        setPlaying(false);
+      }, Math.max(0, at - performance.now()) + RESULT_PAUSE_MS),
+    );
+  };
+
   // Plays steps[from..] in order. `from` is the first step this browser hasn't seen,
   // so after your move you watch your own hits land, then their answer.
   const [start, setStart] = useState(0);
   const play = useCallback((from = 0) => {
     stop();
-    if (!steps.length) return;
+    const all = stepsRef.current;
+    if (!all.length) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     stageRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
     if (reduce) {
-      setFrame(steps.length - 1);
+      showStep(all.length - 1);
       return;
     }
-    const first = Math.max(0, Math.min(from, steps.length - 1));
+    const first = Math.max(0, Math.min(from, all.length - 1));
     setStart(first);
+    playingRef.current = true;
     setPlaying(true);
     setFrame(-1);
-    for (let i = first; i < steps.length; i++) timers.current.push(window.setTimeout(() => setFrame(i), 450 + (i - first) * STEP_MS));
-    timers.current.push(window.setTimeout(() => setPlaying(false), 450 + (steps.length - first) * STEP_MS));
-  }, [steps]);
+    const t0 = performance.now() + 450;
+    for (let i = first; i < all.length; i++) timers.current.push(window.setTimeout(() => showStep(i), t0 - performance.now() + (i - first) * STEP_MS));
+    scheduledTo.current = all.length - 1;
+    queueEnd.current = t0 + (all.length - first) * STEP_MS;
+    finishAt(queueEnd.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seenKey]);
+
+  /** New steps arrived while a replay is running (their answer came in): queue them after it. */
+  const extend = useCallback(() => {
+    const all = stepsRef.current;
+    if (scheduledTo.current >= all.length - 1) return;
+    // Drop the pending "finished" timer and push the new steps on the end.
+    const finish = timers.current.pop();
+    if (finish !== undefined) window.clearTimeout(finish);
+    for (let i = scheduledTo.current + 1; i < all.length; i++) {
+      const at = queueEnd.current;
+      timers.current.push(window.setTimeout(() => showStep(i), Math.max(0, at - performance.now())));
+      queueEnd.current = at + STEP_MS;
+    }
+    scheduledTo.current = all.length - 1;
+    finishAt(queueEnd.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seenKey]);
 
   useEffect(() => {
-    setFrame(steps.length - 1);
     let seen = 0;
     try {
       seen = Number(window.localStorage.getItem(seenKey) ?? 0);
     } catch {}
     if (latestRound > seen) {
-      const firstNew = steps.findIndex((st) => st.round > seen);
-      play(firstNew === -1 ? 0 : firstNew);
-      try {
-        window.localStorage.setItem(seenKey, String(latestRound));
-      } catch {}
+      if (playingRef.current) extend();
+      else {
+        const firstNew = stepsRef.current.findIndex((st) => st.round > seen);
+        play(firstNew === -1 ? 0 : firstNew);
+      }
+    } else if (!playingRef.current) {
+      setFrame(stepsRef.current.length - 1);
     }
-    return stop;
-  }, [latestRound, seenKey, play, steps]);
+  }, [latestRound, seenKey, play, extend]);
+
+  useEffect(
+    () => () => {
+      stop();
+      playingRef.current = false;
+    },
+    [],
+  );
 
   const cur = frame >= 0 ? steps[frame] : null;
   const wasPlaying = useRef(false);
@@ -144,7 +206,9 @@ export function Arena({
   const startBoard = start > 0 ? steps[start - 1].board : before;
   const show: Board = cur ? cur.board : playing && startBoard ? startBoard : board;
   const showKo = result && !playing && (frame === last || !steps.length);
-  const hurt: Side | null = cur && cur.damage > 0 ? (cur.actor === "a" ? "b" : "a") : null;
+  // Whoever lost health on this beat: usually the target, but the mover when they walk into a trap.
+  const prev: Board | null = frame > 0 ? steps[frame - 1].board : startBoard;
+  const hurt: Side | null = cur && prev ? (cur.board.a.hp < prev.a.hp ? "a" : cur.board.b.hp < prev.b.hp ? "b" : null) : null;
 
   return (
     <section aria-label="Arena" className="card-game-lg overflow-clip">
@@ -170,7 +234,7 @@ export function Arena({
       {/* The ring */}
       <div ref={stageRef} className="relative bg-card pb-11 pt-2" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.07) 1.2px, transparent 1.4px)", backgroundSize: "14px 14px" }}>
         <div key={`shake-${frame}`} className={`relative mx-3 sm:mx-6 ${cur && cur.damage >= 18 ? "a-shake" : ""}`}>
-          <Ring board={show} a={a} b={b} cur={cur} frame={frame} ghost={!playing && frame === last ? ghost : null} />
+          <Ring board={show} a={a} b={b} cur={cur} frame={frame} hurt={hurt} ghost={!playing && frame === last ? ghost : null} />
           {cur ? (
             <span
               className="game absolute left-0 top-0 z-10 rounded-lg border-2 border-ink px-2 py-0.5 text-xs text-white sm:text-sm"
@@ -218,7 +282,7 @@ export function Arena({
 }
 
 /** The seven squares, both fighters standing on theirs, with what each of them is carrying. */
-export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: ArenaFighter; b: ArenaFighter; cur?: ArenaStep | null; frame?: number; ghost?: Board | null }) {
+export function Ring({ board, a, b, cur, frame = 0, ghost, hurt }: { board: Board; a: ArenaFighter; b: ArenaFighter; cur?: ArenaStep | null; frame?: number; ghost?: Board | null; hurt?: Side | null }) {
   const t = useT();
   const cells = Array.from({ length: RING.squares }, (_, i) => i);
   const pct = (pos: number) => `${((pos + 0.5) / RING.squares) * 100}%`;
@@ -230,7 +294,7 @@ export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: 
           const f = board[side];
           const who = side === "a" ? a : b;
           const acting = cur?.actor === side;
-          const hit = cur && cur.damage > 0 && cur.actor !== side;
+          const hit = hurt !== undefined ? hurt === side : !!cur && cur.damage > 0 && cur.actor !== side;
           const anim = acting && cur && cur.damage > 0 ? (side === "a" ? "a-lunge-right" : "a-lunge-left") : hit ? "a-recoil" : "";
           return (
             <div
@@ -364,8 +428,16 @@ function Banner({ step, a, b }: { step: ArenaStep; a: ArenaFighter; b: ArenaFigh
   const who = step.actor === "a" ? a.name : b.name;
   const combo = step.tags.find((t) => t.kind === "combo");
   const has = (k: BeatTag["kind"]) => step.tags.some((t) => t.kind === k);
-  const main = combo && combo.kind === "combo"
+  const main = has("trapped")
+    ? { text: t("banner.trapped"), bg: "#000", fg: "#fff" }
+    : combo && combo.kind === "combo"
     ? { text: `${NAMED_COMBOS[combo.combo].label}!`, bg: "#7a3ff2", fg: "#fff" }
+    : has("parried")
+      ? { text: t("banner.parried"), bg: "#12a150", fg: "#fff" }
+    : has("surge")
+      ? { text: t("banner.surge"), bg: "#ffd21f", fg: "#000" }
+    : has("swapped")
+      ? { text: t("banner.thrown"), bg: "#ff7a1a", fg: "#000" }
     : has("counter")
       ? { text: t("banner.counter"), bg: step.actor === "a" ? "#1a8cff" : "#ff3341", fg: "#fff" }
       : has("guard_broken")

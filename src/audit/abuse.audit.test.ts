@@ -78,17 +78,25 @@ describe("UC-07 respect farming", () => {
   });
 });
 
+/** The limits use fixed hourly windows: don't let a test straddle the top of the hour and see the count reset. */
+async function clearOfHourEdge() {
+  const left = 3_600_000 - (Date.now() % 3_600_000);
+  if (left < 60_000) await new Promise((r) => setTimeout(r, left + 1000));
+}
+
 describe("UC-08 FIXED: rate limits on challenges and invite-code guessing", () => {
   it("REGRESSION: a burst of 150 challenges stops at the hourly limit", async () => {
+    await clearOfHourEdge();
     const spammer = await makeFighter(h, "spammer");
     const targets = await Promise.all(Array.from({ length: 150 }, (_, i) => makeFighter(h, `target_${i}`)));
     let ok = 0;
     for (const t of targets) if ((await svc.createChallenge(spammer, t.handle)).ok) ok++;
     expect(ok).toBe(20);
-  });
+  }, 150_000);
 
   it("REGRESSION: invite-code guessing is cut off after ten tries an hour", async () => {
     const { joinChapter } = await import("@/app/actions/chapters");
+    await clearOfHourEdge();
     const guesser = await makeFighter(h, "guesser");
     asViewer(guesser);
     let answered = 0;
@@ -99,7 +107,7 @@ describe("UC-08 FIXED: rate limits on challenges and invite-code guessing", () =
       if (res && "error" in res && /doesn't open any door/.test(res.error!)) answered++;
     }
     expect(answered).toBe(10);
-  });
+  }, 150_000);
 });
 
 describe("UC-09 challenge lifecycle", () => {
