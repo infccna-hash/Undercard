@@ -54,8 +54,8 @@ export interface ArenaProps {
   a: ArenaFighter;
   b: ArenaFighter;
   board: Board;
-  before: Board | null; // the board before the latest turn
-  steps: ArenaStep[]; // the latest turn, in order
+  before: Board | null; // the board before the first of those steps
+  steps: ArenaStep[]; // the latest turns (yours and theirs), in order
   result: { winner: Side | null; reason: string } | null;
   ghost?: Board | null; // where your planned turn leaves both fighters
   children?: React.ReactNode; // your turn's controls, or what you're waiting on: right under the ring
@@ -88,7 +88,10 @@ export function Arena({
     timers.current = [];
   };
 
-  const play = useCallback(() => {
+  // Plays steps[from..] in order. `from` is the first step this browser hasn't seen,
+  // so after your move you watch your own hits land, then their answer.
+  const [start, setStart] = useState(0);
+  const play = useCallback((from = 0) => {
     stop();
     if (!steps.length) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -97,10 +100,12 @@ export function Arena({
       setFrame(steps.length - 1);
       return;
     }
+    const first = Math.max(0, Math.min(from, steps.length - 1));
+    setStart(first);
     setPlaying(true);
     setFrame(-1);
-    steps.forEach((_, i) => timers.current.push(window.setTimeout(() => setFrame(i), 450 + i * STEP_MS)));
-    timers.current.push(window.setTimeout(() => setPlaying(false), 450 + steps.length * STEP_MS));
+    for (let i = first; i < steps.length; i++) timers.current.push(window.setTimeout(() => setFrame(i), 450 + (i - first) * STEP_MS));
+    timers.current.push(window.setTimeout(() => setPlaying(false), 450 + (steps.length - first) * STEP_MS));
   }, [steps]);
 
   useEffect(() => {
@@ -110,13 +115,14 @@ export function Arena({
       seen = Number(window.localStorage.getItem(seenKey) ?? 0);
     } catch {}
     if (latestRound > seen) {
-      play();
+      const firstNew = steps.findIndex((st) => st.round > seen);
+      play(firstNew === -1 ? 0 : firstNew);
       try {
         window.localStorage.setItem(seenKey, String(latestRound));
       } catch {}
     }
     return stop;
-  }, [latestRound, seenKey, play, steps.length]);
+  }, [latestRound, seenKey, play, steps]);
 
   const cur = frame >= 0 ? steps[frame] : null;
   const wasPlaying = useRef(false);
@@ -129,7 +135,8 @@ export function Arena({
     wasPlaying.current = playing;
   }, [playing, result]);
 
-  const show: Board = cur ? cur.board : playing && before ? before : board;
+  const startBoard = start > 0 ? steps[start - 1].board : before;
+  const show: Board = cur ? cur.board : playing && startBoard ? startBoard : board;
   const showKo = result && !playing && (frame === last || !steps.length);
   const hurt: Side | null = cur && cur.damage > 0 ? (cur.actor === "a" ? "b" : "a") : null;
 
@@ -158,6 +165,14 @@ export function Arena({
       <div ref={stageRef} className="relative bg-card pb-11 pt-2" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.07) 1.2px, transparent 1.4px)", backgroundSize: "14px 14px" }}>
         <div key={`shake-${frame}`} className={`relative mx-3 sm:mx-6 ${cur && cur.damage >= 18 ? "a-shake" : ""}`}>
           <Ring board={show} a={a} b={b} cur={cur} frame={frame} ghost={!playing && frame === last ? ghost : null} />
+          {cur ? (
+            <span
+              className="game absolute left-0 top-0 z-10 rounded-lg border-2 border-ink px-2 py-0.5 text-xs text-white sm:text-sm"
+              style={{ background: cur.actor === "a" ? "#1a8cff" : "#ff3341" }}
+            >
+              {(cur.actor === "a" ? a : b).isYou ? "Your move" : `${(cur.actor === "a" ? a : b).name}'s move`}
+            </span>
+          ) : null}
           {cur ? <Banner key={`banner-${frame}`} step={cur} a={a} b={b} /> : null}
           {showKo ? (
             <div className="absolute inset-0 flex items-center justify-center bg-card/70">
@@ -172,20 +187,20 @@ export function Arena({
         <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 border-t-2 border-ink/10 bg-card/95 px-3 py-1.5">
           <span className="flex gap-1" aria-hidden>
             {steps.map((x, i) => (
-              <span key={x.round} className={`size-2.5 rounded-full border-[1.5px] border-ink ${i <= frame ? (x.actor === "a" ? "bg-p1" : "bg-p2") : "bg-card"}`} />
+              <span key={x.round} className={`size-2.5 rounded-full border-[1.5px] border-ink ${i > 0 && steps[i - 1].turn !== x.turn ? "ml-1.5" : ""} ${i <= frame ? (x.actor === "a" ? "bg-p1" : "bg-p2") : "bg-card"}`} />
             ))}
           </span>
           <p className="min-w-0 flex-1 truncate text-xs font-bold sm:text-sm" aria-live="polite">
             {cur
               ? fillNarration(cur.narration, a.name, b.name)
               : steps.length
-                ? `${steps[0].actor === "a" ? a.name : b.name}'s last turn`
+                ? "Replay shows the last two turns"
                 : status === "pending"
                   ? "Waiting for the bell"
                   : `${toMove === "a" ? a.name : b.name} opens`}
           </p>
           {steps.length ? (
-            <button type="button" onClick={play} disabled={playing} className="rounded-lg border-2 border-ink bg-volt px-2 py-0.5 text-xs font-bold disabled:opacity-50">
+            <button type="button" onClick={() => play(0)} disabled={playing} className="rounded-lg border-2 border-ink bg-volt px-2 py-0.5 text-xs font-bold disabled:opacity-50">
               {playing ? "Playing…" : "Replay"}
             </button>
           ) : null}

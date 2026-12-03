@@ -55,12 +55,12 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const board = boardOf(fight);
   const myMove = fight.status === "active" && mySide !== null && board.toMove === mySide;
 
-  // The latest turn, for the ring replay, and the board just before it.
+  // The last two turns (your move and their answer) for the ring replay, and the board just before them.
   const ordered = [...rounds].sort((x, y) => x.round - y.round);
   const allSteps = stepsFromRows(ordered, board);
   const lastTurn = allSteps.at(-1)?.turn ?? 0;
-  const turnSteps = allSteps.filter((st) => st.turn === lastTurn);
-  const prevStep = allSteps.filter((st) => st.turn < lastTurn).at(-1);
+  const turnSteps = allSteps.filter((st) => st.turn >= lastTurn - 1);
+  const prevStep = allSteps.filter((st) => st.turn < lastTurn - 1).at(-1);
   const before: Board | null = turnSteps.length ? (prevStep?.board ?? newBoard(fight.a_max_hp ?? 100, fight.b_max_hp ?? 100)) : null;
   const winnerSide = fight.winner_id === fight.challenger_id ? "a" : fight.winner_id === fight.opponent_id ? "b" : null;
   const turnsByNumber = new Map<number, typeof allSteps>();

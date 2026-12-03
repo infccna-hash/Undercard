@@ -41,8 +41,8 @@ export default async function Replay({ params, searchParams }: { params: Promise
   const board = boardOf(fight);
   const steps = stepsFromRows(rounds, board);
   const lastTurn = steps.at(-1)?.turn ?? 0;
-  const turnSteps = steps.filter((x) => x.turn === lastTurn);
-  const before: Board | null = turnSteps.length ? (steps.filter((x) => x.turn < lastTurn).at(-1)?.board ?? newBoard(fight.a_max_hp ?? 100, fight.b_max_hp ?? 100)) : null;
+  const turnSteps = steps.filter((x) => x.turn >= lastTurn - 1);
+  const before: Board | null = turnSteps.length ? (steps.filter((x) => x.turn < lastTurn - 1).at(-1)?.board ?? newBoard(fight.a_max_hp ?? 100, fight.b_max_hp ?? 100)) : null;
   const winner = fight.winner_id === a.id ? "a" : fight.winner_id === b.id ? "b" : null;
   const from = (await searchParams).from;
   const turns = new Map<number, typeof steps>();
