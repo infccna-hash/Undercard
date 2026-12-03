@@ -23,7 +23,7 @@ export async function dismissWelcome(form: FormData): Promise<void> {
 export async function sparHouse(_: ActionState, form: FormData): Promise<ActionState> {
   const me = await currentFighter();
   if (!me) return { error: "Sign in first." };
-  const res = await startPracticeFight(me, String(form.get("handle") ?? ""), "house");
+  const res = await startPracticeFight(me, String(form.get("handle") ?? ""), "house", Number(form.get("tier") ?? 1) || 1);
   if (!res.ok) return { error: res.error };
   redirect(`/fights/${res.fightId}`);
 }

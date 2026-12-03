@@ -10,7 +10,7 @@ export function FighterRow({
   p,
   online,
   chapter,
-  labels = { challenge: "Challenge", quick: "Quick fight", around: "Around now" },
+  labels = { challenge: "Challenge", quick: "Blitz", around: "Around now" },
 }: {
   p: FighterHit;
   online: boolean;

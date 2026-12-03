@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BlitzFinder } from "@/components/blitz-finder";
 import type { Metadata } from "next";
 import { FighterPicker } from "@/components/fighter-picker";
 import { FighterRow } from "@/components/fighter-row-card";
@@ -33,6 +34,8 @@ export default async function Fighters({ searchParams }: { searchParams: Promise
         <h1 className="display-pop text-5xl sm:text-6xl">{t("fighters.title")}</h1>
         <p className="mt-3 max-w-xl text-lg font-medium text-muted">{t("fighters.sub")}</p>
       </header>
+
+      <BlitzFinder />
 
       <form action="/fighters" className="card-game flex flex-col gap-3 p-4 sm:flex-row sm:items-end" role="search">
         <div className="min-w-0 flex-1">

@@ -48,8 +48,24 @@ export function houseStyleOf(p: { house_style?: string | null }): Style_ | null 
   return isHouseStyle(p.house_style) ? (HOUSE_FIGHTING_STYLE[p.house_style] ?? null) : null;
 }
 
-export function housePlan(style: HouseStyle, b: Board, edges: Record<Side, readonly Edge[]>, rng: Rng): Action[] {
-  return choosePlan(b, HOUSE_BRAINS[style], edges, rng);
+/**
+ * The Basement campaign: every house fighter at three difficulties, plus the
+ * championship. One star is the fighter as they've always been; two stars
+ * look three turns ahead with their habit; three stars barely wobble; the
+ * championship doesn't wobble at all.
+ */
+export const MAX_TIER = 3;
+export const CHAMPION_TIER = 4;
+export function houseBrain(style: HouseStyle, tier = 1): Brain {
+  const base = HOUSE_BRAINS[style];
+  if (tier <= 1) return base;
+  if (tier === 2) return { ...base, depth: 3, noise: Math.max(base.noise, 3) };
+  if (tier === 3) return { ...base, depth: 3, noise: Math.min(base.noise, 1) };
+  return { depth: 3, noise: 0 };
+}
+
+export function housePlan(style: HouseStyle, b: Board, edges: Record<Side, readonly Edge[]>, rng: Rng, tier = 1): Action[] {
+  return choosePlan(b, houseBrain(style, tier), edges, rng);
 }
 
 // ---------------------------------------------------------------------------

@@ -24,7 +24,7 @@ export function RuleBanner({ rule, endsInDays }: { rule: RuleKey; endsInDays: nu
   );
 }
 
-/** Fighters who are around right now: one tap for a quick fight. */
+/** Fighters who are around right now: one tap for a blitz fight. */
 export function OnlineNow({ fighters }: { fighters: Profile[] }) {
   return (
     <section aria-labelledby="online" className="card-game overflow-hidden">
@@ -42,7 +42,7 @@ export function OnlineNow({ fighters }: { fighters: Profile[] }) {
               </Link>
               <ActionForm action={quickFight}>
                 <input type="hidden" name="handle" value={f.handle} />
-                <SubmitButton pending="…" className="px-2.5 py-1 text-xs" title="One minute a turn">Quick fight</SubmitButton>
+                <SubmitButton pending="…" className="px-2.5 py-1 text-xs" title="45 seconds a turn">Blitz</SubmitButton>
               </ActionForm>
             </li>
           ))}

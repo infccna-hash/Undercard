@@ -105,6 +105,7 @@ export interface Fight {
   respect_delta_b: number | null;
   quick: boolean;
   turn_seconds: number;
+  tier: number;
   rule_key: string | null;
   grudge_id: string | null;
   board: unknown;

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightLive } from "@/components/fight-live";
+import { FightCrowd } from "@/components/fight-crowd";
+import { AFTER_BELL_MINUTES, crowdTotals } from "@/lib/game/crowd";
 import { MoveToken } from "@/components/game-ui";
 import { Result } from "@/components/fight-hud";
 import { RingGuide } from "@/components/ring-guide";
@@ -134,6 +136,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const { data: myTrap } = fight.status === "active" && mySide && board[mySide].trap
     ? await supabase.from("fight_traps").select("action").eq("fight_id", fight.id).eq("side", mySide).maybeSingle<{ action: string }>()
     : { data: null };
+  const crowd = practice ? {} : await crowdTotals(fight.id);
   const review = fight.status === "finished" && mySide ? await getReview(fight, me.id).catch(() => null) : null;
   const waitingPanel =
     fight.status !== "active" || !mySide ? null : practice && mySide === "b" ? (
@@ -148,10 +151,10 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           <p className="text-sm font-medium text-muted">
             {t("wait.text")} {real ? t("wait.notify") : ""}
           </p>
-          {real && forfeitAt.getTime() > Date.now() ? <p className="text-xs font-medium text-muted">{t("wait.forfeitSoon", { time: windowText })}</p> : null}
+          {fight.quick ? <p className="text-xs font-medium text-muted">{t("blitz.rule")}</p> : real && forfeitAt.getTime() > Date.now() ? <p className="text-xs font-medium text-muted">{t("wait.forfeitSoon", { time: windowText })}</p> : null}
           {myTrap ? <p className="mt-1 text-sm font-bold text-bruise">{t("trap.yours", { a: t(`act.${myTrap.action}` as Key) })}</p> : null}
         </div>
-        {real && forfeitAt.getTime() <= Date.now() ? (
+        {real && !fight.quick && forfeitAt.getTime() <= Date.now() ? (
           <ActionForm action={forfeit}>
             <input type="hidden" name="fight_id" value={fight.id} />
             <SubmitButton pending={t("wait.claiming")}>{t("wait.claim")}</SubmitButton>
@@ -170,10 +173,13 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         <span className="chip bg-ink text-paper">{modeLabel}</span>
         {practice && !fight.rated ? <span className="chip bg-volt-soft">Unrated: you already had a rated one today</span> : null}
         {fight.mode === "live" && !fight.rated ? <span className="chip bg-volt-soft" title="The same two fighters only move respect three times a day.">No respect on the line: your 4th fight today</span> : null}
-        {fight.quick ? <span className="chip bg-p2 text-white">Quick fight: 1 minute a turn</span> : null}
+        {fight.quick ? <span className="chip bg-p2 text-white" title={t("blitz.rule")}>{t("blitz.chip")}</span> : null}
+        {fight.mode === "house" && (fight.tier ?? 1) > 1 ? (
+          <span className="chip bg-volt">{fight.tier === 4 ? t("campaign.titleFight") : "★".repeat(fight.tier)}</span>
+        ) : null}
         {grudge ? <span className="chip bg-blood text-white">Grudge match, game {Math.min(grudge.games + (fight.status === "finished" ? 0 : 1), 5)}: {grudge.a_id === fight.challenger_id ? `${grudge.a_wins}–${grudge.b_wins}` : `${grudge.b_wins}–${grudge.a_wins}`}</span> : null}
         {twist ? <span className="chip bg-bruise text-white" title={twist.blurb}>{twist.label}</span> : null}
-        {fight.status === "active" && fight.quick ? <TurnClock until={forfeitAt.toISOString()} label="Clock" /> : null}
+        {fight.status === "active" && fight.quick ? <TurnClock until={forfeitAt.toISOString()} label={t("blitz.clock")} blitzFightId={fight.id} /> : null}
       </div>
 
       {myMove && mySide ? (
@@ -230,6 +236,14 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                 <p className="text-muted">This challenge hasn&apos;t been accepted yet.</p>
               )}
             </section>
+          ) : null}
+
+          {!practice && fight.status !== "pending" ? (
+            <FightCrowd
+              fightId={fight.id}
+              totals={crowd}
+              open={fight.status === "active" || (!!fight.finished_at && Date.now() - new Date(fight.finished_at).getTime() < AFTER_BELL_MINUTES * 60_000)}
+            />
           ) : null}
 
           {fight.status === "active" && practice && mySide === "a" ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dramaFor, type Drama } from "@/lib/game/drama";
 import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
 import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
@@ -206,6 +207,7 @@ export function Arena({
   const startBoard = start > 0 ? steps[start - 1].board : before;
   const show: Board = cur ? cur.board : playing && startBoard ? startBoard : board;
   const showKo = result && !playing && (frame === last || !steps.length);
+  const drama = playing ? dramaFor(steps, frame, startBoard) : null;
   // Whoever lost health on this beat: usually the target, but the mover when they walk into a trap.
   const prev: Board | null = frame > 0 ? steps[frame - 1].board : startBoard;
   const hurt: Side | null = cur && prev ? (cur.board.a.hp < prev.a.hp ? "a" : cur.board.b.hp < prev.b.hp ? "b" : null) : null;
@@ -244,6 +246,7 @@ export function Arena({
             </span>
           ) : null}
           {cur ? <Banner key={`banner-${frame}`} step={cur} a={a} b={b} /> : null}
+          {drama ? <DramaCallout key={`drama-${frame}`} d={drama} a={a} b={b} /> : null}
           {showKo ? (
             <div className="absolute inset-0 flex items-center justify-center bg-card/70">
               <p className="a-ko display-pop text-center text-6xl sm:text-7xl" style={{ color: result!.winner === "a" ? "#1a8cff" : result!.winner === "b" ? "#ff3341" : "#000" }}>
@@ -476,4 +479,15 @@ export function stepsFromRows(
       narration: r.narration,
       board: r.board ?? { ...fallback, a: { ...fallback.a, hp: r.a_hp, stamina: r.a_stamina }, b: { ...fallback.b, hp: r.b_hp, stamina: r.b_stamina } },
     }));
+}
+
+function DramaCallout({ d, a, b }: { d: { kind: Drama; side: Side }; a: ArenaFighter; b: ArenaFighter }) {
+  const t = useT();
+  const who = d.side === "a" ? a : b;
+  const bg = d.kind === "comeback" ? "#7a3ff2" : d.kind === "desperate" ? "#ff3341" : d.kind === "cornered" ? "#ff7a1a" : d.kind === "lead" ? (d.side === "a" ? "#1a8cff" : "#ff3341") : "#000";
+  return (
+    <div className="a-banner game pointer-events-none absolute bottom-1 left-1/2 z-10 whitespace-nowrap rounded-lg border-[2.5px] border-ink px-2.5 py-0.5 text-center text-sm text-white sm:text-base" style={{ background: bg, boxShadow: "2px 2px 0 #000" }}>
+      {t(`drama.${d.kind}` as Key)} <span className="text-[0.7rem] opacity-85">{who.name}</span>
+    </div>
+  );
 }

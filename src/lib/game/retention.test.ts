@@ -96,15 +96,56 @@ describe("outbox and notifications", () => {
 });
 
 describe("quick fights and turn timers", () => {
-  it("quick fights give a minute a turn, then the win can be claimed", async () => {
+  it("blitz: 45 seconds a turn; the clock covers up for a late fighter, and three in a row loses", async () => {
     const a = await makeFighter(h, "quick_a");
     const b = await makeFighter(h, "quick_b");
     const id = await start(a, b, { quick: true });
-    expect((await fight(id)).turn_seconds).toBe(60);
+    expect((await fight(id)).turn_seconds).toBe(45);
     await svc.submitMove(a, id, "advance");
-    expect((await svc.claimForfeit(a, id)).ok).toBe(false);
-    await h.sql(`update fights set last_action_at = now() - interval '61 seconds' where id = $1`, [id]);
-    expect((await svc.claimForfeit(a, id)).ok).toBe(true);
+    expect((await svc.blitzTimeout(a, id)).ok).toBe(false); // still time
+    expect((await svc.claimForfeit(a, id)).ok).toBe(false); // no forfeits in blitz
+    const late = () => h.sql(`update fights set last_action_at = now() - interval '46 seconds' where id = $1`, [id]);
+
+    // b runs out: the clock plays a cover-up for them, and it's a's move again.
+    await late();
+    expect(await svc.blitzTimeout(a, id)).toEqual({ ok: true });
+    let f = await fight(id);
+    expect([f.status, f.end_reason, f.current_round]).toEqual(["active", null, 3]);
+    expect(svc.boardOf(f).toMove).toBe("a");
+    expect((await h.sql<{ beats: string[]; auto: boolean }>(`select beats, auto from fight_moves where fight_id = $1 and fighter_id = $2`, [id, b.id]))[0]).toEqual({ beats: ["block"], auto: true });
+    // Calling it twice (both screens) doesn't play two turns.
+    expect((await svc.blitzTimeout(b, id)).ok).toBe(false);
+
+    await svc.submitMove(a, id, "rest");
+    await late();
+    expect((await svc.blitzTimeout(b, id)).ok).toBe(true); // the late fighter's own screen can call it too
+    f = await fight(id);
+    expect(f.status).toBe("active"); // two clock turns in a row so far; the third time out loses
+    await svc.submitMove(a, id, "rest");
+    await late();
+    expect(await svc.blitzTimeout(a, id)).toEqual({ ok: true, forfeit: true });
+    f = await fight(id);
+    expect(f.status).toBe("finished");
+    expect(f.end_reason).toBe("forfeit");
+    expect(f.winner_id).toBe(a.id);
+  });
+
+  it("blitz: a turn of your own resets the count", async () => {
+    const a = await makeFighter(h, "qr_a");
+    const b = await makeFighter(h, "qr_b");
+    const id = await start(a, b, { quick: true });
+    const late = () => h.sql(`update fights set last_action_at = now() - interval '46 seconds' where id = $1`, [id]);
+    for (let i = 0; i < 2; i++) {
+      await svc.submitMove(a, id, "rest");
+      await late();
+      await svc.blitzTimeout(a, id);
+    }
+    await svc.submitMove(a, id, "rest");
+    await svc.submitMove(b, id, "rest"); // b is back
+    await svc.submitMove(a, id, "rest");
+    await late();
+    expect(await svc.blitzTimeout(a, id)).toEqual({ ok: true });
+    expect((await fight(id)).status).toBe("active");
   });
 
   it("a quick challenge goes cold after ten minutes", async () => {

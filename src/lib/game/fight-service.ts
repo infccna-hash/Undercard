@@ -2,6 +2,9 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
 import { botPlanFor, ghostIsReady } from "./opponents";
+import { CHAMPION_HANDLE, tierProblem } from "./campaign";
+import { loadCampaign } from "./campaigns";
+import { CHAMPION_TIER } from "./bots";
 import { pickTrap } from "./ring-ai";
 import { houseStyleOf } from "./bots";
 import { fightEdges } from "./board";
@@ -29,6 +32,7 @@ import {
   beginTurn,
   applyAction,
   TRAPPABLE,
+  legalPlans,
   type Action,
   type Board,
   type FighterState,
@@ -51,7 +55,7 @@ import {
  */
 
 /** Seconds each side gets to answer a turn. */
-export const TURN_SECONDS = { quick: 60, newcomer: 12 * 3600, standard: RULES.forfeitHours * 3600 } as const;
+export const TURN_SECONDS = { quick: 45, newcomer: 12 * 3600, standard: RULES.forfeitHours * 3600 } as const;
 /** A quick challenge has to be picked up while both fighters are still around. */
 export const QUICK_CHALLENGE_MINUTES = 10;
 
@@ -159,7 +163,7 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
   const age = Date.now() - new Date(fight.created_at).getTime();
   if (fight.quick ? age > QUICK_CHALLENGE_MINUTES * 60_000 : age > CHALLENGE_EXPIRY_HOURS * 3_600_000) {
     await db.from("fights").update({ status: "cancelled", end_reason: "expired", finished_at: new Date().toISOString() }).eq("id", fightId).eq("status", "pending");
-    return fail(fight.quick ? "That quick fight went cold. Call them out again." : "That challenge has expired. Call them out yourself.");
+    return fail(fight.quick ? "That blitz fight went cold. Call them out again." : "That challenge has expired. Call them out yourself.");
   }
   if (await eitherBlocked(fight.challenger_id, user.id)) return fail("That challenge is no longer open.");
 
@@ -278,14 +282,18 @@ export async function startPracticeFight(
   user: Profile,
   opponentHandle: string,
   mode: "house" | "ghost",
+  tier = 1,
 ): Promise<Result & { fightId?: string }> {
   const db = createAdminClient();
+  if (mode === "ghost" || !Number.isInteger(tier) || tier < 1 || tier > CHAMPION_TIER) tier = 1;
   const handle = opponentHandle.trim().toLowerCase().replace(/^@/, "");
   const { data: opponent } = await db.from("profiles").select("*").eq("handle", handle).maybeSingle<Profile>();
   if (!opponent) return fail(`No fighter goes by @${handle}.`);
   if (opponent.id === user.id) return fail("You can't fight your own ghost. Yet.");
   if (mode === "house" && !opponent.is_house) return fail("That's a real fighter. Call them out, or fight their ghost.");
-  if (mode === "house" && opponent.house_hidden && !isHourOpen()) return fail("The door is closed. It isn't the Hour.");
+  // The championship is the one way to the Keeper outside the Hour.
+  if (mode === "house" && opponent.house_hidden && !isHourOpen() && tier !== CHAMPION_TIER) return fail("The door is closed. It isn't the Hour.");
+  if (mode === "house" && tier === CHAMPION_TIER && opponent.handle !== CHAMPION_HANDLE) return fail("The championship is fought against the Keeper.");
   if (mode === "ghost") {
     if (opponent.is_house) return fail("House fighters don't leave ghosts.");
     const { ready } = await ghostIsReady(opponent.id);
@@ -302,6 +310,11 @@ export async function startPracticeFight(
     .eq("mode", mode)
     .maybeSingle();
   if (running) return { ok: true, fightId: running.id as string };
+
+  if (mode === "house" && (!opponent.house_hidden || tier === CHAMPION_TIER)) {
+    const why = tierProblem(await loadCampaign(user.id), opponent.id, tier);
+    if (why) return fail(why);
+  }
 
   const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
   const { data: recentRated } = await db
@@ -325,6 +338,7 @@ export async function startPracticeFight(
       challenger_id: user.id,
       opponent_id: opponent.id,
       mode,
+      tier,
       a_skills: skA,
       b_skills: skB,
       a_style: user.style,
@@ -341,7 +355,7 @@ export async function startPracticeFight(
     })
     .select("id")
     .single();
-  if (error?.code === UNIQUE_VIOLATION) return startPracticeFight(user, opponentHandle, mode);
+  if (error?.code === UNIQUE_VIOLATION) return startPracticeFight(user, opponentHandle, mode, tier);
   if (error) return fail("Couldn't start the fight. Try again.");
   return { ok: true, fightId: data.id };
 }
@@ -473,6 +487,48 @@ async function recordDiscoveries(fight: Fight, side: Side, combo: NamedCombo) {
   }
 }
 
+/** In a blitz fight, running out of time this many turns in a row loses the fight (the turns before are covered up for you). */
+export const BLITZ_MISSES = 3;
+
+/**
+ * A blitz turn clock ran out. Either fighter's screen can call this (it's
+ * idempotent): the late fighter covers up automatically, and after
+ * BLITZ_MISSES of those in a row they lose by forfeit. Nobody loses a fight to
+ * one slow tap.
+ */
+export async function blitzTimeout(user: Profile, fightId: string): Promise<Result & { forfeit?: boolean }> {
+  const db = createAdminClient();
+  const fight = await loadFight(fightId);
+  if (!fight || !fight.quick || fight.status !== "active") return fail("Nothing to time out.");
+  if (!sideOf(fight, user.id)) return fail("You're not in this fight.");
+  if (forfeitAvailableAt(fight).getTime() > Date.now()) return fail("There's still time on the clock.");
+  const board = boardOf(fight);
+  const late = board.toMove;
+  const lateId = late === "a" ? fight.challenger_id : fight.opponent_id;
+
+  const { data: recent } = await db
+    .from("fight_moves")
+    .select("auto, round")
+    .eq("fight_id", fight.id)
+    .eq("fighter_id", lateId)
+    .order("round", { ascending: false })
+    .limit(BLITZ_MISSES - 1);
+  const misses = (recent ?? []).length === BLITZ_MISSES - 1 && (recent ?? []).every((m) => m.auto);
+  if (misses) {
+    const done = await finishFight(fight, late === "a" ? "b" : "a", "forfeit", fight.current_round);
+    if (done) await drainEvents();
+    return done ? { ok: true, forfeit: true } : fail("This fight already ended.");
+  }
+
+  const edges = fightEdges(fight);
+  const them = late === "a" ? "b" : "a";
+  const plan: Action[] = planProblem(board, ["block"], edges[late], edges[them]) ? legalPlans(board, edges[late], edges[them])[0] : ["block"];
+  const { error } = await db.from("fight_moves").insert({ fight_id: fight.id, round: fight.current_round, fighter_id: lateId, move: plan[0], beats: plan, auto: true });
+  if (error && error.code !== UNIQUE_VIOLATION) return fail("Couldn't play the turn. Try again.");
+  await resolveIfReady(fight.id);
+  return { ok: true };
+}
+
 /** If it's the other fighter's move and their clock has run out, you can claim the win. */
 export async function claimForfeit(user: Profile, fightId: string): Promise<Result> {
   const fight = await loadFight(fightId);
@@ -480,6 +536,7 @@ export async function claimForfeit(user: Profile, fightId: string): Promise<Resu
   const side = sideOf(fight, user.id);
   if (!side || fight.status !== "active") return fail("You can't claim this fight.");
   if (fight.mode === "house" || fight.mode === "ghost") return fail("Practice fights answer straight away.");
+  if (fight.quick) return fail("In a blitz fight the clock plays a turn for them instead.");
   if (boardOf(fight).toMove === side) return fail("It's your move. Make it, then wait for them.");
   if (forfeitAvailableAt(fight).getTime() > Date.now()) return fail("They still have time to answer.");
 

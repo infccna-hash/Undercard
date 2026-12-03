@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { blitzClockOut } from "@/app/actions/blitz";
 import { sfx } from "@/lib/audio/sound";
 
 /** Seconds left on a quick fight's turn clock. Refreshes the page when it runs out. */
-export function TurnClock({ until, label }: { until: string; label: string }) {
+export function TurnClock({ until, label, blitzFightId }: { until: string; label: string; blitzFightId?: string }) {
   const router = useRouter();
   const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000)));
   useEffect(() => {
@@ -15,11 +16,19 @@ export function TurnClock({ until, label }: { until: string; label: string }) {
       if (s <= 10 && s > 0) sfx("tap");
       if (s === 0) {
         window.clearInterval(t);
-        router.refresh();
+        if (!blitzFightId) return router.refresh();
+        // Blitz: the clock plays a turn for whoever ran out. Retry a little in case this clock runs ahead of the server's.
+        let tries = 0;
+        const out = async () => {
+          const r = await blitzClockOut(blitzFightId);
+          if (!r.ok && ++tries < 4) window.setTimeout(out, 1500);
+          else router.refresh();
+        };
+        void out();
       }
     }, 1000);
     return () => window.clearInterval(t);
-  }, [until, router]);
+  }, [until, router, blitzFightId]);
   const urgent = left <= 15;
   return (
     <span className={`game inline-flex items-center gap-1.5 rounded-lg border-[2.5px] border-ink px-2 py-0.5 text-sm tabular-nums ${urgent ? "bg-p2 text-white" : "bg-volt"}`} role="timer" aria-live="off">

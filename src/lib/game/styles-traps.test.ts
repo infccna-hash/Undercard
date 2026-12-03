@@ -156,3 +156,29 @@ describe("the daily puzzle", () => {
   });
 });
 void setBoard;
+
+describe("the Basement campaign in fights", () => {
+  it("harder difficulties open one win at a time, and the championship needs two stars everywhere", async () => {
+    const me = await makeFighter(h, "camper");
+    expect(((await svc.startPracticeFight(me, "haymaker", "house", 2)) as { error?: string }).error).toMatch(/1 star first/);
+    const one = await svc.startPracticeFight(me, "haymaker", "house", 1);
+    expect((await fight(one.fightId!)).tier).toBe(1);
+    await finishByKo(h, one.fightId!, me);
+    const two = await svc.startPracticeFight(me, "haymaker", "house", 2);
+    expect(two.ok).toBe(true);
+    expect((await fight(two.fightId!)).tier).toBe(2);
+    expect(((await svc.startPracticeFight(me, "the_keeper", "house", 4)) as { error?: string }).error).toMatch(/championship opens/);
+    expect(((await svc.startPracticeFight(me, "haymaker", "house", 9)) as { ok: boolean }).ok).toBe(true); // nonsense tiers fall back (here: resume)
+  });
+
+  it("two stars on every rung opens the title fight against the Keeper, even outside the Hour", async () => {
+    const me = await makeFighter(h, "champ");
+    const rungs = await h.sql<{ id: string }>(`select id from profiles where is_house and not house_hidden`);
+    for (const r of rungs) {
+      await h.sql(`insert into fights (challenger_id, opponent_id, mode, status, tier, winner_id, finished_at) values ($1, $2, 'house', 'finished', 2, $1, now())`, [me.id, r.id]);
+    }
+    const res = await svc.startPracticeFight(me, "the_keeper", "house", 4);
+    expect(res.ok).toBe(true);
+    expect((await fight(res.fightId!)).tier).toBe(4);
+  });
+});

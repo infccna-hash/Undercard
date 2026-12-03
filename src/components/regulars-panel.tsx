@@ -28,7 +28,7 @@ export function RegularsPanel({ regulars, now = Date.now() }: { regulars: Profil
                 <Link href={`/fighters/${p.handle}`} className="w-full truncate text-sm font-bold hover:text-p2">{name(p)}</Link>
                 <ActionForm action={online ? quickFight : challenge} className="w-full">
                   <input type="hidden" name="handle" value={p.handle} />
-                  <SubmitButton className="w-full px-2 py-1 text-xs" pending="…">{online ? "Quick fight" : "Challenge"}</SubmitButton>
+                  <SubmitButton className="w-full px-2 py-1 text-xs" pending="…">{online ? "Blitz" : "Challenge"}</SubmitButton>
                 </ActionForm>
               </li>
             );

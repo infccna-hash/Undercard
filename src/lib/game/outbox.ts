@@ -123,7 +123,7 @@ async function handle(ev: EventRow) {
       await notify({
         userId: to.id,
         kind: ev.kind,
-        title: p.quick ? `${name(from)} wants a quick fight, right now` : `${name(from)} called you out`,
+        title: p.quick ? `${name(from)} wants a blitz fight, right now` : `${name(from)} called you out`,
         body: p.quick ? "One minute a turn. It goes cold in ten minutes." : "Accept when you're ready.",
         link: `/fights/${ev.fight_id}`,
         dedupe: `challenge:${ev.fight_id}`,

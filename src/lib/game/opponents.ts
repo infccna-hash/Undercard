@@ -95,5 +95,5 @@ export async function botPlanFor(fight: Fight, opponent: Profile, board: Board):
     const model = await loadGhostModel(opponent.id);
     return ghostPlan(model, board, edges, isMove(last) ? last : undefined, rng);
   }
-  return housePlan(isHouseStyle(opponent.house_style) ? opponent.house_style : "random", board, edges, rng);
+  return housePlan(isHouseStyle(opponent.house_style) ? opponent.house_style : "random", board, edges, rng, fight.tier ?? 1);
 }

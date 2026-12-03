@@ -8,6 +8,7 @@ import { createChallenge } from "@/lib/game/fight-service";
 import { touch } from "@/lib/game/presence";
 import { predict } from "@/lib/game/predictions";
 import { sendTaunt } from "@/lib/game/taunts";
+import { react } from "@/lib/game/crowd";
 import { offerGrudge, respondGrudge } from "@/lib/game/grudges";
 import { declareWar, respondWar } from "@/lib/game/wars";
 import { offerMentorship, respondMentorship } from "@/lib/game/mentors";
@@ -128,4 +129,12 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   const me = await currentFighter();
   if (!me) return;
   await createAdminClient().from("push_subscriptions").delete().eq("endpoint", endpoint).eq("user_id", me.id);
+}
+
+/** The crowd: one reaction from whoever's watching. */
+export async function reactToFight(fightId: string, reaction: string): Promise<{ ok: boolean; error?: string }> {
+  const me = await currentFighter();
+  if (!me) return { ok: false, error: "Sign in first." };
+  const res = await react(me, fightId, reaction);
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 }

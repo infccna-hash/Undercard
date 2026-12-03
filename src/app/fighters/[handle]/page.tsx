@@ -170,7 +170,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                 {online ? (
                   <ActionForm action={quickFight} className="mt-2">
                     <input type="hidden" name="handle" value={fighter.handle} />
-                    <SubmitButton variant="quiet" className="w-full" pending="…">Quick fight now (1 minute a turn)</SubmitButton>
+                    <SubmitButton variant="quiet" className="w-full" pending="…">Blitz now (45 seconds a turn)</SubmitButton>
                   </ActionForm>
                 ) : null}
               </section>

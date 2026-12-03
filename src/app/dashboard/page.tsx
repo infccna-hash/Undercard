@@ -2,6 +2,7 @@ import Link from "next/link";
 import { expireChallenges } from "@/lib/game/safety";
 import { getT } from "@/lib/i18n/server";
 import { DashboardLive } from "@/components/dashboard-live";
+import { BlitzFinder } from "@/components/blitz-finder";
 import { solveRow, streakOf } from "@/lib/game/daily-puzzle";
 import { FighterPicker } from "@/components/fighter-picker";
 import type { Metadata } from "next";
@@ -140,6 +141,8 @@ export default async function Dashboard() {
 
       <DashboardLive userId={me.id} />
       <RuleBanner rule={rule} endsInDays={7 - dow} />
+
+      <BlitzFinder />
 
       <Link href="/puzzle" className={`card-game flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:-translate-y-0.5 ${puzzleDone ? "" : "bg-volt-soft"}`}>
         <span className="game text-base">{puzzleDone ? t("puzzle.done") : t("puzzle.cta")}</span>
