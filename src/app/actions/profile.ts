@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionState } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { takeVow } from "@/lib/game/cult";
+import { isStyle } from "@/lib/game/engine";
 
 export async function createProfile(_: ActionState, form: FormData): Promise<ActionState> {
   const { user, profile } = await getViewer();
@@ -55,9 +56,12 @@ export async function saveSettings(_: ActionState, form: FormData): Promise<Acti
   const locale = String(form.get("locale") ?? "en");
   if (!Number.isFinite(face) || face < 0 || face > 11) return { error: "Pick one of the faces." };
   if (!["en", "fr", "ar"].includes(locale)) return { error: "Pick a language." };
+  const styleRaw = String(form.get("style") ?? "");
+  if (styleRaw && !isStyle(styleRaw)) return { error: "Pick one of the fighting styles." };
+  const style = styleRaw || null;
   const { error } = await createAdminClient()
     .from("profiles")
-    .update({ display_name: displayName, avatar_style: face, email_opt_in: form.get("email_opt_in") === "on", locale })
+    .update({ display_name: displayName, avatar_style: face, email_opt_in: form.get("email_opt_in") === "on", locale, style })
     .eq("id", profile.id);
   if (error) return { error: "Couldn't save. Try again." };
   (await cookies()).set("uc_locale", locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });

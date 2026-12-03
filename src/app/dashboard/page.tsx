@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { expireChallenges } from "@/lib/game/safety";
 import { getT } from "@/lib/i18n/server";
+import { solveRow, streakOf } from "@/lib/game/daily-puzzle";
 import { FighterPicker } from "@/components/fighter-picker";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -36,6 +37,8 @@ export default async function Dashboard() {
   const healing = healingTimes(me.bruises, me.bruises_at);
   const t = await getT();
   const regulars = await regularsOf(me.id);
+  const [puzzleRow, puzzleStreak] = await Promise.all([solveRow(me.id), streakOf(me.id)]);
+  const puzzleDone = !!puzzleRow?.solved_at;
 
   // Your ghost's fights belong in the morning report, not in your fight lists.
   const fights = (await fightsFor(supabase, me.id)).filter((f) => !(f.mode === "ghost" && f.opponent_id === me.id));
@@ -135,6 +138,18 @@ export default async function Dashboard() {
       {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
 
       <RuleBanner rule={rule} endsInDays={7 - dow} />
+
+      <Link href="/puzzle" className={`card-game flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:-translate-y-0.5 ${puzzleDone ? "" : "bg-volt-soft"}`}>
+        <span className="game text-base">{puzzleDone ? t("puzzle.done") : t("puzzle.cta")}</span>
+        {puzzleStreak ? <span className="chip bg-volt">{t("puzzle.streak", { n: puzzleStreak })}</span> : null}
+      </Link>
+
+      {!me.style ? (
+        <Link href="/settings" className="card-game block px-4 py-3 hover:-translate-y-0.5">
+          <span className="game block text-base">{t("style.title")}</span>
+          <span className="text-sm font-medium">{t("style.hint")}</span>
+        </Link>
+      ) : null}
 
       <RegularsPanel regulars={regulars} />
 

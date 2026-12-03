@@ -6,6 +6,7 @@ import { HealthBar, StaminaBar } from "@/components/health-bar";
 import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
 import { sfx, type Sfx } from "@/lib/audio/sound";
 import { useT } from "@/lib/i18n/client";
+import type { Key } from "@/lib/i18n/dict";
 import { narrateIn } from "@/lib/i18n/narrate";
 
 export interface ArenaFighter {
@@ -16,6 +17,7 @@ export interface ArenaFighter {
   tag?: "House" | "Ghost";
   isYou: boolean;
   avatar_style?: number;
+  style?: string | null;
 }
 
 /** One logged action, ready to replay. */
@@ -302,6 +304,7 @@ function StatusChips({ f, side }: { f: Fighter; side: Side }) {
   if (f.open) chips.push({ text: t("chip.open"), bg: "#ff3341", fg: "#fff", title: t("chip.open.t") });
   if (f.tied) chips.push({ text: t("chip.tied"), bg: "#7a3ff2", fg: "#fff", title: t("chip.tied.t") });
   if (onRopes(f)) chips.push({ text: t("chip.ropes"), bg: "#000", fg: "#fff", title: t("chip.ropes.t") });
+  if (f.trap) chips.push({ text: t("chip.trap"), bg: "#ff7a1a", title: t("chip.trap.t") });
   if (!chips.length) return <div className="h-5" />;
   return (
     <div className={`mb-1 flex h-5 justify-center gap-0.5 whitespace-nowrap ${side === "a" ? "" : ""}`}>
@@ -344,6 +347,13 @@ function HudSide({ f, side, state, hit, frameKey, active }: { f: ArenaFighter; s
       <div className="mt-2 space-y-1.5">
         <HealthBar hp={state.hp} maxHp={state.maxHp} side={side} label={`${f.name} health`} />
         <StaminaBar stamina={state.stamina} side={side} />
+        <div className={`flex items-center gap-1 ${right ? "justify-end" : ""}`} title={t("hud.momentum.t")}>
+          <span className="text-[0.6rem] font-bold text-muted">{t("hud.momentum")}</span>
+          {Array.from({ length: RING.maxMomentum }, (_, i) => (
+            <span key={i} className={`inline-block size-2.5 shrink-0 rotate-45 border-[1.5px] border-ink ${i < state.momentum ? "bg-volt" : "bg-card"}`} />
+          ))}
+          {f.style ? <span className="ms-1 rounded border-[1.5px] border-ink bg-paper px-1 text-[0.55rem] font-bold">{t(`style.${f.style}` as Key)}</span> : null}
+        </div>
       </div>
     </div>
   );

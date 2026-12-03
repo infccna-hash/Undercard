@@ -7,10 +7,12 @@ import {
   RING,
   distance,
   legalPlans,
+  turnResults,
   onRopes,
   other,
   outcomeOf,
   playTurn,
+  TRAPPABLE,
   type Action,
   type Board,
   type Edge,
@@ -49,6 +51,10 @@ export function evaluate(b: Board, s: Side): number {
   }
   if (them.tied && b.toMove === other(s)) v += 2;
   if (me.tied && b.toMove === s) v -= 2;
+  v += (me.momentum - them.momentum) * 2.5;
+  if (me.trap) v += 2;
+  if (!me.trapUsed) v += 1;
+  if (!them.trapUsed) v -= 1;
   return v;
 }
 
@@ -56,10 +62,12 @@ function search(b: Board, depth: number, alpha: number, beta: number, edges: Rec
   const o = outcomeOf(b);
   const s = b.toMove;
   if (o.over || depth === 0) return evaluate(b, s);
+  const kids = turnResults(b, edges[s], edges[other(s)]);
+  // Try the most promising positions first so alpha-beta can cut the rest.
+  if (depth > 1) kids.sort((x, y) => evaluate(y.after, s) - evaluate(x.after, s));
   let best = -Infinity;
-  for (const plan of legalPlans(b, edges[s], edges[other(s)])) {
-    const t = playTurn(b, plan, edges[s], edges[other(s)]);
-    const v = t.after.toMove === s && !t.outcome.over ? search(t.after, depth, alpha, beta, edges) : -search(t.after, depth - 1, -beta, -alpha, edges);
+  for (const k of kids) {
+    const v = outcomeOf(k.after).over ? evaluate(k.after, s) : -search(k.after, depth - 1, -beta, -alpha, edges);
     if (v > best) best = v;
     if (best > alpha) alpha = best;
     if (alpha >= beta) break;
@@ -67,18 +75,27 @@ function search(b: Board, depth: number, alpha: number, beta: number, edges: Rec
   return best;
 }
 
-/** Score every legal plan for the fighter to move. */
-export function scorePlans(b: Board, brain: Brain, edges: Record<Side, readonly Edge[]>) {
+/**
+ * Score every distinct plan for the fighter to move. Plans that can't come
+ * within `margin` of the best one only get an upper bound (they'd never be
+ * picked anyway), which lets the search skip most of the work.
+ */
+export function scorePlans(b: Board, brain: Brain, edges: Record<Side, readonly Edge[]>, margin = Infinity) {
   const s = b.toMove;
-  return legalPlans(b, edges[s], edges[other(s)]).map((plan) => {
-    const t = playTurn(b, plan, edges[s], edges[other(s)]);
-    const v = t.outcome.over ? evaluate(t.after, s) : -search(t.after, brain.depth - 1, -Infinity, Infinity, edges);
+  const kids = turnResults(b, edges[s], edges[other(s)]);
+  kids.sort((x, y) => evaluate(y.after, s) - evaluate(x.after, s));
+  let best = -Infinity;
+  return kids.map(({ plan, after }) => {
+    const floor = Number.isFinite(margin) && best > -Infinity ? best - margin : -Infinity;
+    const v = outcomeOf(after).over ? evaluate(after, s) : -search(after, brain.depth - 1, -Infinity, -floor, edges);
+    if (v > best) best = v;
     return { plan, score: v };
   });
 }
 
 export function choosePlan(b: Board, brain: Brain, edges: Record<Side, readonly Edge[]> = { a: [], b: [] }, rng: () => number = Math.random): Action[] {
-  const scored = scorePlans(b, brain, edges);
+  const styleMax = Math.max(0, ...Object.values(brain.style ?? {}).map((x) => Math.abs(x ?? 0))) * 4;
+  const scored = scorePlans(b, brain, edges, brain.noise * 2 + styleMax + 1);
   let best = scored[0], bestV = -Infinity;
   for (const x of scored) {
     let v = x.score;
@@ -90,6 +107,21 @@ export function choosePlan(b: Board, brain: Brain, edges: Record<Side, readonly 
   }
   return best.plan;
 }
+
+/** Exactly how good one plan is for the fighter to move, looking `depth` turns ahead in all. */
+export function planValue(b: Board, plan: readonly Action[], depth: number, edges: Record<Side, readonly Edge[]>): number {
+  const s = b.toMove;
+  const t = playTurn(b, plan, edges[s], edges[other(s)]);
+  return t.outcome.over ? evaluate(t.after, s) : -search(t.after, depth - 1, -Infinity, Infinity, edges);
+}
+
+/** The value of the best plan, and that plan. Fast: other plans only get bounds. */
+export function bestPlan(b: Board, depth: number, edges: Record<Side, readonly Edge[]>) {
+  const scored = scorePlans(b, { depth, noise: 0 }, edges, 0.0001);
+  return scored.reduce((x, y) => (y.score > x.score ? y : x));
+}
+
+export const isWinScore = (v: number) => v > WIN / 2;
 
 /** A fighter who doesn't think at all. */
 export function randomPlan(b: Board, edges: Record<Side, readonly Edge[]> = { a: [], b: [] }, rng: () => number = Math.random): Action[] {
@@ -117,3 +149,21 @@ function pick(b: Board, prefs: Action[][]): Action[] {
 
 export const usesStamina = (a: Action) => ACTION_INFO[a].cost > 0;
 export { RING };
+
+/**
+ * Where to set the one trap, if anywhere: on the first action of the reply
+ * the other fighter would most like to make from here, when that reply would
+ * hurt. `after` is the board once my turn is over (their move).
+ */
+export function pickTrap(after: Board, edges: Record<Side, readonly Edge[]>, me: Side): Action | null {
+  if (after[me].trapUsed || outcomeOf(after).over) return null;
+  const them = other(me);
+  let best: { plan: Action[]; hurt: number } | null = null;
+  for (const k of turnResults(after, edges[them], edges[me])) {
+    const hurt = after[me].hp - k.after[me].hp;
+    if (!best || hurt > best.hurt) best = { plan: k.plan, hurt };
+  }
+  if (!best || best.hurt < 15) return null;
+  const first = best.plan.find((a) => a !== "surge")!;
+  return TRAPPABLE.includes(first) ? first : null;
+}

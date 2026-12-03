@@ -7,6 +7,8 @@ import { emailConfigured } from "@/lib/notify/email";
 import { PushToggle } from "@/components/push-toggle";
 import { InstallButton } from "@/components/install-button";
 import { getT } from "@/lib/i18n/server";
+import { STYLE_KEYS, STYLES, type Style } from "@/lib/game/engine";
+import type { Key } from "@/lib/i18n/dict";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -39,6 +41,28 @@ export default async function Settings() {
                   <FighterAvatar handle={me.handle} face={f} size={56} />
                 </span>
                 <span className="sr-only">{t("set.faceN", { n: f + 1 })}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="card-game p-4">
+          <legend className="sr-only">{t("style.title")}</legend>
+          <h2 className="game text-lg" aria-hidden>{t("style.title")}</h2>
+          <p className="text-sm font-medium text-muted">{t("style.hint")}</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {[...STYLE_KEYS, ""].map((s) => (
+              <label key={s || "none"} className="cursor-pointer">
+                <input type="radio" name="style" value={s} defaultChecked={(me.style ?? "") === s} className="peer sr-only" />
+                <span className="block h-full rounded-xl border-[3px] border-ink/20 p-3 peer-checked:border-ink peer-checked:bg-volt peer-focus-visible:outline peer-focus-visible:outline-2">
+                  <span className="game block">{t((s ? `style.${s}` : "style.none") as Key)}</span>
+                  {s ? (
+                    <>
+                      <span className="block text-sm font-medium">{t(`style.blurb.${s}` as Key)}</span>
+                      <span className="mt-1 block text-xs font-bold text-bruise">{t("style.signature", { a: t(`act.${STYLES[s as Style].signature}` as Key) })}</span>
+                    </>
+                  ) : null}
+                </span>
               </label>
             ))}
           </div>

@@ -2,7 +2,8 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightRound, Profile } from "@/lib/types";
 import { GHOST_MIN_SAMPLES, buildGhostModel, ghostPlan, housePlan, isHouseStyle, seededRng, type GhostModel, type GhostSample } from "./bots";
-import { edgesFor, isMove, type Action, type Board } from "./engine";
+import { isMove, type Action, type Board } from "./engine";
+import { fightEdges } from "./board";
 
 /**
  * Builds a player's ghost from the rounds they actually played: live fights,
@@ -79,7 +80,7 @@ export async function ghostIsReady(userId: string) {
 
 /** What side B does this turn in a house or ghost fight. Deterministic per fight and turn. */
 export async function botPlanFor(fight: Fight, opponent: Profile, board: Board): Promise<Action[]> {
-  const edges = { a: edgesFor(fight.a_skills, fight.rule_key), b: edgesFor(fight.b_skills, fight.rule_key) };
+  const edges = fightEdges(fight);
   const rng = seededRng(`${fight.id}:${fight.current_round}`);
   if (fight.mode === "ghost") {
     const db = createAdminClient();

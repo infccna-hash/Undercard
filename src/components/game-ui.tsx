@@ -191,6 +191,11 @@ export const MOVE_COLOR: Record<Move, string> = {
   advance: "#e9eef7",
   retreat: "#e9eef7",
   rest: "#bfe9ff",
+  long_jab: "#4fb3ff",
+  throw: "#a274ff",
+  parry: "#2fd07a",
+  charge: "#ff5a36",
+  surge: "#ffd21f",
 };
 
 export function MoveIcon({ move, size = 28, className = "" }: { move: Move | "stumble" | "wait"; size?: number; className?: string }) {

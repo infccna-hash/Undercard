@@ -19,5 +19,10 @@ export function narrateIn(t: T, s: { action: Action; damage: number; tags: reado
     case "strike": return has("guarded") ? t("nar.strike.guard", v) : t("nar.strike", v) + comboLine;
     case "heavy": return has("guarded") ? t("nar.heavy.guard", v) : t("nar.heavy", v) + comboLine;
     case "grapple": return t(has("guard_broken") ? "nar.grapple.break" : "nar.grapple", v) + comboLine;
+    case "long_jab": return t(has("guarded") || has("parried") ? "nar.long_jab.guard" : "nar.long_jab", v);
+    case "throw": return t("nar.throw", v);
+    case "parry": return t("nar.parry", v);
+    case "charge": return t(has("guarded") || has("parried") ? "nar.charge.guard" : "nar.charge", v);
+    case "surge": return t("nar.surge", v);
   }
 }

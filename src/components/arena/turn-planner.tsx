@@ -3,11 +3,16 @@
 import { useActionState, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { lockIn } from "@/app/actions/fights";
+import type { ActionState } from "@/lib/types";
 import { sfx } from "@/lib/audio/sound";
 import { Bolt, MOVE_COLOR, MoveIcon } from "@/components/game-ui";
 import { Arena, type ArenaFighter, type ArenaProps } from "@/components/arena/arena";
 import {
-  ACTIONS,
+  BASIC_ACTIONS,
+  SIGNATURES,
+  STYLES,
+  STYLE_KEYS,
+  TRAPPABLE,
   ACTION_INFO,
   NAMED_COMBOS,
   actionsThisTurn,
@@ -64,6 +69,10 @@ interface PlannerProps {
   me: ArenaFighter;
   them: ArenaFighter;
   discovered: string[];
+  /** Where the form goes. Fights by default; the daily puzzle has its own. */
+  submit?: (state: ActionState, form: FormData) => Promise<ActionState>;
+  /** Offer the one trap (not in puzzles). */
+  traps?: boolean;
 }
 
 /**
@@ -83,9 +92,11 @@ function TurnPlanner({
   plan,
   setPlan,
   coach,
+  submit = lockIn,
+  traps = true,
 }: PlannerProps & { plan: Action[]; setPlan: (f: (p: Action[]) => Action[]) => void; coach: boolean }) {
   const t = useT();
-  const [state, action] = useActionState(lockIn, null);
+  const [state, action] = useActionState(submit, null);
   const max = actionsThisTurn(board);
   const other: Side = side === "a" ? "b" : "a";
 
@@ -101,7 +112,13 @@ function TurnPlanner({
     return { steps: out, cur: b };
   }, [board, plan, edgesMe, edgesThem]);
 
-  const done = plan.length >= max || plan.some((p) => ACTION_INFO[p].endsTurn) || cur[other].hp <= 0;
+  const used = plan.filter((p) => p !== "surge").length;
+  const surged = plan.includes("surge");
+  const done = used >= max + (surged ? 1 : 0) || plan.some((p) => ACTION_INFO[p].endsTurn) || cur[other].hp <= 0;
+  const myStyle = STYLE_KEYS.find((k) => edgesMe.includes(k)) ?? null;
+  const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), "surge"];
+  const [trap, setTrap] = useState<string>("");
+  const canTrap = traps && !board[side].trapUsed;
 
   // The most they could hit you for on their next turn, from where your plan leaves you.
   const threat = useMemo(() => {
@@ -127,6 +144,7 @@ function TurnPlanner({
     <form action={action} aria-labelledby="plan-heading">
       <input type="hidden" name="fight_id" value={fightId} />
       {plan.map((p, i) => <input key={i} type="hidden" name="beat" value={p} />)}
+      {trap ? <input type="hidden" name="trap" value={trap} /> : null}
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-ink px-3 py-1.5 sm:px-4">
         <h2 id="plan-heading" className="game text-base text-volt">{t("plan.yourMove")}</h2>
@@ -146,8 +164,8 @@ function TurnPlanner({
       ) : null}
 
       {/* actions */}
-      <div className="grid grid-cols-5 gap-1.5 p-2 sm:gap-2 sm:p-3 lg:grid-cols-9">
-        {ACTIONS.map((a) => {
+      <div className={`grid grid-cols-4 gap-1.5 p-2 sm:grid-cols-6 sm:gap-2 sm:p-3 ${shown.length > 10 ? "lg:grid-cols-11" : "lg:grid-cols-10"}`}>
+        {shown.map((a) => {
           const why = done ? "turn_over" : whyNot(cur, a, edgesMe, plan);
           const preview = !why ? applyAction(cur, a, edgesMe, edgesThem, plan) : null;
           const cost = costOf(a, edgesMe);
@@ -174,6 +192,27 @@ function TurnPlanner({
           );
         })}
       </div>
+
+      {/* the trap: secret, once per fight; the warning when theirs is armed */}
+      {board[other].trap || canTrap ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+          {board[other].trap ? (
+            <span className="rounded-md border-2 border-ink bg-p2-soft px-2 py-0.5 font-bold">{t("trap.theirs", { name: them.name })}</span>
+          ) : null}
+          {canTrap ? (
+            <label className="flex flex-wrap items-center gap-2">
+              <span>{t("trap.set")}</span>
+              <select value={trap} onChange={(e) => setTrap(e.target.value)} className="field w-auto py-1 text-xs sm:text-sm">
+                <option value="">{t("trap.none")}</option>
+                {TRAPPABLE.filter((a) => !(SIGNATURES as readonly string[]).includes(a) || edgesThem.includes(STYLE_KEYS.find((k) => STYLES[k].signature === a)!)).map((a) => (
+                  <option key={a} value={a}>{label(t, a)}</option>
+                ))}
+              </select>
+              <span className="text-muted">{t("trap.hint")}</span>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* what the plan does, and commit */}
       <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t-2 border-dashed border-ink/20 bg-card px-3 py-2 sm:static sm:flex-row sm:items-center sm:px-4">
@@ -223,15 +262,20 @@ function shortEffect(t: T, s: Step): string {
   if (s.action === "grapple") return t("eff.ties");
   if (s.action === "block") return t("eff.cover");
   if (s.action === "rest") return t("eff.breath");
+  if (s.action === "parry") return t("eff.parry");
+  if (s.action === "surge") return t("eff.surge");
   if (s.action === "advance") return t("eff.closer");
   if (s.action === "retreat") return t("eff.away");
-  return s.tags.some((x) => x.kind === "guarded") ? t("eff.dmg", { n: 0 }) : "";
+  if (has("parried")) return t("bit.parried");
+  return has("guarded") ? t("eff.dmg", { n: 0 }) : "";
 }
 
 function effectText(t: T, s: Step): string {
   const has = (k: string) => s.tags.some((x) => x.kind === k);
   const bits: string[] = [];
-  if (s.damage || ["strike", "heavy", "grapple"].includes(s.action)) bits.push(t("bit.damage", { n: s.damage }));
+  if (s.damage || ["strike", "heavy", "grapple", "long_jab", "throw", "charge"].includes(s.action)) bits.push(t("bit.damage", { n: s.damage }));
+  if (has("trapped")) return `(${t("bit.trapped")})`;
+  if (has("parried")) bits.push(t("bit.parried"));
   if (has("guarded")) bits.push(t("bit.guard"));
   if (has("ropes")) bits.push(t("bit.ropes"));
   if (has("open")) bits.push(t("bit.open"));
@@ -242,6 +286,8 @@ function effectText(t: T, s: Step): string {
   if (s.action === "heavy") bits.push(t("bit.leavesOpen"));
   if (has("tied")) bits.push(t("bit.tied"));
   if (has("drained")) bits.push(t("bit.drained"));
+  if (has("swapped")) bits.push(t("bit.swapped"));
+  if (has("momentum")) bits.push(t("bit.momentum"));
   return bits.length ? `(${bits.join(t.locale === "ar" ? "، " : ", ")})` : "";
 }
 

@@ -1,4 +1,4 @@
-import { ACTION_INFO, onRopes, other, type Board, type Side } from "./ring.ts";
+import { ACTION_INFO, RING, onRopes, other, type Board, type Side } from "./ring.ts";
 import type { Key } from "@/lib/i18n/dict";
 
 /**
@@ -8,7 +8,10 @@ import type { Key } from "@/lib/i18n/dict";
 export function coachTip(b: Board, side: Side): Key {
   const me = b[side], them = b[other(side)];
   const d = Math.abs(me.pos - them.pos);
+  if (them.trap) return "coach.trap";
   if (me.counter) return "coach.counter";
+  if (me.momentum >= RING.maxMomentum) return "coach.surge";
+  if (them.parry && d <= 2) return "coach.parry";
   if (them.open && d <= 2) return "coach.open";
   if (onRopes(me) && d === 1) return "coach.meRopes";
   if (them.guard && d === 1) return "coach.guardClose";

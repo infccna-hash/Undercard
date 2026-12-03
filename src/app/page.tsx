@@ -4,7 +4,7 @@ import { getViewer } from "@/lib/auth";
 import { FighterAvatar, MoveToken } from "@/components/game-ui";
 import { HealthBar } from "@/components/health-bar";
 import { MoveCard } from "@/components/move-card";
-import { MOVES } from "@/lib/game/engine";
+import { ACTION_INFO, BASIC_ACTIONS, STYLES, STYLE_KEYS } from "@/lib/game/engine";
 
 export default async function Home() {
   const { user } = await getViewer();
@@ -17,7 +17,7 @@ export default async function Home() {
           <p className="chip mb-5 bg-volt px-3 py-1 text-sm">Invite-only fight club</p>
           <h1 className="display-pop text-[clamp(2.6rem,11.5vw,5.25rem)] lg:text-[clamp(3rem,6vw,5.25rem)]">Undercard</h1>
           <p className="mt-6 max-w-md text-xl font-medium leading-snug">
-            Fight your friends one move at a time, like chess with fists. Nothing hidden, no dice: you see the whole ring, and the better plan wins.
+            Fight your friends one move at a time, like chess with fists. No dice, no luck: you see the whole ring, and the better plan wins.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/login?mode=signup" className="btn px-6 py-3.5 text-lg">Start fighting</Link>
@@ -68,10 +68,30 @@ export default async function Home() {
           ropes, set up a counter. Every action shows you exactly what it will do before you commit. Then they answer.
         </p>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
-          {MOVES.map((m) => (
+          {BASIC_ACTIONS.map((m) => (
             <MoveCard key={m} move={m} compact />
           ))}
         </div>
+      </section>
+
+      <section aria-labelledby="styles">
+        <h2 id="styles" className="panel">Pick a style</h2>
+        <p className="mb-6 max-w-xl text-lg font-medium">
+          Each style adds one signature move to your hand. Build momentum to surge for an extra action, and once a fight, set a secret trap for the move you think
+          they&apos;ll make.
+        </p>
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {STYLE_KEYS.map((k) => (
+            <li key={k} className="card-game flex items-start gap-3 p-4">
+              <MoveToken move={STYLES[k].signature} size={40} />
+              <div className="min-w-0">
+                <p className="game text-lg">{STYLES[k].label}</p>
+                <p className="text-sm font-bold text-bruise">{ACTION_INFO[STYLES[k].signature].label}</p>
+                <p className="text-sm font-medium">{STYLES[k].blurb}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section aria-labelledby="how" className="grid gap-5 md:grid-cols-3">

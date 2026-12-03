@@ -221,12 +221,12 @@ describe("named combos", () => {
 describe("skills are trade-offs", () => {
   it("quick jab: cheaper and lighter", () => {
     expect(costOf("strike", ["quick_jab"])).toBe(1);
-    expect(applyAction(beginTurn(at(2, 3), ["quick_jab"]), "strike", ["quick_jab"]).damage).toBe(6);
+    expect(applyAction(beginTurn(at(2, 3), ["quick_jab"]), "strike", ["quick_jab"]).damage).toBe(5);
   });
-  it("heavy hands and clinch master: harder and dearer", () => {
-    expect(costOf("heavy", ["heavy_hands"])).toBe(5);
-    expect(applyAction(beginTurn(at(2, 3)), "heavy", ["heavy_hands"]).damage).toBe(24);
-    expect(costOf("grapple", ["clinch_master"])).toBe(4);
+  it("heavy hands and clinch master: harder, same price", () => {
+    expect(costOf("heavy", ["heavy_hands"])).toBe(4);
+    expect(applyAction(beginTurn(at(2, 3)), "heavy", ["heavy_hands"]).damage).toBe(23);
+    expect(costOf("grapple", ["clinch_master"])).toBe(3);
     expect(applyAction(beginTurn(at(2, 3)), "grapple", ["clinch_master"]).damage).toBe(10);
   });
   it("iron guard: a tighter guard that no longer gives stamina back", () => {
@@ -236,9 +236,9 @@ describe("skills are trade-offs", () => {
     const covered = applyAction(beginTurn(at(2, 4, { stamina: 5 })), "block", ["iron_guard"]);
     expect(covered.after.a.stamina).toBe(5 + RING.regen);
   });
-  it("finisher: +4 at 30% or less, 1 less before that", () => {
+  it("finisher: +3 at 30% or less, 1 less before that", () => {
     expect(applyAction(beginTurn(at(2, 3)), "strike", ["finisher"]).damage).toBe(7);
-    expect(applyAction(beginTurn(at(2, 3, {}, { hp: 30 })), "strike", ["finisher"]).damage).toBe(12);
+    expect(applyAction(beginTurn(at(2, 3, {}, { hp: 30 })), "strike", ["finisher"]).damage).toBe(11);
   });
   it("slippery and ring general", () => {
     expect(costOf("retreat", ["slippery"])).toBe(0);
@@ -257,5 +257,88 @@ describe("weekly rules", () => {
     expect(applyAction(g, "heavy", [], ["iron_week"]).damage).toBe(2);
     expect(playTurn(at(4, 5), ["shove", "strike"], ["ropes_week"]).steps[1].damage).toBe(8 + 2 * RING.ropesBonus);
     expect(costOf("retreat", ["footwork_week"])).toBe(0);
+  });
+});
+
+describe("fighting styles", () => {
+  it("each signature belongs to its style only", () => {
+    const b = beginTurn(at(2, 5));
+    expect(whyNot(b, "long_jab")).toBe("not_your_style");
+    expect(whyNot(b, "long_jab", ["outfighter"])).toBeNull();
+    expect(whyNot(b, "charge", ["brawler"])).toBeNull();
+    expect(whyNot(beginTurn(at(2, 3)), "charge", ["brawler"])).toBe("too_close");
+    expect(whyNot(beginTurn(at(1, 5)), "long_jab", ["outfighter"])).toBe("reach");
+  });
+
+  it("long jab hits from three squares", () => {
+    expect(applyAction(beginTurn(at(2, 5)), "long_jab", ["outfighter"]).damage).toBe(6);
+  });
+
+  it("charge rushes in next to them and hits", () => {
+    const s = applyAction(beginTurn(at(1, 4)), "charge", ["brawler"]);
+    expect(s.after.a.pos).toBe(3);
+    expect(s.damage).toBe(12);
+  });
+
+  it("throw goes through the guard and swaps squares, so the ropes change hands", () => {
+    const s = applyAction(beginTurn(at(0, 1, {}, { guard: true })), "throw", ["wrestler"]);
+    expect([s.after.a.pos, s.after.b.pos]).toEqual([1, 0]);
+    expect(s.after.b.guard).toBe(false);
+    expect(s.damage).toBe(8 + RING.ropesBonus); // they land on your old square: the ropes
+  });
+
+  it("a parry stops strikes cold and earns a counter; a heavy still gets 4 through", () => {
+    const t1 = playTurn(at(2, 3), ["parry"], ["counterpuncher"]);
+    expect(t1.after.a.parry).toBe(true);
+    const t2 = playTurn(t1.after, ["strike"]);
+    expect(t2.steps[0].damage).toBe(0);
+    expect(t2.after.a.counter).toBe(true);
+    const t3 = playTurn(t1.after, ["heavy"]);
+    expect(t3.steps[0].damage).toBe(4);
+  });
+});
+
+describe("momentum", () => {
+  it("builds from big clean hits and from soaking heavies, up to three", () => {
+    const s = applyAction(beginTurn(at(2, 3)), "heavy");
+    expect(s.after.a.momentum).toBe(1);
+    expect(applyAction(beginTurn(at(2, 3, {}, { guard: true })), "heavy").after.b.momentum).toBe(1);
+    expect(applyAction(beginTurn(at(2, 3, { momentum: 3 })), "heavy").after.a.momentum).toBe(3);
+  });
+
+  it("a full meter buys a surge: one extra action this turn", () => {
+    const b = at(2, 3, { momentum: 3 });
+    expect(whyNot(beginTurn(at(2, 3)), "surge")).toBe("momentum");
+    const t = playTurn(b, ["strike", "surge", "strike", "heavy"]);
+    expect(t.steps.map((s) => s.action)).toEqual(["strike", "surge", "strike", "heavy"]);
+    expect(t.after.a.momentum).toBe(1); // spent to zero; only the heavy (12+) builds it back
+  });
+});
+
+describe("the trap", () => {
+  it("springs on exactly the action it was set for: nothing happens, it hurts, the turn ends", () => {
+    const t1 = playTurn(at(2, 3), ["block"], [], [], { setTrap: "grapple" });
+    expect(t1.after.a.trap).toBe(true);
+    expect(t1.after.a.trapUsed).toBe(true);
+    const t2 = playTurn(t1.after, ["grapple", "heavy"], [], [], { theirTrap: "grapple" });
+    expect(t2.steps).toHaveLength(1);
+    expect(t2.steps[0].tags.map((x) => x.kind)).toEqual(["trapped"]);
+    expect(t2.steps[0].selfDamage).toBe(RING.trapDamage);
+    expect(t2.after.b.hp).toBe(100 - RING.trapDamage);
+    expect(t2.after.a.trap).toBe(false);
+  });
+
+  it("does nothing to anything else, and is gone after their turn", () => {
+    const t1 = playTurn(at(2, 3), ["block"], [], [], { setTrap: "grapple" });
+    const t2 = playTurn(t1.after, ["shove"], [], [], { theirTrap: "grapple" });
+    expect(t2.steps[0].tags.some((x) => x.kind === "trapped")).toBe(false);
+    expect(t2.after.a.trap).toBe(false);
+  });
+
+  it("one per fight, and not for covering up", () => {
+    const t1 = playTurn(at(2, 3), ["block"], [], [], { setTrap: "grapple" });
+    const t2 = playTurn(t1.after, ["block"]);
+    expect(() => playTurn(t2.after, ["block"], [], [], { setTrap: "strike" })).toThrow();
+    expect(() => playTurn(at(2, 3), ["block"], [], [], { setTrap: "block" })).toThrow();
   });
 });

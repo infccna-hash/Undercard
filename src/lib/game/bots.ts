@@ -8,7 +8,7 @@
  *
  * Pure and deterministic given an rng, so it's testable (bots.test.ts).
  */
-import { ACTIONS, ACTION_INFO, type Action, type Board, type Edge, type Side } from "./ring.ts";
+import { ACTIONS, ACTION_INFO, type Action, type Board, type Edge, type Side, type Style as Style_ } from "./ring.ts";
 import { choosePlan, type Brain, type Style } from "./ring-ai.ts";
 
 export type Rng = () => number;
@@ -32,6 +32,21 @@ export const HOUSE_BRAINS: Record<HouseStyle, Brain> = {
   adaptive: { depth: 3, noise: 3 },
   keeper: { depth: 3, noise: 0.5 },
 };
+
+/** The fighting style each house fighter brings. Coin Flip and Mirror Man fight without one. */
+export const HOUSE_FIGHTING_STYLE: Partial<Record<HouseStyle, Style_>> = {
+  haymaker: "brawler",
+  clinch: "wrestler",
+  liar: "outfighter",
+  counter: "counterpuncher",
+  wall: "counterpuncher",
+  adaptive: "outfighter",
+  keeper: "counterpuncher",
+};
+
+export function houseStyleOf(p: { house_style?: string | null }): Style_ | null {
+  return isHouseStyle(p.house_style) ? (HOUSE_FIGHTING_STYLE[p.house_style] ?? null) : null;
+}
 
 export function housePlan(style: HouseStyle, b: Board, edges: Record<Side, readonly Edge[]>, rng: Rng): Action[] {
   return choosePlan(b, HOUSE_BRAINS[style], edges, rng);

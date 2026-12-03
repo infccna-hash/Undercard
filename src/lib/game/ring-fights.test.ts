@@ -99,7 +99,7 @@ describe("the ring in fights", () => {
     const f = await playOutAs(h, s.fightId!, me);
     expect(f.status).toBe("finished");
     const theirs = await h.sql<{ beats: string[] }>(`select beats from fight_moves where fight_id = $1 and fighter_id <> $2`, [s.fightId, me.id]);
-    expect(theirs.every((m) => m.beats.length >= 1 && m.beats.length <= 2)).toBe(true);
+    expect(theirs.every((m) => m.beats.length >= 1 && m.beats.length <= 3)).toBe(true);
   });
 
   it("goes the distance: after the last turn the judges decide", async () => {

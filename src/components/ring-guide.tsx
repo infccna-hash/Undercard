@@ -35,7 +35,15 @@ export async function RingGuide({ compact = false }: { compact?: boolean }) {
           On the ropes: hits land +{RING.ropesBonus}. Open (just threw a heavy): the next hit lands +{RING.openBonus}. Second hit in one turn: +{RING.flowBonus}.
           A counter (soak a heavy with your guard) makes your next hit land {Math.round(RING.counterShare * 100)}% harder.
         </p>
-        <p>After {RULES.maxTurns} turns, the judges go on health left. Nothing is hidden and nothing is random: the better plan wins.</p>
+        <p>
+          Your fighting style adds one signature move, marked above. Land a hit of {RING.momentumHit}+ (or soak a heavy, or catch a shot on a parry) for a point of
+          momentum; at {RING.maxMomentum}, Surge buys one extra action.
+        </p>
+        <p>
+          Once a fight, you can set a trap for one action at the end of your turn. If their next turn includes it, that action does nothing, they take {RING.trapDamage} and their
+          turn ends. They see that a trap is set, never what for.
+        </p>
+        <p>After {RULES.maxTurns} turns, the judges go on health left. Nothing is random: apart from the one trap, nothing is hidden, and the better plan wins.</p>
       </div>
     </div>
   );

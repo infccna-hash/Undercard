@@ -11,6 +11,7 @@ const NAV = [
   { href: "/dashboard", label: "nav.fights" },
   { href: "/fighters", label: "nav.fighters" },
   { href: "/gym", label: "nav.gym" },
+  { href: "/puzzle", label: "nav.puzzle" },
   { href: "/intel", label: "nav.intel" },
   { href: "/lore", label: "nav.lore" },
   { href: "/loadout", label: "nav.loadout" },

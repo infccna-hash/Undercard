@@ -6,6 +6,7 @@
  * Tests: engine.test.ts, ring.test.ts
  */
 import {
+  isStyle,
   ACTIONS,
   ACTION_INFO,
   NAMED_COMBOS,
@@ -66,13 +67,13 @@ export const MAX_EQUIPPED = 2;
 
 export const SKILL_INFO: Record<Skill, { label: string; blurb: string; teacher: string }> = {
   iron_guard: { label: "Iron guard", blurb: "Your guard takes 2 more off every hit, but covering up no longer gives you stamina back.", teacher: "the_wall" },
-  heavy_hands: { label: "Heavy hands", blurb: "Your heavy lands for 4 more, and costs 1 more stamina.", teacher: "haymaker" },
-  clinch_master: { label: "Clinch master", blurb: "Your grapple lands for 3 more, and costs 1 more stamina.", teacher: "clinch_king" },
+  heavy_hands: { label: "Heavy hands", blurb: "Your heavy lands for 3 more.", teacher: "haymaker" },
+  clinch_master: { label: "Clinch master", blurb: "Your grapple lands for 3 more.", teacher: "clinch_king" },
   slippery: { label: "Slippery", blurb: "Stepping back costs you nothing.", teacher: "the_liar" },
-  quick_jab: { label: "Quick jab", blurb: "Your strike costs 1 stamina instead of 2, but lands for 2 less.", teacher: "coin_flip" },
+  quick_jab: { label: "Quick jab", blurb: "Your strike costs 1 stamina instead of 2, but lands for 3 less.", teacher: "coin_flip" },
   ring_general: { label: "Ring general", blurb: "Your counters hit twice as hard: +100% instead of +50%.", teacher: "old_timer" },
   thick_skin: { label: "Thick skin", blurb: "Your first bruise costs you no health.", teacher: "mirror_man" },
-  finisher: { label: "Finisher", blurb: "+4 on every hit once they're at 30% health or less, but 1 less before that.", teacher: "counterpunch" },
+  finisher: { label: "Finisher", blurb: "+3 on every hit once they're at 30% health or less, but 1 less before that.", teacher: "counterpunch" },
 };
 
 /* ------------------------------------------------------------------ */
@@ -104,8 +105,9 @@ export function loadout(skills: readonly string[] | null | undefined): Skill[] {
 }
 
 /** A fighter's skills plus the fight's weekly rule, ready for the ring. */
-export function edgesFor(skills: readonly string[] | null | undefined, rule: string | null | undefined): Edge[] {
+export function edgesFor(skills: readonly string[] | null | undefined, rule: string | null | undefined, style?: string | null): Edge[] {
   const sk: Edge[] = loadout(skills);
+  if (isStyle(style)) sk.push(style);
   return isRuleKey(rule) && rule !== "standard" ? [...sk, rule] : sk;
 }
 

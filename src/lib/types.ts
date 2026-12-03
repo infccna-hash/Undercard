@@ -22,6 +22,7 @@ export interface Profile {
   equipped_skills: string[];
   last_seen_at: string | null;
   avatar_style: number;
+  style: string | null;
   email_opt_in: boolean;
   locale: "en" | "fr" | "ar";
   vow: string | null;
@@ -107,6 +108,8 @@ export interface Fight {
   rule_key: string | null;
   grudge_id: string | null;
   board: unknown;
+  a_style: string | null;
+  b_style: string | null;
   created_at: string;
   accepted_at: string | null;
   last_action_at: string;

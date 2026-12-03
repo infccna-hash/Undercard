@@ -2,6 +2,9 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
 import { botPlanFor, ghostIsReady } from "./opponents";
+import { pickTrap } from "./ring-ai";
+import { houseStyleOf } from "./bots";
+import { fightEdges } from "./board";
 import { boardOf } from "./board";
 import { CHALLENGE_EXPIRY_HOURS, SLOW_DOWN, allow, eitherBlocked, liveFightIsRated } from "./safety";
 import { usableSkills } from "./skills";
@@ -25,6 +28,7 @@ import {
   whyNot,
   beginTurn,
   applyAction,
+  TRAPPABLE,
   type Action,
   type Board,
   type FighterState,
@@ -80,6 +84,9 @@ export const WHY_TEXT = {
   pinned: "They're already on the ropes. You can't shove them any further.",
   turn_over: "That's more than this turn allows.",
   no_heavy_twice: "One heavy a turn.",
+  not_your_style: "That's another style's move.",
+  momentum: "You need a full momentum meter to surge.",
+  too_close: "You're too close to charge.",
 } as const;
 
 export function sideOf(f: Fight, userId: string): "a" | "b" | null {
@@ -170,6 +177,8 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
       status: "active",
       a_skills: skA,
       b_skills: skB,
+      a_style: challenger.style,
+      b_style: user.style,
       rule_key: currentRule(),
       current_round: 1,
       // Farming guard: the same two fighters only move respect a few times a day.
@@ -207,9 +216,10 @@ export async function closeChallenge(user: Profile, fightId: string, how: "decli
  * Take your turn: one or two actions, played at once. Fighters alternate, and
  * nothing is hidden, so the result is final the moment it's in.
  */
-export async function submitMove(user: Profile, fightId: string, move: string | string[]): Promise<Result> {
+export async function submitMove(user: Profile, fightId: string, move: string | string[], trap?: string | null): Promise<Result> {
   const plan = (Array.isArray(move) ? move : [move]) as string[];
   if (!isPlan(plan)) return fail("Pick one or two actions.");
+  if (trap && !(TRAPPABLE as readonly string[]).includes(trap)) return fail("You can't set a trap for that.");
   const db = createAdminClient();
   const fight = await loadFight(fightId);
   if (!fight) return fail("Fight not found.");
@@ -220,8 +230,10 @@ export async function submitMove(user: Profile, fightId: string, move: string | 
   if (practice && side !== "a") return fail("Your ghost fights this one on its own.");
   const board = boardOf(fight);
   if (board.toMove !== side) return fail("It's not your move. Wait for them.");
-  const why = planProblem(board, plan, edgesFor(side === "a" ? fight.a_skills : fight.b_skills, fight.rule_key), edgesFor(side === "a" ? fight.b_skills : fight.a_skills, fight.rule_key));
+  const edges = fightEdges(fight);
+  const why = planProblem(board, plan, edges[side], edges[side === "a" ? "b" : "a"]);
   if (why) return fail(why);
+  if (trap && board[side].trapUsed) return fail("You've already used your trap this fight.");
 
   const { error } = await db.from("fight_moves").insert({
     fight_id: fight.id,
@@ -232,6 +244,14 @@ export async function submitMove(user: Profile, fightId: string, move: string | 
   });
   if (error?.code === UNIQUE_VIOLATION) return fail("You've already moved this turn.");
   if (error) return fail("Couldn't make your move. Try again.");
+  if (trap) {
+    // Secret: only you can read this row. The board will only say a trap is armed.
+    const { error: trapError } = await db.from("fight_traps").insert({ fight_id: fight.id, side, action: trap, set_on_turn: fight.current_round });
+    if (trapError) {
+      await db.from("fight_moves").delete().eq("fight_id", fight.id).eq("round", fight.current_round).eq("fighter_id", user.id);
+      return fail("You've already used your trap this fight.");
+    }
+  }
 
   await resolveIfReady(fight.id);
   return { ok: true };
@@ -307,6 +327,8 @@ export async function startPracticeFight(
       mode,
       a_skills: skA,
       b_skills: skB,
+      a_style: user.style,
+      b_style: opponent.is_house ? houseStyleOf(opponent) : opponent.style,
       rule_key: currentRule(),
       rated: !recentRated?.length,
       status: "active",
@@ -358,24 +380,36 @@ export async function resolveIfReady(fightId: string, depth = 0): Promise<void> 
     .eq("fighter_id", moverId);
   let plan = ((moves?.[0]?.beats as string[] | null) ?? (moves?.[0] ? [moves[0].move] : null)) as Action[] | null;
 
+  const edges = fightEdges(fight);
+  const [edgesMe, edgesThem] = mover === "a" ? [edges.a, edges.b] : [edges.b, edges.a];
+  const other = mover === "a" ? "b" : "a";
+
   if (!plan && practice && mover === "b") {
     const { data: opp } = await db.from("profiles").select("*").eq("id", fight.opponent_id).single<Profile>();
     if (!opp) return;
     plan = await botPlanFor(fight, opp, board);
     const { error } = await db.from("fight_moves").insert({ fight_id: fight.id, round: turn, fighter_id: opp.id, move: plan[0], beats: plan });
     if (error && error.code !== UNIQUE_VIOLATION) return;
+    // The house sets its trap too, on the answer it expects from you.
+    if (!board.b.trapUsed && opp.house_style !== "random") {
+      const preview = playTurn(board, plan, edgesMe, edgesThem);
+      const trapFor = preview.outcome.over ? null : pickTrap(preview.after, edges, "b");
+      if (trapFor) await db.from("fight_traps").insert({ fight_id: fight.id, side: "b", action: trapFor, set_on_turn: turn });
+    }
   }
   if (!plan) return;
 
-  const edgesA = edgesFor(fight.a_skills, fight.rule_key);
-  const edgesB = edgesFor(fight.b_skills, fight.rule_key);
-  const [edgesMe, edgesThem] = mover === "a" ? [edgesA, edgesB] : [edgesB, edgesA];
+  // Traps: mine if I set one this turn; theirs if they set it at the end of their last turn.
+  const { data: trapRows } = await db.from("fight_traps").select("side, action, set_on_turn").eq("fight_id", fight.id);
+  const traps = (trapRows ?? []) as { side: Side; action: Action; set_on_turn: number }[];
+  const setTrap = traps.find((x) => x.side === mover && x.set_on_turn === turn)?.action ?? null;
+  const theirTrap = board[other].trap ? (traps.find((x) => x.side === other && x.set_on_turn === turn - 1)?.action ?? null) : null;
   if (planProblem(board, plan, edgesMe, edgesThem)) {
     // The board moved on under a stale move (shouldn't happen): drop it so they can move again.
     await db.from("fight_moves").delete().eq("fight_id", fight.id).eq("round", turn).eq("fighter_id", moverId);
     return;
   }
-  const t = playTurn(board, plan, edgesMe, edgesThem);
+  const t = playTurn(board, plan, edgesMe, edgesThem, { setTrap: board[mover].trapUsed ? null : setTrap, theirTrap });
 
   const rounds = t.steps.map((st, i) => ({
     round: board.steps + i + 1,
@@ -384,8 +418,8 @@ export async function resolveIfReady(fightId: string, depth = 0): Promise<void> 
     actor: mover,
     move_a: mover === "a" ? st.action : "wait",
     move_b: mover === "b" ? st.action : "wait",
-    damage_to_a: mover === "b" ? st.damage : 0,
-    damage_to_b: mover === "a" ? st.damage : 0,
+    damage_to_a: mover === "b" ? st.damage : st.selfDamage,
+    damage_to_b: mover === "a" ? st.damage : st.selfDamage,
     bonus_a: 0,
     bonus_b: 0,
     tags: st.tags.map((tag) => ({ ...tag, side: mover })),

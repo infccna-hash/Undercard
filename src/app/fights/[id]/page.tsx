@@ -8,6 +8,9 @@ import { Result } from "@/components/fight-hud";
 import { RingGuide } from "@/components/ring-guide";
 import { Arena, stepsFromRows } from "@/components/arena/arena";
 import { FightStage } from "@/components/arena/turn-planner";
+import { getReview } from "@/lib/game/reviews";
+import { FightReviewPanel } from "@/components/fight-review";
+import type { Key } from "@/lib/i18n/dict";
 import { getT } from "@/lib/i18n/server";
 import { accept, cancel, challenge, decline, forfeit } from "@/app/actions/fights";
 import { sparHouse, towel } from "@/app/actions/daily";
@@ -19,6 +22,7 @@ import { QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/str
 import { requireFighter } from "@/lib/auth";
 import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo, type Side } from "@/lib/game/engine";
 import { boardOf, forfeitAvailableAt } from "@/lib/game/fight-service";
+import { fightEdges } from "@/lib/game/board";
 import { TAUNTS } from "@/lib/game/taunts";
 import { predictTurn, taunt } from "@/app/actions/social";
 import { ShareFight, TurnClock } from "@/components/social-ui";
@@ -95,7 +99,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ghost: `Ghost fight`,
   }[fight.mode];
 
-  const fighterA = { handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a", avatar_style: a.avatar_style };
+  const fighterA = { handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a", avatar_style: a.avatar_style, style: fight.a_style };
   const fighterB = {
           handle: b.handle,
           name: name(b),
@@ -103,6 +107,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           skills: fight.b_skills,
           isYou: mySide === "b",
           avatar_style: b.avatar_style,
+          style: fight.b_style,
           tag: (fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined) as "House" | "Ghost" | undefined,
         };
 
@@ -125,6 +130,11 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ? await supabase.from("fights").select("id", { count: "exact", head: true }).eq("challenger_id", me.id).eq("status", "finished")
     : { count: 99 };
   const coach = fight.mode === "house" && (myFinished ?? 99) < 5;
+  // Your armed trap: only you can read what it's for (RLS on fight_traps).
+  const { data: myTrap } = fight.status === "active" && mySide && board[mySide].trap
+    ? await supabase.from("fight_traps").select("action").eq("fight_id", fight.id).eq("side", mySide).maybeSingle<{ action: string }>()
+    : { data: null };
+  const review = fight.status === "finished" && mySide ? await getReview(fight, me.id).catch(() => null) : null;
   const waitingPanel =
     fight.status !== "active" || !mySide ? null : practice && mySide === "b" ? (
       <div className="px-4 py-3">
@@ -139,6 +149,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             {t("wait.text")} {real ? t("wait.notify") : ""}
           </p>
           {real && forfeitAt.getTime() > Date.now() ? <p className="text-xs font-medium text-muted">{t("wait.forfeitSoon", { time: windowText })}</p> : null}
+          {myTrap ? <p className="mt-1 text-sm font-bold text-bruise">{t("trap.yours", { a: t(`act.${myTrap.action}` as Key) })}</p> : null}
         </div>
         {real && forfeitAt.getTime() <= Date.now() ? (
           <ActionForm action={forfeit}>
@@ -174,8 +185,8 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             fightId: fight.id,
             board,
             side: mySide,
-            edgesMe: edgesFor(mySide === "a" ? fight.a_skills : fight.b_skills, fight.rule_key),
-            edgesThem: edgesFor(mySide === "a" ? fight.b_skills : fight.a_skills, fight.rule_key),
+            edgesMe: fightEdges(fight)[mySide],
+            edgesThem: fightEdges(fight)[mySide === "a" ? "b" : "a"],
             me: mySide === "a" ? fighterA : fighterB,
             them: mySide === "a" ? fighterB : fighterA,
             discovered,
@@ -231,6 +242,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           ) : null}
 
           {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} /> : null}
+          {review ? <FightReviewPanel review={review} t={t} /> : null}
           {foundHere.length ? <PagesFound pages={foundHere} /> : null}
 
           {fight.status === "finished" && mySide ? (

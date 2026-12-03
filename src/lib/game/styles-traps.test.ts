@@ -1,0 +1,158 @@
+/**
+ * Fighting styles, the one secret trap, the post-fight review and the daily
+ * puzzle, through the real services and database.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
+import * as svc from "@/lib/game/fight-service";
+import { closeIn, finishByKo, setBoard } from "@/test/ring-helpers";
+import { RING, newBoard, playTurn } from "@/lib/game/ring";
+import { getReview } from "@/lib/game/reviews";
+import { reviewTurns, grade } from "@/lib/game/review";
+import { forcesWin, makePuzzle } from "@/lib/game/puzzle";
+import { getPuzzle, playPuzzle, solveRow, streakOf, today } from "@/lib/game/daily-puzzle";
+import type { Fight } from "@/lib/types";
+
+let h: Harness;
+beforeEach(async () => {
+  h = await createHarness();
+  globalThis.__harness = h;
+});
+const fight = async (id: string) => (await h.sql<Fight>(`select * from fights where id = $1`, [id]))[0];
+
+async function live(prefix: string, aExtra = {}, bExtra = {}) {
+  const a = await makeFighter(h, `${prefix}_a`, aExtra);
+  const b = await makeFighter(h, `${prefix}_b`, bExtra);
+  const c = await svc.createChallenge(a, b.handle);
+  await svc.acceptChallenge(b, c.fightId!);
+  return { a, b, id: c.fightId! };
+}
+
+describe("fighting styles in fights", () => {
+  it("each fighter's style is fixed when the fight starts, and only they get its signature", async () => {
+    const { a, b, id } = await live("sty", { style: "wrestler" }, { style: "outfighter" });
+    const f = await fight(id);
+    expect([f.a_style, f.b_style]).toEqual(["wrestler", "outfighter"]);
+    await h.sql(`update profiles set style = 'brawler' where id = $1`, [a.id]); // changing later doesn't touch this fight
+    expect((await fight(id)).a_style).toBe("wrestler");
+    await closeIn(h, id, { toMove: "a" });
+    expect(((await svc.submitMove(a, id, "long_jab")) as { error?: string }).error).toMatch(/style/);
+    expect((await svc.submitMove(a, id, "throw")).ok).toBe(true);
+    const after = svc.boardOf(await fight(id));
+    expect([after.a.pos, after.b.pos]).toEqual([3, 2]); // swapped squares
+    void b;
+  });
+});
+
+describe("the one trap", () => {
+  it("springs on the action it was set for: no effect, 8 damage, turn over; only the trapper can read it", async () => {
+    const { a, b, id } = await live("trap");
+    await closeIn(h, id, { toMove: "a" });
+    expect((await svc.submitMove(a, id, ["block"], "strike")).ok).toBe(true);
+    let f = await fight(id);
+    expect(svc.boardOf(f).a.trap).toBe(true);
+    expect((await h.as(a.id).from("fight_traps").select("action")).data).toEqual([{ action: "strike" }]);
+    expect((await h.as(b.id).from("fight_traps").select("action")).data).toEqual([]);
+
+    expect((await svc.submitMove(b, id, ["strike", "heavy"])).ok).toBe(true);
+    f = await fight(id);
+    const board = svc.boardOf(f);
+    expect(f.b_hp).toBe(100 - RING.trapDamage);
+    expect(f.a_hp).toBe(100); // the heavy never happened
+    expect(board.toMove).toBe("a");
+    expect(board.a.trap).toBe(false);
+    expect(board.a.trapUsed).toBe(true);
+  });
+
+  it("a trap that doesn't spring is gone after their turn, and you only get one", async () => {
+    const { a, b, id } = await live("trap2");
+    await closeIn(h, id, { toMove: "a" });
+    await svc.submitMove(a, id, ["block"], "throw");
+    await svc.submitMove(b, id, ["strike"]);
+    let f = await fight(id);
+    expect(svc.boardOf(f).a.trap).toBe(false);
+    expect(f.a_hp).toBeLessThan(100);
+    expect(((await svc.submitMove(a, id, ["block"], "strike")) as { error?: string }).error).toMatch(/already used/);
+    expect(((await svc.submitMove(a, id, ["block"], "block")) as { error?: string }).error).toMatch(/trap/);
+    f = await fight(id);
+    expect(svc.boardOf(f).toMove).toBe("a"); // nothing was played
+  });
+});
+
+describe("post-fight review", () => {
+  it("grades by how much a turn gave away", () => {
+    expect(grade(0, false, false)).toBe("best");
+    expect(grade(10, false, false)).toBe("inaccuracy");
+    expect(grade(50, false, false)).toBe("blunder");
+    expect(grade(5, true, false)).toBe("missed_win");
+  });
+
+  it("a finished fight is reviewed for each fighter once and cached", async () => {
+    const { a, b, id } = await live("rev");
+    await svc.submitMove(a, id, "advance");
+    await svc.submitMove(b, id, ["advance", "strike"]);
+    await finishByKo(h, id, a);
+    const f = await fight(id);
+    expect(f.status).toBe("finished");
+    const r = await getReview(f, a.id);
+    expect(r?.side).toBe("a");
+    expect(r!.turns.length).toBeGreaterThanOrEqual(1);
+    expect(r!.accuracy).toBeGreaterThanOrEqual(0);
+    expect(await h.sql(`select user_id from fight_reviews where fight_id = $1`, [id])).toEqual([{ user_id: a.id }]);
+    expect((await h.as(b.id).from("fight_reviews").select("*")).data).toEqual([]);
+    const outsider = await makeFighter(h, "rev_c");
+    expect(await getReview(f, outsider.id)).toBeNull();
+  });
+
+  it("a knockout you could have had and didn't is a missed win", () => {
+    let b = playTurn({ ...newBoard(100, 100), toMove: "a" }, ["advance"]).after;
+    b = { ...b, toMove: "a", turn: 3, a: { ...b.a, pos: 3 }, b: { ...b.b, pos: 4, hp: 6 } };
+    const r = reviewTurns([{ turn: 3, mover: "a", before: b, plan: ["block"] }], "a", { a: [], b: [] }, 1);
+    expect(r.turns[0].grade).toBe("missed_win");
+    expect(r.turns[0].best.some((x) => x === "strike" || x === "heavy")).toBe(true);
+  });
+});
+
+
+describe("the daily puzzle", () => {
+  it("the same day always gives the same puzzle, and its solution forces a knockout", () => {
+    const p = makePuzzle("2026-12-03")!;
+    expect(p).not.toBeNull();
+    expect(makePuzzle("2026-12-03")).toEqual(p);
+    expect(forcesWin(p.board, p.solution)).toBe(true);
+  }, 20_000);
+
+  it("solve it in two turns for a streak; a wrong turn resets and counts a try", async () => {
+    const me = await makeFighter(h, "puzzler");
+    const day = today();
+    const p = (await getPuzzle(day))!;
+    // A wrong first turn: one that doesn't force it.
+    const { turnResults } = await import("@/lib/game/ring");
+    const wrong = turnResults(p.board).find((k) => !forcesWin(p.board, k.plan))!.plan;
+    expect((await playPuzzle(me, wrong)).ok).toBe(false);
+    expect((await solveRow(me.id))?.attempts).toBe(1);
+
+    const first = await playPuzzle(me, p.solution);
+    expect(first).toMatchObject({ ok: true, stage: "replied" });
+    const row = (await solveRow(me.id))!;
+    // Now find the knockout from where their reply left us.
+    const ko = turnResults(row.progress!.board).find((k) => {
+      const t = playTurn(row.progress!.board, k.plan);
+      return t.outcome.over && t.outcome.winner === p.side;
+    })!.plan;
+    expect(await playPuzzle(me, ko)).toEqual({ ok: true, stage: "solved" });
+    expect((await solveRow(me.id))?.solved_at).toBeTruthy();
+    expect(await streakOf(me.id)).toBe(1);
+    expect((await playPuzzle(me, ko)).ok).toBe(false); // once a day
+  }, 30_000);
+
+  it("streaks count back from today (or yesterday) over solved days only", async () => {
+    const me = await makeFighter(h, "streaky");
+    const d = (n: number) => { const x = new Date(); x.setUTCDate(x.getUTCDate() - n); return today(x); };
+    for (const [n, solved] of [[1, true], [2, true], [3, false], [4, true]] as const) {
+      await h.sql(`insert into puzzle_solves (user_id, day, attempts, solved_at) values ($1, $2, 1, $3)`, [me.id, d(n), solved ? new Date().toISOString() : null]);
+    }
+    expect(await streakOf(me.id)).toBe(2);
+  });
+});
+void setBoard;
