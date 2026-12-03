@@ -25,8 +25,8 @@ export async function SiteHeader() {
     : { count: 0 };
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-4 py-2 sm:flex-nowrap sm:px-6 sm:py-2.5">
-        <div className="flex w-full items-center gap-3 sm:w-auto">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-4 py-2 sm:px-6 sm:py-2.5 lg:flex-nowrap">
+        <div className="flex w-full items-center gap-3 lg:w-auto">
         <Link href={user ? "/dashboard" : "/"} className="group flex items-center gap-2" aria-label="Undercard home">
           <span
             className="game flex size-9 -rotate-6 items-center justify-center rounded-lg border-[3px] border-ink bg-p2 text-lg text-white transition-transform group-hover:rotate-0"
@@ -37,14 +37,14 @@ export async function SiteHeader() {
           </span>
           <span className="game text-2xl leading-none">Undercard</span>
         </Link>
-          <div className="ml-auto flex items-center gap-1.5 sm:ml-2">
+          <div className="ml-auto flex items-center gap-1.5 lg:ml-2">
             {profile ? <InboxBell userId={profile.id} unread={unread ?? 0} /> : null}
             <SoundControls />
           </div>
           {profile ? <PresencePing /> : null}
         </div>
         {profile ? (
-          <nav className="-mx-1 flex w-full flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] sm:mx-0 sm:w-auto sm:gap-1.5 sm:overflow-visible">
+          <nav className="-mx-1 flex w-full flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] lg:mx-0 lg:w-auto lg:gap-1.5 lg:overflow-visible">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className="shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1">
                 {n.label}

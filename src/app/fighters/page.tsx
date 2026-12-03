@@ -1,10 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ActionForm, SubmitButton } from "@/components/action-form";
-import { FighterAvatar, RankBadge } from "@/components/game-ui";
 import { FighterPicker } from "@/components/fighter-picker";
-import { challenge } from "@/app/actions/fights";
-import { quickFight } from "@/app/actions/social";
+import { FighterRow } from "@/components/fighter-row-card";
 import { requireFighter } from "@/lib/auth";
 import { searchFighters, type FighterHit } from "@/lib/game/finder";
 import { isOnline, onlineFighters } from "@/lib/game/presence";
@@ -46,7 +43,7 @@ export default async function Fighters({ searchParams }: { searchParams: Promise
       {around.length ? (
         <section aria-labelledby="around">
           <h2 id="around" className="panel">Around now</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {around.map((p) => (
               <FighterRow key={p.id} p={p as FighterHit} online chapter={chapterOf.get(p.id) ?? null} />
             ))}
@@ -57,7 +54,7 @@ export default async function Fighters({ searchParams }: { searchParams: Promise
       <section aria-labelledby="all">
         <h2 id="all" className="panel">{q ? `Matching “${q}”` : "Most respected"}</h2>
         {results.length ? (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {results.map((p) => (
               <FighterRow key={p.id} p={p} online={isOnline(p, now)} chapter={chapterOf.get(p.id) ?? null} />
             ))}
@@ -69,36 +66,5 @@ export default async function Fighters({ searchParams }: { searchParams: Promise
         )}
       </section>
     </div>
-  );
-}
-
-function FighterRow({ p, online, chapter }: { p: FighterHit; online: boolean; chapter: { name: string; slug: string } | null }) {
-  return (
-    <li className="card-game flex items-center gap-3 p-3">
-      <Link href={`/fighters/${p.handle}`} className="relative shrink-0" aria-label={`${p.display_name ?? p.handle}'s profile`}>
-        <FighterAvatar handle={p.handle} size={52} />
-        {online ? <span title="Around now" className="absolute -bottom-1 -right-1 size-3.5 rounded-full border-2 border-ink" style={{ background: "#12a150" }} /> : null}
-      </Link>
-      <div className="min-w-0 flex-1">
-        <Link href={`/fighters/${p.handle}`} className="game block truncate text-base hover:text-p2">{p.display_name ?? p.handle}</Link>
-        <p className="truncate text-xs font-semibold text-muted">
-          @{p.handle} · {p.wins}–{p.losses}
-          {chapter ? <> · <Link href={`/chapters/${chapter.slug}`} className="underline underline-offset-2">{chapter.name}</Link></> : null}
-        </p>
-        <div className="mt-1"><RankBadge respect={p.respect} size="sm" /></div>
-      </div>
-      <div className="flex shrink-0 flex-col gap-1.5">
-        <ActionForm action={challenge}>
-          <input type="hidden" name="handle" value={p.handle} />
-          <SubmitButton className="w-full px-3 py-1.5 text-sm" pending="…">Challenge</SubmitButton>
-        </ActionForm>
-        {online ? (
-          <ActionForm action={quickFight}>
-            <input type="hidden" name="handle" value={p.handle} />
-            <SubmitButton variant="quiet" className="w-full px-3 py-1 text-xs" pending="…">Quick fight</SubmitButton>
-          </ActionForm>
-        ) : null}
-      </div>
-    </li>
   );
 }

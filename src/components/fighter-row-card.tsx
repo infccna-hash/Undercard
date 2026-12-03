@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { FighterAvatar, RankBadge } from "@/components/game-ui";
+import { challenge } from "@/app/actions/fights";
+import { quickFight } from "@/app/actions/social";
+import type { FighterHit } from "@/lib/game/finder";
+
+/** One fighter in the directory: who they are, and a way to call them out. */
+export function FighterRow({ p, online, chapter }: { p: FighterHit; online: boolean; chapter: { name: string; slug: string } | null }) {
+  return (
+    <li className="card-game flex min-w-0 flex-wrap items-center gap-3 p-3">
+      <Link href={`/fighters/${p.handle}`} className="relative shrink-0" aria-label={`${p.display_name ?? p.handle}'s profile`}>
+        <FighterAvatar handle={p.handle} size={52} />
+        {online ? <span title="Around now" className="absolute -bottom-1 -right-1 size-3.5 rounded-full border-2 border-ink" style={{ background: "#12a150" }} /> : null}
+      </Link>
+      <div className="min-w-0 flex-1">
+        <Link href={`/fighters/${p.handle}`} className="game block truncate text-base hover:text-p2">{p.display_name ?? p.handle}</Link>
+        <p className="truncate text-xs font-semibold text-muted">
+          @{p.handle} · {p.wins}–{p.losses}
+          {chapter ? <> · <Link href={`/chapters/${chapter.slug}`} className="underline underline-offset-2">{chapter.name}</Link></> : null}
+        </p>
+        <div className="mt-1"><RankBadge respect={p.respect} size="sm" /></div>
+      </div>
+      <div className="flex w-full gap-2 lg:w-auto lg:shrink-0 lg:flex-col lg:gap-1.5">
+        <ActionForm action={challenge} className="flex-1 lg:flex-none">
+          <input type="hidden" name="handle" value={p.handle} />
+          <SubmitButton className="w-full px-3 py-1.5 text-sm" pending="…">Challenge</SubmitButton>
+        </ActionForm>
+        {online ? (
+          <ActionForm action={quickFight} className="flex-1 lg:flex-none">
+            <input type="hidden" name="handle" value={p.handle} />
+            <SubmitButton variant="quiet" className="w-full px-3 py-1.5 text-sm lg:py-1 lg:text-xs" pending="…">Quick fight</SubmitButton>
+          </ActionForm>
+        ) : null}
+      </div>
+    </li>
+  );
+}
