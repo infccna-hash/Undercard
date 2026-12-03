@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dramaFor, type Drama } from "@/lib/game/drama";
+import { RingFighter, poseFor } from "./ring-fighter";
 import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
 import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
@@ -247,7 +248,7 @@ export function Arena({
       {/* The ring */}
       <div ref={stageRef} className="relative bg-card pb-11 pt-2" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.07) 1.2px, transparent 1.4px)", backgroundSize: "14px 14px" }}>
         <div key={`shake-${frame}`} className={`relative mx-3 sm:mx-6 ${cur && cur.damage >= 18 ? "a-shake" : ""}`}>
-          <Ring board={show} a={a} b={b} cur={cur} frame={frame} hurt={hurt} ghost={!playing && frame === last ? ghost : null} />
+          <Ring board={show} a={a} b={b} cur={cur} frame={frame} hurt={hurt} ghost={!playing && frame === last ? ghost : null} ended={showKo ? result : null} />
           {cur ? (
             <span
               className="game absolute left-0 top-0 z-10 rounded-lg border-2 border-ink px-2 py-0.5 text-xs text-white sm:text-sm"
@@ -297,13 +298,32 @@ export function Arena({
 }
 
 /** The seven squares, both fighters standing on theirs, with what each of them is carrying. */
-export function Ring({ board, a, b, cur, frame = 0, ghost, hurt }: { board: Board; a: ArenaFighter; b: ArenaFighter; cur?: ArenaStep | null; frame?: number; ghost?: Board | null; hurt?: Side | null }) {
+export function Ring({
+  board,
+  a,
+  b,
+  cur,
+  frame = 0,
+  ghost,
+  hurt,
+  ended,
+}: {
+  board: Board;
+  a: ArenaFighter;
+  b: ArenaFighter;
+  cur?: ArenaStep | null;
+  frame?: number;
+  ghost?: Board | null;
+  hurt?: Side | null;
+  /** The fight is over and the result is showing: the winner celebrates, a knocked-out loser stays down. */
+  ended?: { winner: Side | null; reason: string } | null;
+}) {
   const t = useT();
   const cells = Array.from({ length: RING.squares }, (_, i) => i);
   const pct = (pos: number) => `${((pos + 0.5) / RING.squares) * 100}%`;
   return (
     <div className="relative" dir="ltr">
-      <div className="relative h-24 sm:h-32">
+      <div className="relative h-28 sm:h-36">
         {/* fighters */}
         {(["a", "b"] as const).map((side) => {
           const f = board[side];
@@ -318,13 +338,27 @@ export function Ring({ board, a, b, cur, frame = 0, ghost, hurt }: { board: Boar
               style={{ left: pct(f.pos), ["--recoil" as string]: side === "a" ? "-12px" : "12px", ["--tilt" as string]: side === "a" ? "-4deg" : "4deg" } as React.CSSProperties}
             >
               <StatusChips f={f} side={side} />
-              <div key={`f-${side}-${frame}`} className={`relative origin-bottom scale-[0.68] sm:scale-100 ${anim}`}>
+              <div key={`f-${side}-${frame}`} className={`relative origin-bottom scale-[0.72] sm:scale-100 ${anim}`}>
                 <span className={`block ${who.tag === "Ghost" ? "opacity-60" : ""}`}>
                   <span className={`block ${side === "b" ? "-scale-x-100" : ""}`}>
-                    <FighterAvatar handle={who.handle} face={who.avatar_style} side={side === "a" ? "p1" : "p2"} size={64} />
+                    <RingFighter
+                      handle={who.handle}
+                      face={who.avatar_style}
+                      side={side === "a" ? "p1" : "p2"}
+                      phase={side === "a" ? 0 : 1.1}
+                      pose={poseFor({
+                        acting: !!acting,
+                        action: acting ? cur?.action : null,
+                        hit: !!hit && !ended,
+                        knockedOut: !!ended && ended.reason === "knockout" && ended.winner !== null && ended.winner !== side,
+                        won: !!ended && ended.winner === side,
+                        guard: f.guard,
+                        stamina: f.stamina,
+                        hpShare: f.hp / f.maxHp,
+                      })}
+                    />
                   </span>
                 </span>
-                {f.guard ? <span aria-hidden className={`absolute top-3 ${side === "a" ? "-right-2" : "-left-2"} h-10 w-2 rounded-full border-2 border-ink bg-block`} style={{ background: "#12a150" }} /> : null}
                 {acting && cur ? (
                   <span key={`tok-${frame}`} className={`absolute -top-2 ${side === "a" ? "left-full a-fly-left" : "right-full a-fly-right"}`}>
                     <MoveToken move={cur.action} size={34} />
@@ -345,15 +379,15 @@ export function Ring({ board, a, b, cur, frame = 0, ghost, hurt }: { board: Boar
               .filter((side) => ghost[side].pos !== board[side].pos)
               .map((side) => (
                 <div key={`ghost-${side}`} className="pointer-events-none absolute bottom-0 -translate-x-1/2 opacity-35" style={{ left: pct(ghost[side].pos) }}>
-                  <span className="block origin-bottom scale-[0.68] sm:scale-100"><span className={`block ${side === "b" ? "-scale-x-100" : ""}`}>
-                    <FighterAvatar handle={(side === "a" ? a : b).handle} face={(side === "a" ? a : b).avatar_style} side={side === "a" ? "p1" : "p2"} size={64} />
+                  <span className="block origin-bottom scale-[0.72] sm:scale-100"><span className={`block ${side === "b" ? "-scale-x-100" : ""}`}>
+                    <RingFighter handle={(side === "a" ? a : b).handle} face={(side === "a" ? a : b).avatar_style} side={side === "a" ? "p1" : "p2"} pose="idle" ghost />
                   </span></span>
                 </div>
               ))
           : null}
       </div>
       {/* canvas floor: squares and ropes */}
-      <div className="relative mt-1 flex h-8 overflow-hidden rounded-lg border-[3px] border-ink" aria-hidden>
+      <div className="relative -mt-3 flex h-9 overflow-hidden rounded-lg border-[3px] border-ink" style={{ transform: "perspective(420px) rotateX(42deg)", transformOrigin: "50% 0%", boxShadow: "0 6px 0 #000" }} aria-hidden>
         {cells.map((i) => {
           const rope = i === 0 || i === RING.squares - 1;
           const occupied = board.a.pos === i ? "a" : board.b.pos === i ? "b" : null;

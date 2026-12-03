@@ -253,3 +253,113 @@ body {
 .a-banner { animation: banner-drop 420ms cubic-bezier(0.3, 1.4, 0.5, 1) 250ms both; }
 .a-shake { animation: stage-shake 320ms ease-out 180ms both; }
 .a-ko { animation: ko-slam 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+/* ------------------------------------------------------------------ */
+/* The fighters in the ring (ring-fighter.tsx): hovering, breathing,   */
+/* and a pose for every action. Coordinates are the SVG's own units.   */
+/* ------------------------------------------------------------------ */
+.rf svg * { transform-box: view-box; }
+.rf .rf-body { transform-origin: 50px 110px; }
+.rf .rf-shadow { transform-origin: 50px 119px; }
+.rf .rf-head { transform-origin: 50px 46px; }
+.rf .rf-arm-front { transform-origin: 60px 54px; }
+.rf .rf-arm-back { transform-origin: 41px 54px; }
+.rf .rf-leg-front { transform-origin: 57px 84px; }
+.rf .rf-leg-back { transform-origin: 44px 84px; }
+.rf-ghost { opacity: 0.35; filter: grayscale(0.3); }
+
+/* Hovering: the body floats up and down, the shadow tightens as they rise. */
+@keyframes rf-hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes rf-shadow { 0%, 100% { transform: scale(1); opacity: 0.22; } 50% { transform: scale(0.78); opacity: 0.13; } }
+@keyframes rf-gloves { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-7deg); } }
+@keyframes rf-gloves-b { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(6deg); } }
+@keyframes rf-head-bob { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(3deg) translateY(1px); } }
+@keyframes rf-feet { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-6deg); } }
+@keyframes rf-feet-b { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(7deg); } }
+
+.rf-idle .rf-body, .rf-guard .rf-body, .rf-tired .rf-body, .rf-hurt .rf-body, .rf-win .rf-body { animation: rf-hover 2.4s ease-in-out var(--rf-phase, 0s) infinite; }
+.rf-idle .rf-shadow, .rf-guard .rf-shadow, .rf-tired .rf-shadow, .rf-hurt .rf-shadow, .rf-win .rf-shadow { animation: rf-shadow 2.4s ease-in-out var(--rf-phase, 0s) infinite; }
+.rf-idle .rf-arm-front { animation: rf-gloves 1.2s ease-in-out var(--rf-phase, 0s) infinite; }
+.rf-idle .rf-arm-back { animation: rf-gloves-b 1.2s ease-in-out var(--rf-phase, 0s) infinite; }
+.rf-idle .rf-head { animation: rf-head-bob 2.4s ease-in-out var(--rf-phase, 0s) infinite; }
+.rf-idle .rf-leg-front, .rf-guard .rf-leg-front { animation: rf-feet 2.4s ease-in-out var(--rf-phase, 0s) infinite; }
+.rf-idle .rf-leg-back, .rf-guard .rf-leg-back { animation: rf-feet-b 2.4s ease-in-out var(--rf-phase, 0s) infinite; }
+
+/* Covered up: gloves high in front of the face. */
+.rf-guard .rf-arm-front { transform: rotate(-58deg) translate(-6px, -2px); }
+.rf-guard .rf-arm-back { transform: rotate(-48deg) translate(6px, -6px); }
+.rf-guard .rf-head { transform: translateY(3px); }
+
+/* Tired: slow, heavy breathing, gloves dropping. */
+.rf-tired .rf-body { animation-duration: 3.4s; }
+.rf-tired .rf-arm-front { transform: rotate(28deg); }
+.rf-tired .rf-arm-back { transform: rotate(24deg); }
+.rf-tired .rf-head { transform: rotate(10deg) translateY(3px); }
+
+/* Badly hurt: a wobble on top of the hover. */
+@keyframes rf-wobble { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-5deg); } 70% { transform: rotate(4deg); } }
+.rf-hurt .rf-head { animation: rf-wobble 1.6s ease-in-out infinite; }
+.rf-hurt .rf-arm-front { transform: rotate(18deg); }
+
+/* Actions: one shot each, timed with the replay beat. */
+@keyframes rf-jab { 0% { transform: none; } 35% { transform: translateX(24px) rotate(-6deg); } 60% { transform: translateX(20px); } 100% { transform: none; } }
+@keyframes rf-long-jab { 0% { transform: none; } 35% { transform: translateX(38px) rotate(-8deg); } 60% { transform: translateX(32px); } 100% { transform: none; } }
+@keyframes rf-hook { 0% { transform: none; } 30% { transform: rotate(-35deg) translateX(-6px); } 55% { transform: rotate(14deg) translateX(30px); } 75% { transform: rotate(8deg) translateX(26px); } 100% { transform: none; } }
+@keyframes rf-twist { 0% { transform: none; } 30% { transform: rotate(-8deg); } 55% { transform: rotate(9deg) translateX(6px); } 100% { transform: none; } }
+@keyframes rf-reach { 0% { transform: none; } 40% { transform: translateX(22px) rotate(-14deg); } 70% { transform: translateX(16px) rotate(-10deg); } 100% { transform: none; } }
+@keyframes rf-lean { 0% { transform: none; } 40% { transform: rotate(10deg) translateX(8px); } 100% { transform: none; } }
+@keyframes rf-push { 0% { transform: none; } 25% { transform: translateX(-4px); } 50% { transform: translateX(22px); } 100% { transform: none; } }
+@keyframes rf-poke { 0% { transform: none; } 25% { transform: translateX(10px); } 45% { transform: translateX(2px); } 65% { transform: translateX(14px) rotate(-10deg); } 100% { transform: none; } }
+@keyframes rf-dip { 0% { transform: none; } 30% { transform: translateY(5px) rotate(-5deg); } 60% { transform: translateY(-2px) rotate(4deg); } 100% { transform: none; } }
+@keyframes rf-dash { 0% { transform: none; } 30% { transform: rotate(12deg) translateY(-4px); } 100% { transform: none; } }
+@keyframes rf-hop-back { 0% { transform: none; } 35% { transform: rotate(-10deg) translateY(-12px); } 70% { transform: rotate(-4deg) translateY(2px); } 100% { transform: none; } }
+@keyframes rf-raise { 0% { transform: none; } 40%, 100% { transform: rotate(-58deg) translate(-6px, -2px); } }
+@keyframes rf-raise-b { 0% { transform: none; } 40%, 100% { transform: rotate(-48deg) translate(6px, -6px); } }
+@keyframes rf-parry { 0% { transform: none; } 30% { transform: rotate(-60deg) translateX(6px); } 60% { transform: rotate(-20deg); } 100% { transform: rotate(-30deg); } }
+@keyframes rf-breathe { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(4px) scaleY(0.97); } }
+@keyframes rf-snap { 0% { transform: none; } 20% { transform: rotate(-22deg) translateX(-6px); } 60% { transform: rotate(-10deg); } 100% { transform: none; } }
+@keyframes rf-flash { 0%, 100% { filter: none; } 15% { filter: brightness(1.25) drop-shadow(0 0 5px #ff3341) drop-shadow(0 0 2px #ff3341); } 40% { filter: none; } }
+@keyframes rf-fall { 0% { transform: none; } 30% { transform: rotate(-20deg) translateY(-6px); } 100% { transform: rotate(-84deg) translate(-8px, 14px); } }
+@keyframes rf-cheer { 0%, 100% { transform: rotate(-120deg) translate(-2px, -4px); } 50% { transform: rotate(-135deg) translate(-2px, -8px); } }
+@keyframes rf-aura { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.25); opacity: 0; } }
+@keyframes rf-charge-body { 0% { transform: none; } 35% { transform: rotate(16deg) translateX(10px) translateY(-6px); } 70% { transform: rotate(8deg) translateX(6px); } 100% { transform: none; } }
+
+.rf-strike .rf-arm-front { animation: rf-jab 460ms ease-out 120ms both; }
+.rf-strike .rf-body { animation: rf-twist 520ms ease-out 100ms both; }
+.rf-long_jab .rf-arm-front { animation: rf-long-jab 520ms ease-out 120ms both; }
+.rf-long_jab .rf-body { animation: rf-lean 520ms ease-out 100ms both; }
+.rf-heavy .rf-arm-back { animation: rf-hook 620ms cubic-bezier(0.4, 0, 0.3, 1.3) 60ms both; }
+.rf-heavy .rf-body { animation: rf-twist 640ms ease-out 60ms both; }
+.rf-heavy .rf-arm-front { transform: rotate(-30deg); }
+.rf-charge .rf-body { animation: rf-charge-body 620ms ease-out 40ms both; }
+.rf-charge .rf-arm-back { animation: rf-hook 600ms ease-out 140ms both; }
+.rf-grapple .rf-arm-front, .rf-throw .rf-arm-front { animation: rf-reach 560ms ease-out 100ms both; }
+.rf-grapple .rf-arm-back, .rf-throw .rf-arm-back { animation: rf-reach 560ms ease-out 140ms both; }
+.rf-grapple .rf-body { animation: rf-lean 560ms ease-out 80ms both; }
+.rf-throw .rf-body { animation: rf-hook 680ms ease-out 80ms both; }
+.rf-shove .rf-arm-front, .rf-shove .rf-arm-back { animation: rf-push 520ms ease-out 100ms both; }
+.rf-shove .rf-body { animation: rf-lean 520ms ease-out 80ms both; }
+.rf-feint .rf-arm-front { animation: rf-poke 560ms ease-out 80ms both; }
+.rf-feint .rf-body { animation: rf-dip 560ms ease-out 60ms both; }
+.rf-advance .rf-body { animation: rf-dash 480ms ease-out both; }
+.rf-retreat .rf-body { animation: rf-hop-back 520ms ease-out both; }
+.rf-block .rf-arm-front { animation: rf-raise 360ms ease-out both; }
+.rf-block .rf-arm-back { animation: rf-raise-b 360ms ease-out both; }
+.rf-parry .rf-arm-front { animation: rf-parry 520ms ease-out both; }
+.rf-parry .rf-arm-back { animation: rf-raise-b 360ms ease-out both; }
+.rf-rest .rf-body { animation: rf-breathe 1.4s ease-in-out infinite; }
+.rf-rest .rf-arm-front, .rf-rest .rf-arm-back { transform: rotate(30deg); }
+.rf-surge .rf-aura { transform-origin: 50px 62px; animation: rf-aura 700ms ease-out infinite; }
+.rf-surge .rf-body { animation: rf-hover 600ms ease-in-out infinite; }
+
+.rf-hit .rf-body { animation: rf-snap 460ms ease-out 160ms both; }
+.rf-hit .rf-head { animation: rf-snap 420ms ease-out 170ms both; }
+.rf-hit svg { animation: rf-flash 520ms ease-out 160ms both; }
+.rf-ko .rf-body { animation: rf-fall 900ms cubic-bezier(0.5, 0, 0.8, 0.6) both; }
+.rf-ko .rf-shadow { transform: scale(1.3, 0.9); }
+.rf-win .rf-arm-front { animation: rf-cheer 900ms ease-in-out infinite; }
+.rf-win .rf-arm-back { transform: rotate(-110deg) translate(-2px, -2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rf *, .rf svg { animation: none !important; }
+}

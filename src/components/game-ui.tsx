@@ -18,6 +18,12 @@ const SKIN = ["#f6d2b8", "#eab68d", "#c98b5e", "#9c6642", "#704629", "#f3c6a0"];
 const BAND = ["#ff3341", "#1a8cff", "#ffd21f", "#7a3ff2", "#12a150", "#111111"];
 const HAIR = ["#1b1b1b", "#6b3e1f", "#d9a441", "#b3261e", "#2a4bd7", "#f2f2f2"];
 
+/** The colours a fighter's face is drawn in, so a body can match it. */
+export function fighterColors(handle: string, face?: number | null) {
+  const h = hash(face ? `${handle}:${face}` : handle);
+  return { skin: SKIN[h % SKIN.length], band: BAND[(h >>> 3) % BAND.length] };
+}
+
 export function FighterAvatar({
   handle,
   size = 56,
@@ -26,8 +32,11 @@ export function FighterAvatar({
   scars,
   legend = false,
   face,
+  bare = false,
 }: {
   handle: string;
+  /** Just the head: no card behind it (for the full-body fighter in the ring). */
+  bare?: boolean;
   /** The face the fighter picked (0 = the one their handle gave them). */
   face?: number | null;
   size?: number;
@@ -58,8 +67,12 @@ export function FighterAvatar({
       aria-hidden
       className={`shrink-0 ${className}`}
     >
-      <rect x="2" y="2" width="60" height="60" rx="14" fill={bg} stroke={legend ? "#c99700" : "#000"} strokeWidth={legend ? 4 : 3} />
-      <path d="M2 46 L62 30 L62 50 Q62 62 50 62 L14 62 Q2 62 2 50 Z" fill={ring} opacity="0.35" />
+      {bare ? null : (
+        <>
+          <rect x="2" y="2" width="60" height="60" rx="14" fill={bg} stroke={legend ? "#c99700" : "#000"} strokeWidth={legend ? 4 : 3} />
+          <path d="M2 46 L62 30 L62 50 Q62 62 50 62 L14 62 Q2 62 2 50 Z" fill={ring} opacity="0.35" />
+        </>
+      )}
       {/* hair behind head */}
       {hair === 1 ? (
         <path d="M15 28 L18 12 L24 20 L30 8 L35 19 L42 9 L45 21 L50 14 L49 28 Z" fill={hairColor} stroke="#000" strokeWidth="2.5" strokeLinejoin="round" />
