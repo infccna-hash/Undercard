@@ -1,0 +1,66 @@
+/*
+ * Undercard for Android: a Trusted Web Activity. The app opens the live site
+ * full screen in Chrome (no browser bar once the site vouches for the app via
+ * /.well-known/assetlinks.json), so it always runs the latest version, with
+ * the same push notifications, login and data as the web.
+ *
+ * Build:  gradle assembleRelease bundleRelease -PtwaHost=undercard.example.com
+ * Signing comes from the environment (see docs/ANDROID.md); without it, a
+ * throwaway debug key is used, fine for trying it on your own phone.
+ */
+plugins {
+    id "com.android.application"
+}
+
+def twaHost = (project.findProperty("twaHost") ?: System.getenv("TWA_HOST") ?: "localhost").toString().replaceAll("^https?://", "").replaceAll("/.*\$", "")
+def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("VERSION_CODE") ?: "1").toString().toInteger()
+def appVersionName = (project.findProperty("versionName") ?: System.getenv("VERSION_NAME") ?: "1.0.0").toString()
+
+android {
+    namespace "com.undercard.app"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.undercard.app"
+        minSdk 21
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+
+        manifestPlaceholders = [
+            hostName       : twaHost,
+            defaultUrl     : "https://${twaHost}/dashboard",
+            launcherName   : "Undercard",
+        ]
+        resValue "string", "assetStatements",
+            "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "undercard"
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("ANDROID_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}

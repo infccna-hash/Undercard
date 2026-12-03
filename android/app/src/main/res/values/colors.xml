@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_background">#FF3341</color>
+    <color name="colorPrimary">#FF3341</color>
+    <color name="navigationColor">#EEF3FB</color>
+    <color name="backgroundColor">#EEF3FB</color>
+</resources>
