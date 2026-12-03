@@ -2,6 +2,7 @@
  * The ring through the real fight service: turns alternate, the board is
  * stored and logged, house fighters answer at once, combos are discovered.
  */
+import { RULES } from "@/lib/game/engine";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
@@ -42,7 +43,7 @@ describe("the ring in fights", () => {
     expect(f.current_round).toBe(3);
     expect(board.toMove).toBe("a");
     expect([board.a.pos, board.b.pos]).toEqual([2, 4]);
-    expect(f.a_hp).toBe(100 - 8);
+    expect(f.a_hp).toBe(RULES.baseHp - 8);
     expect(board.a.hp).toBe(f.a_hp);
     const rows = await h.sql<{ round: number; turn: number; beat: number; actor: string; move_a: string; move_b: string; damage_to_a: number; board: { a: { pos: number } } }>(
       `select * from fight_rounds where fight_id = $1 order by round`, [id],
@@ -63,10 +64,10 @@ describe("the ring in fights", () => {
     let f = await fight(id);
     expect(svc.boardOf(f).a.counter).toBe(true);
     expect(f.a_counter).toBe(true);
-    expect(f.a_hp).toBe(100 - 4);
+    expect(f.a_hp).toBe(RULES.baseHp - 4);
     await svc.submitMove(a, id, ["strike"]);
     f = await fight(id);
-    expect(f.b_hp).toBe(100 - Math.floor((8 + RING.openBonus) * 1.5)); // into the opening, with the counter
+    expect(f.b_hp).toBe(RULES.baseHp - Math.floor((8 + RING.openBonus) * 1.5)); // into the opening, with the counter
     expect(svc.boardOf(f).a.counter).toBe(false);
   });
 

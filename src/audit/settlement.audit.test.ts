@@ -6,6 +6,7 @@
  * ("FIXED" / "REGRESSION"). UC-01 to UC-04 are fixed.
  * Tests named "VERIFIED" check controls that already work.
  */
+import { RULES } from "@/lib/game/engine";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
@@ -75,7 +76,7 @@ describe("UC-02 FIXED: a failed turn changes nothing and can be played again", (
     let f = await fight(id);
     expect(await h.sql(`select * from fight_rounds where fight_id = $1`, [id])).toHaveLength(0);
     expect(f.current_round).toBe(1);
-    expect(f.b_hp).toBe(100);
+    expect(f.b_hp).toBe(RULES.baseHp);
 
     // Nothing is stuck: the move is still recorded, so the turn simply plays.
     await svc.resolveIfReady(id);

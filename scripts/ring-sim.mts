@@ -13,6 +13,7 @@
  * scared. It's kept in the report as a known-weak player, not as a gate.
  */
 import { SKILLS, STYLE_KEYS, WEEKLY_RULES, newBoard, outcomeOf, playTurn, type Action, type Board, type Edge, type RuleKey, type Side, type Skill, type Style } from "../src/lib/game/ring.ts";
+const RULES_HP = 140; // RULES.baseHp (engine.ts)
 import { SCRIPTS, choosePlan, pickTrap, randomPlan, type Brain } from "../src/lib/game/ring-ai.ts";
 
 const SCALE = Number(process.argv[2] ?? 1);
@@ -32,7 +33,7 @@ const scripts: Player[] = Object.entries(SCRIPTS).map(([name, f]) => ({ name: `h
 
 const usage = new Map<string, number>();
 function fight(pa: Player, pb: Player, edges: Record<Side, readonly Edge[]>, track?: string) {
-  let b = newBoard(100, 100);
+  let b = newBoard(RULES_HP, RULES_HP);
   let o = outcomeOf(b);
   const traps: Record<Side, Action | null> = { a: null, b: null };
   while (!o.over) {

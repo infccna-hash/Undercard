@@ -19,8 +19,8 @@ import {
 
 describe("progression", () => {
   it("bruises lower max hp down to a floor", () => {
-    expect(maxHpFor(0)).toBe(100);
-    expect(maxHpFor(5)).toBe(80);
+    expect(maxHpFor(0)).toBe(140);
+    expect(maxHpFor(5)).toBe(110);
     expect(maxHpFor(99)).toBe(RULES.minMaxHp);
   });
   it("bruises heal over time and cap", () => {
@@ -39,11 +39,11 @@ describe("progression", () => {
 });
 
 describe("skills and rules", () => {
-  it("thick skin ignores the first bruise and never lifts you above 100", () => {
-    expect(freshFighter(0, ["thick_skin"]).maxHp).toBe(100);
-    expect(freshFighter(1, ["thick_skin"]).maxHp).toBe(100);
-    expect(freshFighter(5, ["thick_skin"]).maxHp).toBe(84);
-    expect(freshFighter(5).maxHp).toBe(80);
+  it("thick skin ignores the first bruise and never lifts you above full health", () => {
+    expect(freshFighter(0, ["thick_skin"]).maxHp).toBe(RULES.baseHp);
+    expect(freshFighter(1, ["thick_skin"]).maxHp).toBe(RULES.baseHp);
+    expect(freshFighter(5, ["thick_skin"]).maxHp).toBe(116);
+    expect(freshFighter(5).maxHp).toBe(110);
   });
   it("loadout keeps known skills, no repeats, at most two", () => {
     expect(loadout(["iron_guard", "iron_guard", "nonsense", "slippery", "finisher"])).toEqual(["iron_guard", "slippery"]);

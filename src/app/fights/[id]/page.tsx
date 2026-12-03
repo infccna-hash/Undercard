@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightLive } from "@/components/fight-live";
+import { FightStoryPanel } from "@/components/fight-story";
+import { fightStory } from "@/lib/game/story";
 import { FightCrowd } from "@/components/fight-crowd";
 import { AFTER_BELL_MINUTES, crowdTotals } from "@/lib/game/crowd";
 import { MoveToken } from "@/components/game-ui";
@@ -137,6 +139,9 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ? await supabase.from("fight_traps").select("action").eq("fight_id", fight.id).eq("side", mySide).maybeSingle<{ action: string }>()
     : { data: null };
   const crowd = practice ? {} : await crowdTotals(fight.id);
+  // Told from your side, or from the loser's if you were only watching.
+  const storySide: Side = mySide ?? (fight.winner_id === fight.challenger_id ? "b" : "a");
+  const story = fight.status === "finished" ? fightStory([...rounds].reverse(), { a: fight.a_max_hp ?? 100, b: fight.b_max_hp ?? 100 }) : null;
   const review = fight.status === "finished" && mySide ? await getReview(fight, me.id).catch(() => null) : null;
   const waitingPanel =
     fight.status !== "active" || !mySide ? null : practice && mySide === "b" ? (
@@ -174,6 +179,11 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         {practice && !fight.rated ? <span className="chip bg-volt-soft">Unrated: you already had a rated one today</span> : null}
         {fight.mode === "live" && !fight.rated ? <span className="chip bg-volt-soft" title="The same two fighters only move respect three times a day.">No respect on the line: your 4th fight today</span> : null}
         {fight.quick ? <span className="chip bg-p2 text-white" title={t("blitz.rule")}>{t("blitz.chip")}</span> : null}
+        {mySide && fight.status !== "pending" && (mySide === "a" ? fight.a_max_hp : fight.b_max_hp)! < (mySide === "a" ? fight.b_max_hp : fight.a_max_hp)! ? (
+          <span className="chip bg-blood text-white" title={t("hurt.why")}>
+            {t("hurt.chip", { n: (mySide === "a" ? fight.a_max_hp : fight.b_max_hp)!, them: (mySide === "a" ? fight.b_max_hp : fight.a_max_hp)! })}
+          </span>
+        ) : null}
         {fight.mode === "house" && (fight.tier ?? 1) > 1 ? (
           <span className="chip bg-volt">{fight.tier === 4 ? t("campaign.titleFight") : "★".repeat(fight.tier)}</span>
         ) : null}
@@ -256,6 +266,15 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           ) : null}
 
           {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} /> : null}
+          {story ? (
+            <FightStoryPanel
+              story={story}
+              side={storySide}
+              names={{ a: name(a), b: name(b) }}
+              t={t}
+              explain={fight.winner_id !== me.id}
+            />
+          ) : null}
           {review ? <FightReviewPanel review={review} t={t} /> : null}
           {foundHere.length ? <PagesFound pages={foundHere} /> : null}
 

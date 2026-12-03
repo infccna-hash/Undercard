@@ -31,7 +31,7 @@ export const RING = {
   actionsPerTurn: 2,
   maxStamina: 10,
   regen: 2, // at the start of your turn
-  maxTurns: 20, // ten each, then a decision
+  maxTurns: 30, // fifteen each, then a decision
   ropesBonus: 4,
   openBonus: 6,
   flowBonus: 3, // second landed hit in one turn

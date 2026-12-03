@@ -33,9 +33,9 @@ export const isMove = (v: unknown): v is Action => typeof v === "string" && (ACT
 export type BeatTag = Tag & { side: Side };
 
 export const RULES = {
-  baseHp: 100,
-  hpPerBruise: 4,
-  minMaxHp: 60,
+  baseHp: 140,
+  hpPerBruise: 6,
+  minMaxHp: 84,
   maxBruises: 10,
   bruiseHealHours: 8,
   maxStamina: RING.maxStamina,

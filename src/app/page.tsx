@@ -41,7 +41,7 @@ export default async function Home() {
             <div className="flex min-w-0 flex-col items-end text-right">
               <FighterAvatar handle="brick_jaw" side="p2" size={72} />
               <p className="game mt-2 truncate text-lg">Brick Jaw</p>
-              <div className="mt-2 w-full"><HealthBar hp={31} maxHp={100} side="p2" label="Brick Jaw health" /></div>
+              <div className="mt-2 w-full"><HealthBar hp={43} maxHp={140} side="p2" label="Brick Jaw health" /></div>
             </div>
           </div>
           <div className="flex items-center justify-center gap-3 border-t-[3px] border-ink bg-volt-soft px-4 py-3">

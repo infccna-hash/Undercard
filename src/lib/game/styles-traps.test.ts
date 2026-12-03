@@ -2,6 +2,7 @@
  * Fighting styles, the one secret trap, the post-fight review and the daily
  * puzzle, through the real services and database.
  */
+import { RULES } from "@/lib/game/engine";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
@@ -57,8 +58,8 @@ describe("the one trap", () => {
     expect((await svc.submitMove(b, id, ["strike", "heavy"])).ok).toBe(true);
     f = await fight(id);
     const board = svc.boardOf(f);
-    expect(f.b_hp).toBe(100 - RING.trapDamage);
-    expect(f.a_hp).toBe(100); // the heavy never happened
+    expect(f.b_hp).toBe(RULES.baseHp - RING.trapDamage);
+    expect(f.a_hp).toBe(RULES.baseHp); // the heavy never happened
     expect(board.toMove).toBe("a");
     expect(board.a.trap).toBe(false);
     expect(board.a.trapUsed).toBe(true);
@@ -71,7 +72,7 @@ describe("the one trap", () => {
     await svc.submitMove(b, id, ["strike"]);
     let f = await fight(id);
     expect(svc.boardOf(f).a.trap).toBe(false);
-    expect(f.a_hp).toBeLessThan(100);
+    expect(f.a_hp).toBeLessThan(RULES.baseHp);
     expect(((await svc.submitMove(a, id, ["block"], "strike")) as { error?: string }).error).toMatch(/already used/);
     expect(((await svc.submitMove(a, id, ["block"], "block")) as { error?: string }).error).toMatch(/trap/);
     f = await fight(id);

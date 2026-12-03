@@ -2,7 +2,7 @@ import { RULES } from "@/lib/game/engine";
 import { Bolt } from "@/components/game-ui";
 
 /**
- * Fighting-game health bar, measured out of the base 100.
+ * Fighting-game health bar, measured out of the base health (RULES.baseHp).
  * Volt yellow is health left, red is damage taken this fight,
  * purple hatching is max health lost to bruises from earlier fights.
  * P1 drains toward the centre from the left, P2 mirrors it.
