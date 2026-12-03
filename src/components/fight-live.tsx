@@ -1,29 +1,28 @@
 "use client";
 
-import { useEffect } from "react";
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { useLive } from "@/lib/live";
 
 /**
- * Re-renders the fight page when the fight row changes (a round resolved,
- * the challenge was accepted, the fight ended). Fights are asynchronous, so
- * this is a nicety: reloading the page shows the same thing.
+ * Keeps the fight page current: re-renders when the fight row changes (a turn
+ * resolved, the challenge was accepted, the fight ended), when you come back
+ * to the tab, and, as a safety net for phones, on a light poll of the fight's
+ * turn counter while the page is on screen.
  */
-export function FightLive({ fightId }: { fightId: string }) {
+export function FightLive({ fightId, round, status }: { fightId: string; round: number; status: string }) {
   const router = useRouter();
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`fight:${fightId}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "fights", filter: `id=eq.${fightId}` },
-        () => router.refresh(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [fightId, router]);
+  const seen = useRef({ round, status });
+  seen.current = { round, status };
+  useLive({
+    name: `fight:${fightId}`,
+    enabled: status !== "finished" && status !== "declined" && status !== "cancelled",
+    listen: (ch, changed) => ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "fights", filter: `id=eq.${fightId}` }, changed),
+    onChange: () => router.refresh(),
+    poll: async (supabase) => {
+      const { data } = await supabase.from("fights").select("current_round, status").eq("id", fightId).maybeSingle<{ current_round: number; status: string }>();
+      return !!data && (data.current_round !== seen.current.round || data.status !== seen.current.status);
+    },
+  });
   return null;
 }

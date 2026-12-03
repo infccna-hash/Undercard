@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { expireChallenges } from "@/lib/game/safety";
 import { getT } from "@/lib/i18n/server";
+import { DashboardLive } from "@/components/dashboard-live";
 import { solveRow, streakOf } from "@/lib/game/daily-puzzle";
 import { FighterPicker } from "@/components/fighter-picker";
 import type { Metadata } from "next";
@@ -137,6 +138,7 @@ export default async function Dashboard() {
 
       {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
 
+      <DashboardLive userId={me.id} />
       <RuleBanner rule={rule} endsInDays={7 - dow} />
 
       <Link href="/puzzle" className={`card-game flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:-translate-y-0.5 ${puzzleDone ? "" : "bg-volt-soft"}`}>

@@ -162,7 +162,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="space-y-6">
-      <FightLive fightId={fight.id} />
+      <FightLive fightId={fight.id} round={fight.current_round} status={fight.status} />
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/dashboard" className="chip hover:bg-volt-soft">
           <span aria-hidden>←</span> Your fights

@@ -59,7 +59,7 @@ export function ServiceWorker({ signedIn }: { signedIn: boolean }) {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     navigator.serviceWorker
-      .register("/sw.js")
+      .register("/sw.js", { updateViaCache: "none" })
       .then(async (reg) => {
         const sub = await reg.pushManager?.getSubscription();
         if (!sub) return;
