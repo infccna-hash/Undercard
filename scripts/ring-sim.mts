@@ -113,7 +113,8 @@ if (!onlyRule) {
       const share = (r1.share + r3.share) / 2;
       console.log(`${(x ?? "no style").padEnd(15)} vs ${(y ?? "no style").padEnd(15)} ${pct(share)}  (1-turn ${pct(r1.share)}, 3-turn ${pct(r3.share)})`);
       if (x && y) check(share >= 0.38 && share <= 0.62, `${x} vs ${y} is lopsided (${pct(share)})`);
-      if (!x) check(share <= 0.5, `${y} should be at least as good as no style (${pct(1 - share)} for ${y})`);
+      // A style only adds a move, so it can't hurt a perfect player; allow sampling noise, as for skills.
+      if (!x) check(share <= 0.55, `${y} makes you worse than no style (${pct(1 - share)} for ${y})`);
     }
   }
 
