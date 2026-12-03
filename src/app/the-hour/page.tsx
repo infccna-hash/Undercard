@@ -62,7 +62,7 @@ export default async function TheHour() {
           <p className="text-sm font-bold">Closes at <LocalTime iso={w.end.toISOString()} withDay={false} /></p>
         </div>
         <div className="grid gap-6 p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:p-8">
-          <FighterAvatar handle={keeper.handle} size={128} side="p2" />
+          <FighterAvatar handle={keeper.handle} face={keeper.avatar_style} size={128} side="p2" />
           <div>
             <h1 className="display-pop text-5xl sm:text-6xl">{name(keeper)}</h1>
             <p className="mt-3 max-w-xl text-lg font-medium">{keeper.house_tell}</p>

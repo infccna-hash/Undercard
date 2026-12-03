@@ -4,7 +4,8 @@ import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightRow } from "@/components/fight-row";
 import { FighterAvatar } from "@/components/game-ui";
-import { answerAsk, askToJoin, leaveChapter, removeMember, rotateInvite, updateChapter, withdrawAsk } from "@/app/actions/chapters";
+import { LEADER_AWAY_DAYS, leaderIsAway, successorOf } from "@/lib/game/safety";
+import { answerAsk, askToJoin, claimChapter, handOverChapter, leaveChapter, removeMember, rotateInvite, updateChapter, withdrawAsk } from "@/app/actions/chapters";
 import { startCard } from "@/app/actions/daily";
 import { FightCardBracket } from "@/components/fight-card-bracket";
 import { WarPanel } from "@/components/war-panel";
@@ -58,6 +59,9 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
   const asks = (asksData ?? []) as { id: string; user_id: string; message: string | null; created_at: string }[];
   const myAsk = asks.find((r) => r.user_id === me.id);
   const askers = isLeader ? await profilesById(supabase, asks.map((r) => r.user_id)) : new Map();
+  const leaderProfile = people.get(chapter.leader_id) ?? null;
+  const leaderAway = leaderIsAway(leaderProfile);
+  const successor = mine && !isLeader && leaderAway ? await successorOf(chapter.id, chapter.leader_id) : null;
   const { data: myMembership } = mine ? { data: mine } : await supabase.from("chapter_members").select("chapter_id").eq("user_id", me.id).maybeSingle();
   await closeFinishedWars();
   const wars = chapter.is_house ? [] : await warsFor(chapter.id);
@@ -121,7 +125,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
             {roster.map((m) => (
               <li key={m.user_id} className="card-game flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
                 <span className="flex min-w-0 items-center gap-3">
-                  <FighterAvatar handle={m.profile.handle} size={40} />
+                  <FighterAvatar handle={m.profile.handle} face={m.profile.avatar_style} size={40} />
                   <Link href={`/fighters/${m.profile.handle}`} className="font-semibold hover:text-p2">{name(m.profile)}</Link>
                   {m.role === "leader" ? <span className="chip bg-volt">Leader</span> : null}
                 </span>
@@ -195,6 +199,38 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
           </section>
         )}
 
+        {successor === me.id ? (
+          <section className="card-game p-4" style={{ background: "#fff6cc" }}>
+            <h2 className="game text-lg">Your leader has gone quiet</h2>
+            <p className="mt-1 text-sm font-medium">
+              {leaderProfile ? name(leaderProfile) : "The leader"} hasn&apos;t been seen for over {LEADER_AWAY_DAYS} days. You&apos;re the
+              longest-standing member who&apos;s still around, so you can take over.
+            </p>
+            <ActionForm action={claimChapter} className="mt-3">
+              <SubmitButton className="w-full" pending="…">Lead the chapter</SubmitButton>
+            </ActionForm>
+          </section>
+        ) : mine && !isLeader && leaderAway ? (
+          <p className="card-game p-4 text-sm font-medium">The leader has gone quiet. The longest-standing active member can take over the chapter from this page.</p>
+        ) : null}
+
+        {isLeader && members.length > 1 ? (
+          <section className="card-game p-4" aria-labelledby="handover">
+            <h2 id="handover" className="game text-lg">Hand the chapter over</h2>
+            <p className="mt-1 text-sm font-medium text-muted">Pass leadership to another member. You stay in the chapter.</p>
+            <ActionForm action={handOverChapter} className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <label htmlFor="new-leader" className="sr-only">New leader</label>
+              <select id="new-leader" name="user_id" required className="field flex-1" defaultValue="">
+                <option value="" disabled>Pick a member</option>
+                {members.filter((m) => m.user_id !== me.id).map((m) => (
+                  <option key={m.user_id} value={m.user_id}>{name(people.get(m.user_id))}</option>
+                ))}
+              </select>
+              <SubmitButton variant="quiet" pending="…">Hand over</SubmitButton>
+            </ActionForm>
+          </section>
+        ) : null}
+
         {isLeader ? (
           <section aria-labelledby="asks">
             <h2 id="asks" className="panel">Asking to join {asks.length ? `(${asks.length})` : ""}</h2>
@@ -205,7 +241,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
                   return (
                     <li key={r.id} className="card-game p-3">
                       <div className="flex items-center gap-2.5">
-                        {p ? <FighterAvatar handle={p.handle} size={40} /> : null}
+                        {p ? <FighterAvatar handle={p.handle} face={p.avatar_style} size={40} /> : null}
                         <div className="min-w-0 flex-1">
                           {p ? <Link href={`/fighters/${p.handle}`} className="game block truncate hover:text-p2">{name(p)}</Link> : null}
                           {p ? <p className="text-xs font-semibold text-muted">{p.respect} respect · {p.wins}–{p.losses}</p> : null}

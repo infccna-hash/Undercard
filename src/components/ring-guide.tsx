@@ -1,8 +1,11 @@
 import { MoveToken } from "@/components/game-ui";
 import { ACTIONS, ACTION_INFO, RING, RULES } from "@/lib/game/engine";
+import { getT } from "@/lib/i18n/server";
+import type { Key } from "@/lib/i18n/dict";
 
 /** The whole rulebook on one card. Every number here is the real one from the ring. */
-export function RingGuide({ compact = false }: { compact?: boolean }) {
+export async function RingGuide({ compact = false }: { compact?: boolean }) {
+  const t = await getT();
   return (
     <div className="card-game overflow-hidden">
       <ul className="divide-y-2 divide-ink/5">
@@ -13,14 +16,14 @@ export function RingGuide({ compact = false }: { compact?: boolean }) {
               <MoveToken move={a} size={compact ? 26 : 32} />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="game text-sm">{info.label}</span>
+                  <span className="game text-sm">{t(`act.${a}` as Key)}</span>
                   <span className="text-xs font-bold text-muted">
                     {info.cost}⚡{info.reach ? ` · reach ${info.reach}` : ""}
                     {info.damage ? ` · ${info.damage} dmg` : ""}
                     {info.guarded !== null && info.damage ? ` (${info.guarded} into a guard)` : ""}
                   </span>
                 </p>
-                {!compact ? <p className="text-sm font-medium leading-snug">{info.blurb}</p> : null}
+                {!compact ? <p className="text-sm font-medium leading-snug">{t(`blurb.${a}` as Key)}</p> : null}
               </div>
             </li>
           );

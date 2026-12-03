@@ -75,7 +75,7 @@ export default async function Gym() {
           return (
             <li key={h.id} className="card-game flex flex-col overflow-hidden">
               <div className="flex items-center gap-3 border-b-[3px] border-ink bg-paper p-3">
-                <FighterAvatar handle={h.handle} size={56} side="p2" />
+                <FighterAvatar handle={h.handle} face={h.avatar_style} size={56} side="p2" />
                 <div className="min-w-0">
                   <p className="game truncate text-lg leading-tight">{name(h)}</p>
                   <div className="mt-1 flex items-center gap-1.5">

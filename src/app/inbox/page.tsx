@@ -51,7 +51,7 @@ export default async function Inbox() {
             const from = people.get(g.a_id);
             return (
               <div key={g.id} className="card-game flex flex-wrap items-center gap-3 p-4">
-                {from ? <FighterAvatar handle={from.handle} size={44} /> : null}
+                {from ? <FighterAvatar handle={from.handle} face={from.avatar_style} size={44} /> : null}
                 <div className="min-w-0 flex-1">
                   <p className="game text-base">{name(from)} wants to settle it</p>
                   <p className="text-sm font-medium text-muted">Best of three. Games start one after another. The result goes in the Chronicle.</p>

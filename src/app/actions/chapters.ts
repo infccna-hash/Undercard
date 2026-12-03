@@ -8,6 +8,7 @@ import { slugify } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionState, Chapter, ChapterMember } from "@/lib/types";
 import { answerRequest, requestToJoin, withdrawRequest } from "@/lib/game/finder";
+import { SLOW_DOWN, allow, claimLeadership, handOver } from "@/lib/game/safety";
 
 const newCode = () => randomBytes(5).toString("hex"); // 10 hex chars
 
@@ -63,6 +64,7 @@ export async function joinChapter(_: ActionState, form: FormData): Promise<Actio
   if (await myMembership(me.id)) return { error: "You're already in a chapter. Leave it first." };
 
   const code = String(form.get("code") ?? "").trim().toLowerCase();
+  if (!(await allow("invite_code", me.id))) return { error: SLOW_DOWN.invite_code };
   const db = createAdminClient();
   const { data: invite } = await db.from("chapter_invites").select("chapter_id").eq("code", code).maybeSingle();
   if (!invite) return { error: "That invite code doesn't open any door. Ask for a fresh one." };
@@ -184,4 +186,22 @@ export async function answerAsk(_: ActionState, form: FormData): Promise<ActionS
   const { data } = await createAdminClient().from("chapter_members").select("chapters(slug)").eq("user_id", me.id).maybeSingle();
   revalidatePath(`/chapters/${(data?.chapters as unknown as { slug: string } | null)?.slug ?? ""}`);
   return { ok: form.get("answer") === "accept" ? "They're in." : "Turned away." };
+}
+
+export async function handOverChapter(_: ActionState, form: FormData): Promise<ActionState> {
+  const me = await currentFighter();
+  if (!me) return { error: "Sign in first." };
+  const res = await handOver(me, String(form.get("user_id") ?? ""));
+  if (!res.ok) return { error: res.error };
+  revalidatePath("/chapters");
+  return { ok: "Handed over. You're a member now." };
+}
+
+export async function claimChapter(_: ActionState, _form: FormData): Promise<ActionState> {
+  const me = await currentFighter();
+  if (!me) return { error: "Sign in first." };
+  const res = await claimLeadership(me);
+  if (!res.ok) return { error: res.error };
+  revalidatePath("/chapters");
+  return { ok: "You lead the chapter now." };
 }

@@ -132,7 +132,7 @@ async function Hall({ supabase, me }: { supabase: Sb; me: Profile }) {
             {legends.map((l) => (
               <li key={l.id} className="card-game flex flex-col overflow-hidden">
                 <div className="flex items-center gap-3 border-b-[3px] border-ink bg-volt-soft p-3">
-                  <FighterAvatar handle={l.handle} size={56} legend />
+                  <FighterAvatar handle={l.handle} face={l.avatar_style} size={56} legend />
                   <div className="min-w-0">
                     <Link href={`/fighters/${l.handle}`} className="game block truncate text-lg leading-tight hover:text-p2">{name(l)}</Link>
                     <div className="mt-1 flex flex-wrap gap-1.5"><RankBadge respect={l.respect} size="sm" /></div>

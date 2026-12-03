@@ -32,7 +32,7 @@ export function Result({ fight, a, b, viewerId }: { fight: Fight; a: Profile; b:
       <div className="mt-6 flex flex-wrap items-center gap-4">
         {winner ? (
           <>
-            <FighterAvatar handle={winner.handle} size={72} side={winner.id === a.id ? "p1" : "p2"} />
+            <FighterAvatar handle={winner.handle} face={winner.avatar_style} size={72} side={winner.id === a.id ? "p1" : "p2"} />
             <div>
               <p className="game text-sm text-muted">Winner</p>
               <p className="game text-3xl">{name(winner)}</p>

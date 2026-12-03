@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { hiddenFrom } from "./safety";
 import type { Profile } from "@/lib/types";
 
 /** Who's around right now. The browser pings once a minute while the tab is open. */
@@ -21,6 +22,7 @@ export async function onlineFighters(excludeId: string, limit = 12) {
     .gt("last_seen_at", since)
     .neq("id", excludeId)
     .order("last_seen_at", { ascending: false })
-    .limit(limit);
-  return (data ?? []) as Profile[];
+    .limit(limit + 10);
+  const hidden = await hiddenFrom(excludeId);
+  return ((data ?? []) as Profile[]).filter((p) => !hidden.has(p.id)).slice(0, limit);
 }

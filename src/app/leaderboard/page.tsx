@@ -42,7 +42,7 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
               if (!p) return <li key={slot.place} className={slot.order} />;
               return (
                 <li key={p.id} className={`${slot.order} flex min-w-0 flex-col items-center`}>
-                  <FighterAvatar handle={p.handle} size={slot.place === 1 ? 84 : 64} />
+                  <FighterAvatar handle={p.handle} face={p.avatar_style} size={slot.place === 1 ? 84 : 64} />
                   <Link href={`/fighters/${p.handle}`} className="game mt-2 w-full truncate text-center text-sm hover:text-p2 sm:text-base">
                     {name(p)}
                   </Link>
@@ -67,7 +67,7 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
                 className={`flex items-center gap-3 px-3 py-2.5 ${p.id === me.id ? "bg-volt-soft" : ""}`}
               >
                 <span className="game w-8 text-center text-lg text-muted">{i + 4}</span>
-                <FighterAvatar handle={p.handle} size={36} />
+                <FighterAvatar handle={p.handle} face={p.avatar_style} size={36} />
                 <span className="min-w-0 flex-1">
                   <Link href={`/fighters/${p.handle}`} className="block truncate font-bold hover:text-p2">{name(p)}</Link>
                   <span className="text-xs font-medium tabular-nums text-muted">{p.wins}–{p.losses}–{p.draws}</span>
@@ -150,7 +150,7 @@ async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<Re
             return (
               <Link key={a.place as number} href={`/fighters/${p?.handle}`} className="flex items-center gap-2 font-bold hover:text-p2">
                 <span className="game text-lg">#{a.place as number}</span>
-                {p ? <FighterAvatar handle={p.handle} size={28} /> : null}
+                {p ? <FighterAvatar handle={p.handle} face={p.avatar_style} size={28} /> : null}
                 {name(p)}
               </Link>
             );
@@ -166,7 +166,7 @@ async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<Re
             return (
               <li key={r.user_id} className={`flex items-center gap-3 px-3 py-2.5 ${p.id === me.id ? "bg-volt-soft" : ""}`}>
                 <span className={`game w-8 text-center text-lg ${i < 3 ? "text-ink" : "text-muted"}`}>{i + 1}</span>
-                <FighterAvatar handle={p.handle} size={36} legend={!!p.legend_at} />
+                <FighterAvatar handle={p.handle} face={p.avatar_style} size={36} legend={!!p.legend_at} />
                 <span className="min-w-0 flex-1">
                   <Link href={`/fighters/${p.handle}`} className="block truncate font-bold hover:text-p2">{name(p)}</Link>
                   <span className="text-xs font-medium tabular-nums text-muted">{r.wins} wins from {r.fights}</span>

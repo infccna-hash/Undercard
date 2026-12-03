@@ -5,21 +5,23 @@ import { FighterAvatar, RankBadge } from "@/components/game-ui";
 import { SoundControls } from "@/components/sound-controls";
 import { InboxBell } from "@/components/inbox-bell";
 import { PresencePing } from "@/components/presence-ping";
+import { getT } from "@/lib/i18n/server";
 
 const NAV = [
-  { href: "/dashboard", label: "Fights" },
-  { href: "/fighters", label: "Fighters" },
-  { href: "/gym", label: "Gym" },
-  { href: "/intel", label: "Intel" },
-  { href: "/lore", label: "Lore" },
-  { href: "/loadout", label: "Loadout" },
-  { href: "/chapters", label: "Chapter" },
-  { href: "/assignments", label: "Assignment" },
-  { href: "/leaderboard", label: "Rankings" },
-];
+  { href: "/dashboard", label: "nav.fights" },
+  { href: "/fighters", label: "nav.fighters" },
+  { href: "/gym", label: "nav.gym" },
+  { href: "/intel", label: "nav.intel" },
+  { href: "/lore", label: "nav.lore" },
+  { href: "/loadout", label: "nav.loadout" },
+  { href: "/chapters", label: "nav.chapter" },
+  { href: "/assignments", label: "nav.assignment" },
+  { href: "/leaderboard", label: "nav.rankings" },
+] as const;
 
 export async function SiteHeader() {
   const { supabase, user, profile } = await getViewer();
+  const t = await getT();
   const { count: unread } = profile
     ? await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", profile.id).is("read_at", null)
     : { count: 0 };
@@ -47,19 +49,22 @@ export async function SiteHeader() {
           <nav className="-mx-1 flex w-full flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] lg:mx-0 lg:w-auto lg:gap-1.5 lg:overflow-visible">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className="shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1">
-                {n.label}
+                {t(n.label)}
               </Link>
             ))}
             <Link
               href={`/fighters/${profile.handle}`}
               className="ml-1 flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-2 hover:bg-volt-soft"
             >
-              <FighterAvatar handle={profile.handle} size={30} />
+              <FighterAvatar handle={profile.handle} face={profile.avatar_style} size={30} />
               <span className="tabular-nums">{profile.respect}</span>
               <RankBadge respect={profile.respect} size="sm" />
             </Link>
+            <Link href="/settings" className="shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1">
+              {t("nav.settings")}
+            </Link>
             <form action={signOut}>
-              <button className="shrink-0 whitespace-nowrap px-2 text-muted hover:text-p2">Sign out</button>
+              <button className="shrink-0 whitespace-nowrap px-2 text-muted hover:text-p2">{t("nav.signOut")}</button>
             </form>
           </nav>
         ) : user ? (
@@ -68,8 +73,8 @@ export async function SiteHeader() {
           </form>
         ) : (
           <nav className="flex items-center gap-2 text-sm font-bold">
-            <Link href="/login" className="rounded-lg px-2.5 py-1 hover:bg-volt">Sign in</Link>
-            <Link href="/login?mode=signup" className="btn px-3 py-1.5 text-sm">Join</Link>
+            <Link href="/login" className="rounded-lg px-2.5 py-1 hover:bg-volt">{t("nav.signIn")}</Link>
+            <Link href="/login?mode=signup" className="btn px-3 py-1.5 text-sm">{t("nav.join")}</Link>
           </nav>
         )}
       </div>

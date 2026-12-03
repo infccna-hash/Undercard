@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { getViewer } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionState } from "@/lib/types";
@@ -43,4 +44,23 @@ export async function speakVow(_: ActionState, form: FormData): Promise<ActionSt
   if (!res.ok) return { error: res.error };
   revalidatePath("/", "layout");
   return { ok: "Spoken. It's yours now." };
+}
+
+/** Settings: name, face, email notifications, language. */
+export async function saveSettings(_: ActionState, form: FormData): Promise<ActionState> {
+  const { profile } = await getViewer();
+  if (!profile) return { error: "Sign in first." };
+  const displayName = String(form.get("display_name") ?? "").trim().slice(0, 40) || null;
+  const face = Math.trunc(Number(form.get("avatar_style") ?? 0));
+  const locale = String(form.get("locale") ?? "en");
+  if (!Number.isFinite(face) || face < 0 || face > 11) return { error: "Pick one of the faces." };
+  if (!["en", "fr", "ar"].includes(locale)) return { error: "Pick a language." };
+  const { error } = await createAdminClient()
+    .from("profiles")
+    .update({ display_name: displayName, avatar_style: face, email_opt_in: form.get("email_opt_in") === "on", locale })
+    .eq("id", profile.id);
+  if (error) return { error: "Couldn't save. Try again." };
+  (await cookies()).set("uc_locale", locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+  revalidatePath("/", "layout");
+  return { ok: "Saved." };
 }

@@ -23,6 +23,9 @@ import { isOnline } from "@/lib/game/presence";
 import { offerGrudgeAction, quickFight, vouchAction } from "@/app/actions/social";
 import type { Mentorship } from "@/lib/types";
 import { fightsFor, profilesById } from "@/lib/queries";
+import { ProfileActions } from "@/components/profile-actions";
+import { isRegular } from "@/lib/game/regulars";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Chapter, Profile } from "@/lib/types";
 
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
@@ -53,6 +56,14 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
   const chapter = (chapterRes.data?.chapters ?? null) as unknown as Chapter | null;
   const finished = fights.filter((f) => f.status === "finished");
   const isMe = fighter.id === me.id;
+  const [regular, blockedRows] = isMe || fighter.is_house
+    ? [false, []]
+    : await Promise.all([
+        isRegular(me.id, fighter.id),
+        createAdminClient().from("blocks").select("blocker_id").in("blocker_id", [me.id, fighter.id]).in("blocked_id", [me.id, fighter.id]).then((r) => (r.data ?? []) as { blocker_id: string }[]),
+      ]);
+  const iBlocked = blockedRows.some((r) => r.blocker_id === me.id);
+  const theyBlocked = blockedRows.some((r) => r.blocker_id === fighter.id);
   const bruises = healBruises(fighter.bruises, (Date.now() - new Date(fighter.bruises_at).getTime()) / 3_600_000);
   const total = fighter.wins + fighter.losses + fighter.draws;
   const [grudge, reads, { data: mentorship }] = await Promise.all([
@@ -73,7 +84,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
     <div className="grid gap-12 lg:grid-cols-[1fr_18rem]">
       <div>
         <div className="flex flex-wrap items-center gap-5">
-          <FighterAvatar handle={fighter.handle} size={104} scars={fighter.is_house ? undefined : scars.length} legend={!!fighter.legend_at} />
+          <FighterAvatar handle={fighter.handle} face={fighter.avatar_style} size={104} scars={fighter.is_house ? undefined : scars.length} legend={!!fighter.legend_at} />
           <div className="min-w-0">
             <h1 className="display-pop break-words text-[clamp(2.75rem,9vw,5.5rem)]">{name(fighter)}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -143,6 +154,12 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
             </section>
           ) : (
             <>
+              {iBlocked || theyBlocked ? (
+                <section className="card-game p-4">
+                  <h2 className="game text-lg">{iBlocked ? "You blocked them" : "Not available"}</h2>
+                  <p className="mt-1 text-sm font-medium text-muted">{iBlocked ? "Unblock them below to fight again." : `${name(fighter)} isn't taking challenges from you.`}</p>
+                </section>
+              ) : (
               <section className="card-game p-4">
                 <h2 className="game text-lg">Call {name(fighter)} out</h2>
                 <p className="mt-1 text-sm font-medium text-muted">They&apos;ll see it on their fights page and can accept whenever they&apos;re ready.</p>
@@ -157,6 +174,8 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                   </ActionForm>
                 ) : null}
               </section>
+              )}
+              <ProfileActions userId={fighter.id} displayName={name(fighter)} regular={regular} blocked={iBlocked} />
 
               {grudge ? (
                 <section className="card-game p-4" style={grudge.open ? { background: "#ffe0e3" } : undefined}>
@@ -204,7 +223,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
 
               <section className="card-game overflow-hidden">
                 <div className="flex items-center gap-3 border-b-[3px] border-ink bg-paper p-4">
-                  <span className="opacity-60"><FighterAvatar handle={fighter.handle} size={44} /></span>
+                  <span className="opacity-60"><FighterAvatar handle={fighter.handle} face={fighter.avatar_style} size={44} /></span>
                   <div>
                     <h2 className="game text-lg leading-tight">Their ghost</h2>
                     <p className="text-xs font-bold text-muted">

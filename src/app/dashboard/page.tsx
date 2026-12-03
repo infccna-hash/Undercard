@@ -1,10 +1,15 @@
 import Link from "next/link";
+import { expireChallenges } from "@/lib/game/safety";
+import { getT } from "@/lib/i18n/server";
 import { FighterPicker } from "@/components/fighter-picker";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightRow } from "@/components/fight-row";
 import { FighterAvatar, RankBadge, RankProgress } from "@/components/game-ui";
-import { BruiseMeter } from "@/components/health-bar";
+import { BruiseMeter, HealingTimer } from "@/components/health-bar";
+import { RegularsPanel } from "@/components/regulars-panel";
+import { regularsOf } from "@/lib/game/regulars";
+import { healingTimes } from "@/lib/game/engine";
 import { accept, cancel, challenge, decline } from "@/app/actions/fights";
 import { MorningReport, RivalCard, TonightCard } from "@/components/daily-panels";
 import { LoreCard } from "@/components/cult-ui";
@@ -27,6 +32,10 @@ export const metadata: Metadata = { title: "Fights" };
 
 export default async function Dashboard() {
   const { supabase, profile: me } = await requireFighter();
+  await expireChallenges(); // closes challenges nobody answered (also runs from cron)
+  const healing = healingTimes(me.bruises, me.bruises_at);
+  const t = await getT();
+  const regulars = await regularsOf(me.id);
 
   // Your ghost's fights belong in the morning report, not in your fight lists.
   const fights = (await fightsFor(supabase, me.id)).filter((f) => !(f.mode === "ghost" && f.opponent_id === me.id));
@@ -95,7 +104,7 @@ export default async function Dashboard() {
       {/* Player card */}
       <header className="card-game-lg grid gap-6 overflow-hidden p-5 sm:grid-cols-[auto_1fr] sm:p-6 lg:grid-cols-[auto_1fr_17rem]">
         <div className="relative w-fit">
-          <FighterAvatar handle={me.handle} size={112} />
+          <FighterAvatar handle={me.handle} face={me.avatar_style} size={112} />
           <span className="absolute -bottom-2 left-1/2 -translate-x-1/2">
             <RankBadge respect={me.respect} />
           </span>
@@ -118,6 +127,7 @@ export default async function Dashboard() {
           <div>
             <p className="mb-1.5 text-xs font-bold text-muted">Bruises: {maxHpFor(bruises)} max health</p>
             <BruiseMeter bruises={bruises} />
+            {healing ? <HealingTimer nextMs={healing.nextMs} allMs={healing.allMs} /> : null}
           </div>
         </div>
       </header>
@@ -125,6 +135,8 @@ export default async function Dashboard() {
       {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
 
       <RuleBanner rule={rule} endsInDays={7 - dow} />
+
+      <RegularsPanel regulars={regulars} />
 
       {night ? <TonightCard night={night} /> : null}
 
@@ -156,7 +168,7 @@ export default async function Dashboard() {
                   const from = people.get(f.challenger_id);
                   return (
                     <li key={f.id} className="card-game flex flex-wrap items-center gap-3 border-p2 p-3" style={{ background: "#ffe0e3" }}>
-                      {from ? <FighterAvatar handle={from.handle} side="p2" size={48} /> : null}
+                      {from ? <FighterAvatar handle={from.handle} face={from.avatar_style} side="p2" size={48} /> : null}
                       <span className="min-w-0 flex-1">
                         <Link href={`/fighters/${from?.handle}`} className="game block truncate text-lg hover:text-p2">
                           {name(from)}
@@ -197,7 +209,7 @@ export default async function Dashboard() {
                   const to = people.get(f.opponent_id);
                   return (
                     <li key={f.id} className="card-game flex flex-wrap items-center gap-3 p-3">
-                      {to ? <FighterAvatar handle={to.handle} side="p2" size={40} /> : null}
+                      {to ? <FighterAvatar handle={to.handle} face={to.avatar_style} side="p2" size={40} /> : null}
                       <span className="min-w-0 flex-1 font-medium">
                         Waiting for <span className="font-bold">{name(to)}</span> to accept
                       </span>
@@ -245,12 +257,12 @@ export default async function Dashboard() {
           />
 
           <section aria-labelledby="call-out" className="card-game relative z-20">
-            <h2 id="call-out" className="game rounded-t-[13px] border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">Call someone out</h2>
+            <h2 id="call-out" className="game rounded-t-[13px] border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">{t("callout.title")}</h2>
             <ActionForm action={challenge} className="space-y-3 p-4">
-              <label htmlFor="handle" className="label">Who? Type a handle or a name</label>
+              <label htmlFor="handle" className="label">{t("callout.label")}</label>
               <FighterPicker id="handle" />
-              <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
-              <Link href="/fighters" className="block text-center text-sm font-bold underline decoration-2 underline-offset-4 hover:text-p2">Browse every fighter</Link>
+              <SubmitButton className="w-full" pending={t("callout.sending")}>{t("callout.send")}</SubmitButton>
+              <Link href="/fighters" className="block text-center text-sm font-bold underline decoration-2 underline-offset-4 hover:text-p2">{t("callout.browse")}</Link>
             </ActionForm>
           </section>
 

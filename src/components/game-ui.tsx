@@ -25,8 +25,11 @@ export function FighterAvatar({
   className = "",
   scars,
   legend = false,
+  face,
 }: {
   handle: string;
+  /** The face the fighter picked (0 = the one their handle gave them). */
+  face?: number | null;
   size?: number;
   side?: "p1" | "p2";
   className?: string;
@@ -34,7 +37,7 @@ export function FighterAvatar({
   scars?: number;
   legend?: boolean;
 }) {
-  const h = hash(handle);
+  const h = hash(face ? `${handle}:${face}` : handle);
   const pick = <T,>(xs: T[], shift: number) => xs[(h >>> shift) % xs.length];
   const skin = pick(SKIN, 0);
   const band = pick(BAND, 3);

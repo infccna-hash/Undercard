@@ -41,26 +41,28 @@ async function thrownFight(winner: Profile, loser: Profile) {
 }
 
 describe("UC-07 respect farming", () => {
-  it("REPRO: one account farms respect from fresh alts with no cap per opponent, per day or per account age", async () => {
+  it("REGRESSION: an established account beating fresh alts only takes a quarter of the respect", async () => {
     const main = await makeFighter(h, "farmer");
+    await h.sql(`update profiles set created_at = now() - interval '60 days', wins = 10 where id = $1`, [main.id]);
     const curve: number[] = [];
     for (let i = 0; i < 25; i++) {
+      await h.sql(`delete from rate_limits`); // isolate the farming rule from the challenge rate limit
       const alt = await makeFighter(h, `alt_${i}`);
       const rounds = await thrownFight(main, alt);
       expect(rounds).toBeLessThanOrEqual(20); // under a dozen clicks for the farmer
       curve.push((await profile(main.id)).respect);
     }
-    expect(curve.at(-1)).toBeGreaterThan(1250);
-    expect((await profile(main.id)).wins).toBe(25);
+    expect(curve.at(-1)).toBeLessThan(1110); // was over 1250 before the fix
+    expect((await profile(main.id)).wins).toBe(35); // the record still counts
   });
 
-  it("REPRO: the same pair can repeat a thrown fight indefinitely", async () => {
+  it("REGRESSION: the same pair only moves respect three times a day", async () => {
     const main = await makeFighter(h, "farmer2");
     const alt = await makeFighter(h, "feeder");
     for (let i = 0; i < 10; i++) await thrownFight(main, alt);
     const p = await profile(main.id);
     expect(p.wins).toBe(10);
-    expect(p.respect).toBeGreaterThan(1100);
+    expect(p.respect).toBeLessThan(1060); // three rated wins, then nothing (was over 1100)
   });
 
   it("REPRO: a forfeit pays exactly like a fought win, so the feeder never has to play", async () => {
@@ -76,16 +78,16 @@ describe("UC-07 respect farming", () => {
   });
 });
 
-describe("UC-08 no rate limits on challenges or invite-code guessing", () => {
-  it("REPRO: one account sends 150 challenges in a burst", async () => {
+describe("UC-08 FIXED: rate limits on challenges and invite-code guessing", () => {
+  it("REGRESSION: a burst of 150 challenges stops at the hourly limit", async () => {
     const spammer = await makeFighter(h, "spammer");
     const targets = await Promise.all(Array.from({ length: 150 }, (_, i) => makeFighter(h, `target_${i}`)));
     let ok = 0;
     for (const t of targets) if ((await svc.createChallenge(spammer, t.handle)).ok) ok++;
-    expect(ok).toBe(150);
+    expect(ok).toBe(20);
   });
 
-  it("REPRO: 300 invite-code guesses in a row are all evaluated, with no lockout or slowdown", async () => {
+  it("REGRESSION: invite-code guessing is cut off after ten tries an hour", async () => {
     const { joinChapter } = await import("@/app/actions/chapters");
     const guesser = await makeFighter(h, "guesser");
     asViewer(guesser);
@@ -96,27 +98,34 @@ describe("UC-08 no rate limits on challenges or invite-code guessing", () => {
       const res = await run(joinChapter(null, form));
       if (res && "error" in res && /doesn't open any door/.test(res.error!)) answered++;
     }
-    expect(answered).toBe(300);
+    expect(answered).toBe(10);
   });
 });
 
 describe("UC-09 challenge lifecycle", () => {
-  it("REPRO: a 90-day-old challenge can still be accepted", async () => {
+  it("REGRESSION: a 90-day-old challenge can no longer be accepted", async () => {
     const x = await makeFighter(h, "oldx");
     const y = await makeFighter(h, "oldy");
     const c = await svc.createChallenge(x, y.handle);
     await h.sql(`update fights set created_at = now() - interval '90 days', last_action_at = now() - interval '90 days' where id = $1`, [c.fightId]);
-    expect((await svc.acceptChallenge(y, c.fightId!)).ok).toBe(true);
+    expect((await svc.acceptChallenge(y, c.fightId!)).ok).toBe(false);
   });
 
-  it("REPRO: decline does nothing to stop an immediate re-challenge, 50 times over", async () => {
+  it("REGRESSION: re-challenging after every decline stops at the hourly limit, and a block ends it", async () => {
     const pest = await makeFighter(h, "pest");
     const victim = await makeFighter(h, "victim");
+    let sent = 0;
     for (let i = 0; i < 50; i++) {
       const c = await svc.createChallenge(pest, victim.handle);
-      expect(c.ok).toBe(true);
+      if (!c.ok) break;
+      sent++;
       expect((await svc.closeChallenge(victim, c.fightId!, "declined")).ok).toBe(true);
     }
+    expect(sent).toBe(20);
+    await h.sql(`delete from rate_limits`);
+    const { block } = await import("@/lib/game/safety");
+    await block(victim, pest.id);
+    expect((await svc.createChallenge(pest, victim.handle)).ok).toBe(false);
   });
 
   it("REPRO: no cap on a player's incoming pending challenges", async () => {
@@ -168,14 +177,15 @@ describe("UC-10 chapter writes can leave a chapter permanently broken", () => {
   });
 });
 
-describe("UC-11 bruise healing progress is discarded at every fight", () => {
-  it("REPRO: 7h59m of healing progress is lost when stats are applied", async () => {
+describe("UC-11 FIXED: bruise healing progress survives a fight", () => {
+  it("REGRESSION: 7h59m of healing progress is kept when stats are applied", async () => {
     const p = await makeFighter(h, "bruised");
     await h.sql(`update profiles set bruises = 3, bruises_at = now() - interval '15 hours 59 minutes' where id = $1`, [p.id]);
     await h.sql(`select apply_fight_stats($1, 0, 0, 0, 0, 0)`, [p.id]);
     const after = await profile(p.id);
     expect(after.bruises).toBe(2); // one healed (8h), correct
     const ageMinutes = (Date.now() - new Date(after.bruises_at).getTime()) / 60000;
-    expect(ageMinutes).toBeLessThan(1); // clock reset: the other 7h59m are gone
+    expect(ageMinutes).toBeGreaterThan(7 * 60 + 58); // the 7h59m towards the next bruise carry over
+    expect(ageMinutes).toBeLessThan(8 * 60);
   });
 });

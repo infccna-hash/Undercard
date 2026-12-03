@@ -26,24 +26,21 @@ import {
   type Step,
   type Why,
 } from "@/lib/game/engine";
+import { useT } from "@/lib/i18n/client";
+import { narrateIn } from "@/lib/i18n/narrate";
+import type { Key } from "@/lib/i18n/dict";
+import { coachTip } from "@/lib/game/coach";
 
-const WHY: Record<Why, string> = {
-  reach: "too far",
-  stamina: "no stamina",
-  blocked_square: "too close",
-  ropes: "on the ropes",
-  tied: "tied up",
-  pinned: "they're on the ropes",
-  turn_over: "turn's full",
-  no_heavy_twice: "one heavy a turn",
-};
+type T = ReturnType<typeof useT>;
+const whyKey = (w: Why) => `why.${w}` as Key;
+const label = (t: T, a: Action) => t(`act.${a}` as Key);
 
 /**
  * The whole fight in one place: the ring on top, your turn right under it.
  * Your plan shows up in the ring as you build it (faded fighters: where you'll
  * both be), so you never scroll between planning and watching.
  */
-export function FightStage({ arena, planner }: { arena: Omit<ArenaProps, "ghost" | "children">; planner: PlannerProps }) {
+export function FightStage({ arena, planner, coach = false }: { arena: Omit<ArenaProps, "ghost" | "children">; planner: PlannerProps; coach?: boolean }) {
   const [plan, setPlan] = useState<Action[]>([]);
   const ghost = useMemo(() => {
     if (!plan.length) return null;
@@ -53,7 +50,7 @@ export function FightStage({ arena, planner }: { arena: Omit<ArenaProps, "ghost"
   }, [plan, planner.board, planner.edgesMe, planner.edgesThem]);
   return (
     <Arena {...arena} ghost={ghost}>
-      <TurnPlanner {...planner} plan={plan} setPlan={setPlan} />
+      <TurnPlanner {...planner} plan={plan} setPlan={setPlan} coach={coach} />
     </Arena>
   );
 }
@@ -85,7 +82,9 @@ function TurnPlanner({
   discovered,
   plan,
   setPlan,
-}: PlannerProps & { plan: Action[]; setPlan: (f: (p: Action[]) => Action[]) => void }) {
+  coach,
+}: PlannerProps & { plan: Action[]; setPlan: (f: (p: Action[]) => Action[]) => void; coach: boolean }) {
+  const t = useT();
   const [state, action] = useActionState(lockIn, null);
   const max = actionsThisTurn(board);
   const other: Side = side === "a" ? "b" : "a";
@@ -122,7 +121,6 @@ function TurnPlanner({
     setPlan((p) => [...p, a]);
   };
 
-  const names = (t: string) => fillNarration(t, side === "a" ? me.name : them.name, side === "a" ? them.name : me.name);
   const dist = Math.abs(cur.a.pos - cur.b.pos);
 
   return (
@@ -131,15 +129,21 @@ function TurnPlanner({
       {plan.map((p, i) => <input key={i} type="hidden" name="beat" value={p} />)}
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-ink px-3 py-1.5 sm:px-4">
-        <h2 id="plan-heading" className="game text-base text-volt">Your move</h2>
+        <h2 id="plan-heading" className="game text-base text-volt">{t("plan.yourMove")}</h2>
         <span className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-paper sm:text-sm">
-          <span className="flex items-center gap-1"><Bolt size={10} /> {cur[side].stamina} stamina</span>
+          <span className="flex items-center gap-1"><Bolt size={10} /> {t("plan.stamina", { n: cur[side].stamina })}</span>
           <span className="text-paper/50">·</span>
-          <span>{dist} {dist === 1 ? "square" : "squares"} apart</span>
+          <span>{dist === 1 ? t("plan.apart1") : t("plan.apart", { n: dist })}</span>
           <span className="text-paper/50">·</span>
-          <span>{max === 1 ? "1 action (you opened)" : `${plan.length}/${max} actions`}</span>
+          <span>{max === 1 ? t("plan.opener") : t("plan.count", { n: plan.length, max })}</span>
         </span>
       </div>
+      {coach ? (
+        <p className="flex items-start gap-2 border-b-2 border-ink/10 bg-volt-soft px-3 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm">
+          <span className="game shrink-0 rounded bg-ink px-1.5 text-[0.6rem] leading-5 text-volt">{t("coach.title")}</span>
+          <span>{t(coachTip(cur, side))}</span>
+        </p>
+      ) : null}
 
       {/* actions */}
       <div className="grid grid-cols-5 gap-1.5 p-2 sm:gap-2 sm:p-3 lg:grid-cols-9">
@@ -154,17 +158,17 @@ function TurnPlanner({
               type="button"
               disabled={!!why}
               onClick={() => add(a)}
-              title={ACTION_INFO[a].blurb}
-              aria-label={`${ACTION_INFO[a].label}: costs ${cost}. ${preview ? effectText(preview) : `Can't: ${WHY[why!]}`}. ${ACTION_INFO[a].blurb}`}
+              title={t(`blurb.${a}` as Key)}
+              aria-label={`${label(t, a)}: ${cost}⚡. ${preview ? effectText(t, preview) : t(whyKey(why!))}. ${t(`blurb.${a}` as Key)}`}
               className="flex flex-col items-center rounded-xl border-[2.5px] border-ink px-0.5 pb-1 pt-1.5 text-center transition-transform enabled:hover:-translate-y-0.5 disabled:opacity-35"
               style={{ background: MOVE_COLOR[a], boxShadow: why ? "none" : "2px 2px 0 #000" }}
             >
               <MoveIcon move={a} size={24} />
-              <span className="game mt-0.5 text-[0.62rem] leading-none sm:text-xs" style={{ color: dark ? "#fff" : "#000", WebkitTextStroke: dark ? "0.6px #000" : undefined }}>
-                {ACTION_INFO[a].label}
+              <span className="game mt-0.5 text-[0.62rem] leading-none sm:text-xs" style={{ color: dark ? "#fff" : "#000", WebkitTextStroke: dark && t.locale !== "ar" ? "0.6px #000" : undefined }}>
+                {label(t, a)}
               </span>
               <span className="mt-1 max-w-full truncate rounded bg-card/90 px-1 text-[0.58rem] font-bold leading-4 text-ink sm:text-[0.65rem]">
-                {cost}⚡ {preview ? shortEffect(preview) : WHY[why!]}
+                {cost}⚡ {preview ? shortEffect(t, preview) : t(whyKey(why!))}
               </span>
             </button>
           );
@@ -180,20 +184,20 @@ function TurnPlanner({
                 <li key={i} className="flex items-start gap-1.5 text-xs font-semibold sm:text-sm">
                   <span className="game mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border-2 border-ink bg-volt text-[0.6rem]">{i + 1}</span>
                   <span>
-                    {names(s.narration)} <span className="text-muted">{effectText(s)}</span>
-                    {comboNote(s, discovered)}
+                    {narrateIn(t, s, me.name, them.name)} <span className="text-muted">{effectText(t, s)}</span>
+                    {comboNote(t, s, discovered)}
                   </span>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="text-xs font-medium text-muted sm:text-sm">Pick an action. Faded fighters in the ring show where you&apos;ll both end up.</p>
+            <p className="text-xs font-medium text-muted sm:text-sm">{t("plan.pick")}</p>
           )}
           {threat ? (
             <p className={`rounded-md border-2 border-ink px-2 py-0.5 text-xs font-bold sm:text-sm ${threat.dmg >= 20 ? "bg-p2-soft" : "bg-paper"}`}>
               {threat.dmg
-                ? `Then the most ${them.name} can hit you for is ${threat.dmg} (${threat.plan.map((x) => ACTION_INFO[x].label.toLowerCase()).join(" + ")}).`
-                : `Then ${them.name} can't hit you next turn.`}
+                ? t("plan.threat", { name: them.name, n: threat.dmg, plan: threat.plan.map((x) => label(t, x).toLowerCase()).join(" + ") })
+                : t("plan.noThreat", { name: them.name })}
             </p>
           ) : null}
           {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{state.error}</p> : null}
@@ -201,7 +205,7 @@ function TurnPlanner({
         <div className="flex shrink-0 items-center gap-3">
           {plan.length ? (
             <button type="button" onClick={() => setPlan((p) => p.slice(0, -1))} className="text-sm font-bold text-muted underline underline-offset-4">
-              Undo
+              {t("plan.undo")}
             </button>
           ) : null}
           <CommitButton ready={plan.length > 0} full={done} />
@@ -211,51 +215,52 @@ function TurnPlanner({
   );
 }
 
-function shortEffect(s: Step): string {
-  if (s.damage) return `${s.damage} dmg`;
-  const has = (k: string) => s.tags.some((t) => t.kind === k);
-  if (s.action === "feint") return has("guard_broken") ? "breaks guard" : "no effect";
-  if (s.action === "shove") return has("guard_broken") ? "push + break" : "push back";
-  if (s.action === "grapple") return "ties up";
-  if (s.action === "block") return "cover up";
-  if (s.action === "rest") return "+3⚡";
-  if (s.action === "advance") return "closer";
-  if (s.action === "retreat") return "away";
-  return s.tags.some((t) => t.kind === "guarded") ? "0 dmg" : "";
+function shortEffect(t: T, s: Step): string {
+  if (s.damage) return t("eff.dmg", { n: s.damage });
+  const has = (k: string) => s.tags.some((x) => x.kind === k);
+  if (s.action === "feint") return has("guard_broken") ? t("eff.breaks") : t("eff.nothing");
+  if (s.action === "shove") return has("guard_broken") ? t("eff.pushBreak") : t("eff.push");
+  if (s.action === "grapple") return t("eff.ties");
+  if (s.action === "block") return t("eff.cover");
+  if (s.action === "rest") return t("eff.breath");
+  if (s.action === "advance") return t("eff.closer");
+  if (s.action === "retreat") return t("eff.away");
+  return s.tags.some((x) => x.kind === "guarded") ? t("eff.dmg", { n: 0 }) : "";
 }
 
-function effectText(s: Step): string {
-  const has = (k: string) => s.tags.some((t) => t.kind === k);
+function effectText(t: T, s: Step): string {
+  const has = (k: string) => s.tags.some((x) => x.kind === k);
   const bits: string[] = [];
-  if (s.damage || ["strike", "heavy", "grapple"].includes(s.action)) bits.push(`${s.damage} damage`);
-  if (has("guarded")) bits.push("into the guard");
-  if (has("ropes")) bits.push("+4 on the ropes");
-  if (has("open")) bits.push("+6, they were open");
-  if (has("flow")) bits.push("second hit bonus");
-  if (has("counter")) bits.push("counter");
-  if (has("finisher")) bits.push("finisher");
-  if (has("counter_ready")) bits.push("gives them a counter");
-  if (s.action === "heavy") bits.push("leaves you open");
-  if (has("tied")) bits.push("they can't step back next turn");
-  if (has("drained")) bits.push("they lose 2 stamina");
-  return bits.length ? `(${bits.join(", ")})` : "";
+  if (s.damage || ["strike", "heavy", "grapple"].includes(s.action)) bits.push(t("bit.damage", { n: s.damage }));
+  if (has("guarded")) bits.push(t("bit.guard"));
+  if (has("ropes")) bits.push(t("bit.ropes"));
+  if (has("open")) bits.push(t("bit.open"));
+  if (has("flow")) bits.push(t("bit.flow"));
+  if (has("counter")) bits.push(t("bit.counter"));
+  if (has("finisher")) bits.push(t("bit.finisher"));
+  if (has("counter_ready")) bits.push(t("bit.counterReady"));
+  if (s.action === "heavy") bits.push(t("bit.leavesOpen"));
+  if (has("tied")) bits.push(t("bit.tied"));
+  if (has("drained")) bits.push(t("bit.drained"));
+  return bits.length ? `(${bits.join(t.locale === "ar" ? "، " : ", ")})` : "";
 }
 
-function comboNote(s: Step, discovered: string[]) {
-  const c = s.tags.find((t) => t.kind === "combo");
+function comboNote(t: T, s: Step, discovered: string[]) {
+  const c = s.tags.find((x) => x.kind === "combo");
   if (!c || c.kind !== "combo") return null;
   return discovered.includes(c.combo) ? (
-    <span className="ml-1 rounded border-2 border-ink bg-bruise px-1 text-xs text-white">{NAMED_COMBOS[c.combo as NamedCombo].label}</span>
+    <span className="ms-1 rounded border-2 border-ink bg-bruise px-1 text-xs text-white">{NAMED_COMBOS[c.combo as NamedCombo].label}</span>
   ) : (
-    <span className="ml-1 text-xs font-bold text-bruise">+6: something about that sequence. Land it to find out.</span>
+    <span className="ms-1 text-xs font-bold text-bruise">{t("plan.secret")}</span>
   );
 }
 
 function CommitButton({ ready, full }: { ready: boolean; full: boolean }) {
   const { pending } = useFormStatus();
+  const t = useT();
   return (
     <button type="submit" className="btn flex-1 py-2.5 text-base sm:min-w-52 sm:flex-none" disabled={!ready || pending}>
-      {pending ? "Moving…" : !ready ? "Pick an action" : full ? "Make your move" : "End turn here"}
+      {pending ? t("plan.moving") : !ready ? t("plan.pickFirst") : full ? t("plan.commit") : t("plan.endHere")}
     </button>
   );
 }

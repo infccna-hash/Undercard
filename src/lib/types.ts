@@ -21,6 +21,9 @@ export interface Profile {
   ghost_losses: number;
   equipped_skills: string[];
   last_seen_at: string | null;
+  avatar_style: number;
+  email_opt_in: boolean;
+  locale: "en" | "fr" | "ar";
   vow: string | null;
   vow_at: string | null;
   legend_at: string | null;

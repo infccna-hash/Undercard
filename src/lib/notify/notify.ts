@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pushConfigured, sendPush } from "./push";
+import { emailConfigured, maybeEmail } from "./email";
 
 export interface NewNotification {
   userId: string;
@@ -26,6 +27,13 @@ export async function notify(n: NewNotification) {
       if (sent) await db.from("notifications").update({ pushed_at: new Date().toISOString() }).eq("id", (data[0] as { id: number }).id);
     } catch (e) {
       console.error("push failed", e);
+    }
+  }
+  if (emailConfigured()) {
+    try {
+      await maybeEmail(n);
+    } catch (e) {
+      console.error("email failed", e);
     }
   }
   return true;

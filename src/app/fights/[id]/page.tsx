@@ -8,8 +8,9 @@ import { Result } from "@/components/fight-hud";
 import { RingGuide } from "@/components/ring-guide";
 import { Arena, stepsFromRows } from "@/components/arena/arena";
 import { FightStage } from "@/components/arena/turn-planner";
-import { accept, cancel, decline, forfeit } from "@/app/actions/fights";
-import { towel } from "@/app/actions/daily";
+import { getT } from "@/lib/i18n/server";
+import { accept, cancel, challenge, decline, forfeit } from "@/app/actions/fights";
+import { sparHouse, towel } from "@/app/actions/daily";
 import { ghostTells } from "@/lib/game/bots";
 import { loadGhostModel } from "@/lib/game/opponents";
 import { myFiles, receivedFiles } from "@/lib/game/intel";
@@ -94,13 +95,14 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ghost: `Ghost fight`,
   }[fight.mode];
 
-  const fighterA = { handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a" };
+  const fighterA = { handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a", avatar_style: a.avatar_style };
   const fighterB = {
           handle: b.handle,
           name: name(b),
           respect: b.respect,
           skills: fight.b_skills,
           isYou: mySide === "b",
+          avatar_style: b.avatar_style,
           tag: (fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined) as "House" | "Ghost" | undefined,
         };
 
@@ -117,25 +119,31 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     steps: turnSteps,
     result: fight.status === "finished" ? { winner: winnerSide as Side | null, reason: fight.end_reason ?? "decision" } : null,
   };
+  const t = await getT();
+  // The coach rides along in your first few Basement fights.
+  const { count: myFinished } = fight.mode === "house" && myMove
+    ? await supabase.from("fights").select("id", { count: "exact", head: true }).eq("challenger_id", me.id).eq("status", "finished")
+    : { count: 99 };
+  const coach = fight.mode === "house" && (myFinished ?? 99) < 5;
   const waitingPanel =
     fight.status !== "active" || !mySide ? null : practice && mySide === "b" ? (
       <div className="px-4 py-3">
-        <p className="game text-base">Your ghost is fighting this one</p>
-        <p className="text-sm font-medium text-muted">It plays the way you do. You&apos;ll see the result in your morning report.</p>
+        <p className="game text-base">{t("wait.ghost")}</p>
+        <p className="text-sm font-medium text-muted">{t("wait.ghostText")}</p>
       </div>
     ) : (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="game text-base">{name(opponent)} to move</p>
+          <p className="game text-base">{t("wait.toMove", { name: name(opponent) })}</p>
           <p className="text-sm font-medium text-muted">
-            Their move plays out right here in the ring{real ? ", and you'll get a notification" : ""}. Meanwhile, look at the ring from their side.
+            {t("wait.text")} {real ? t("wait.notify") : ""}
           </p>
-          {real && forfeitAt.getTime() > Date.now() ? <p className="text-xs font-medium text-muted">No move within {windowText} and you can claim the win.</p> : null}
+          {real && forfeitAt.getTime() > Date.now() ? <p className="text-xs font-medium text-muted">{t("wait.forfeitSoon", { time: windowText })}</p> : null}
         </div>
         {real && forfeitAt.getTime() <= Date.now() ? (
           <ActionForm action={forfeit}>
             <input type="hidden" name="fight_id" value={fight.id} />
-            <SubmitButton pending="Claiming…">Claim win by forfeit</SubmitButton>
+            <SubmitButton pending={t("wait.claiming")}>{t("wait.claim")}</SubmitButton>
           </ActionForm>
         ) : null}
       </div>
@@ -150,6 +158,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         </Link>
         <span className="chip bg-ink text-paper">{modeLabel}</span>
         {practice && !fight.rated ? <span className="chip bg-volt-soft">Unrated: you already had a rated one today</span> : null}
+        {fight.mode === "live" && !fight.rated ? <span className="chip bg-volt-soft" title="The same two fighters only move respect three times a day.">No respect on the line: your 4th fight today</span> : null}
         {fight.quick ? <span className="chip bg-p2 text-white">Quick fight: 1 minute a turn</span> : null}
         {grudge ? <span className="chip bg-blood text-white">Grudge match, game {Math.min(grudge.games + (fight.status === "finished" ? 0 : 1), 5)}: {grudge.a_id === fight.challenger_id ? `${grudge.a_wins}–${grudge.b_wins}` : `${grudge.b_wins}–${grudge.a_wins}`}</span> : null}
         {twist ? <span className="chip bg-bruise text-white" title={twist.blurb}>{twist.label}</span> : null}
@@ -159,6 +168,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
       {myMove && mySide ? (
         <FightStage
           key={fight.current_round}
+          coach={coach}
           arena={arenaProps}
           planner={{
             fightId: fight.id,
@@ -226,6 +236,17 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           {fight.status === "finished" && mySide ? (
             <section className="card-game space-y-4 p-4" aria-labelledby="after">
               <h2 id="after" className="game text-lg">{iWon ? "Tell everyone" : "Show them what happened"}</h2>
+              {opponent && real && fight.mode === "live" ? (
+                <ActionForm action={challenge}>
+                  <input type="hidden" name="handle" value={opponent.handle} />
+                  <SubmitButton className="w-full" pending="Sending…">Rematch {name(opponent)}</SubmitButton>
+                </ActionForm>
+              ) : opponent && practice && opponent.is_house ? (
+                <ActionForm action={sparHouse}>
+                  <input type="hidden" name="handle" value={opponent.handle} />
+                  <SubmitButton className="w-full" pending="Stepping in…">Run it back</SubmitButton>
+                </ActionForm>
+              ) : null}
               <ShareFight
                 path={`/r/${fight.id}?from=${me.handle}`}
                 text={iWon ? `I just beat ${name(opponent)} on Undercard.` : `${name(opponent)} got me on Undercard. Watch it.`}

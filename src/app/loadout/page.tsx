@@ -73,7 +73,7 @@ export default async function LoadoutPage() {
                     </span>
                   ) : (
                     <span className="flex items-center gap-2 text-xs font-bold">
-                      {teacher ? <FighterAvatar handle={teacher.handle} size={24} /> : null}
+                      {teacher ? <FighterAvatar handle={teacher.handle} face={teacher.avatar_style} size={24} /> : null}
                       Beat {teacher?.display_name ?? "a house fighter"} to learn it
                     </span>
                   )}

@@ -52,8 +52,8 @@ export function FightRow({
       >
         <span className="w-2 self-stretch" style={{ background: edge }} aria-hidden />
         <span className="flex -space-x-3">
-          {a ? <FighterAvatar handle={a.handle} side="p1" size={40} /> : null}
-          {b ? <FighterAvatar handle={b.handle} side="p2" size={40} /> : null}
+          {a ? <FighterAvatar handle={a.handle} face={a.avatar_style} side="p1" size={40} /> : null}
+          {b ? <FighterAvatar handle={b.handle} face={b.avatar_style} side="p2" size={40} /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">

@@ -29,8 +29,8 @@
   --color-stamina: #ffb800;
   --color-win: #12a150;
 
-  --font-sans: "Rubik Variable", "Rubik", ui-rounded, system-ui, sans-serif;
-  --font-game: "Bungee", "Rubik Variable", ui-sans-serif, sans-serif;
+  --font-sans: "Rubik Variable", "Rubik", "Cairo Variable", ui-rounded, system-ui, sans-serif;
+  --font-game: "Bungee", "Rubik Variable", "Cairo Variable", ui-sans-serif, sans-serif;
 
   --shadow-hard: 4px 4px 0 0 #000;
   --shadow-hard-sm: 3px 3px 0 0 #000;

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useT } from "@/lib/i18n/client";
 import { FighterAvatar } from "@/components/game-ui";
 
 interface Hit {
@@ -11,6 +12,7 @@ interface Hit {
   wins: number;
   losses: number;
   online: boolean;
+  avatar_style?: number;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Hit {
 export function FighterPicker({
   name = "handle",
   id,
-  placeholder = "@handle or name",
+  placeholder,
   required = true,
   defaultValue = "",
   onPick,
@@ -37,6 +39,7 @@ export function FighterPicker({
   goToProfile?: boolean;
 }) {
   const router = useRouter();
+  const t = useT();
   const auto = useId();
   const inputId = id ?? auto;
   const listId = `${inputId}-list`;
@@ -92,7 +95,7 @@ export function FighterPicker({
         name={name}
         value={value}
         required={required}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t("callout.placeholder")}
         autoCapitalize="off"
         autoComplete="off"
         spellCheck={false}
@@ -145,7 +148,7 @@ export function FighterPicker({
                 className={`flex cursor-pointer items-center gap-2.5 px-2.5 py-1.5 ${i === active ? "bg-volt-soft" : ""}`}
               >
                 <span className="relative shrink-0">
-                  <FighterAvatar handle={h.handle} size={32} />
+                  <FighterAvatar handle={h.handle} face={h.avatar_style} size={32} />
                   {h.online ? <span aria-label="around now" className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-ink" style={{ background: "#12a150" }} /> : null}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -159,7 +162,7 @@ export function FighterPicker({
               </li>
             ))
           ) : (
-            <li className="px-3 py-2 text-sm font-medium text-muted">No fighter matches that.</li>
+            <li className="px-3 py-2 text-sm font-medium text-muted">{t("fighters.noOne")}</li>
           )}
         </ul>
       ) : null}

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notify/notify";
 import { name } from "@/lib/format";
 import type { Chapter, ChapterMember, Profile } from "@/lib/types";
+import { SLOW_DOWN, allow, eitherBlocked, hiddenFrom } from "./safety";
 
 /**
  * Finding people: searching fighters by handle or name, and asking to join
@@ -17,15 +18,21 @@ export interface FighterHit {
   wins: number;
   losses: number;
   last_seen_at: string | null;
+  avatar_style: number;
 }
 
 const clean = (q: string) => q.trim().replace(/^@/, "").replace(/[%_\\,()]/g, "").slice(0, 30);
 
 /** Real fighters whose handle or name contains `q`. Handle starts first, then the most respected. */
 export async function searchFighters(viewerId: string, q: string, limit = 8): Promise<FighterHit[]> {
+  const hidden = await hiddenFrom(viewerId);
+  return (await searchAll(viewerId, q, limit + hidden.size)).filter((p) => !hidden.has(p.id)).slice(0, limit);
+}
+
+async function searchAll(viewerId: string, q: string, limit: number): Promise<FighterHit[]> {
   const term = clean(q).toLowerCase();
   const db = createAdminClient();
-  const cols = "id, handle, display_name, respect, wins, losses, last_seen_at";
+  const cols = "id, handle, display_name, respect, wins, losses, last_seen_at, avatar_style";
   if (!term) {
     const { data } = await db.from("profiles").select(cols).eq("is_house", false).neq("id", viewerId).order("respect", { ascending: false }).limit(limit);
     return (data ?? []) as FighterHit[];
@@ -58,6 +65,8 @@ export async function requestToJoin(me: Profile, chapterId: string, message: str
   if (await membershipOf(me.id)) return { ok: false, error: "You're already in a chapter. Leave it first." };
   const { data: chapter } = await db.from("chapters").select("*").eq("id", chapterId).maybeSingle<Chapter>();
   if (!chapter || chapter.is_house) return { ok: false, error: "That chapter doesn't take requests." };
+  if (await eitherBlocked(me.id, chapter.leader_id)) return { ok: false, error: "That chapter isn't taking requests from you." };
+  if (!(await allow("chapter_request", me.id))) return { ok: false, error: SLOW_DOWN.chapter_request };
   const { count } = await db.from("chapter_requests").select("id", { count: "exact", head: true }).eq("user_id", me.id).eq("status", "pending");
   if ((count ?? 0) >= MAX_OPEN_REQUESTS) return { ok: false, error: `You can have ${MAX_OPEN_REQUESTS} requests open at a time. Withdraw one first.` };
   const { data, error } = await db

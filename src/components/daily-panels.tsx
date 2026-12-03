@@ -117,7 +117,7 @@ export function TonightCard({ night }: { night: NightData }) {
 <section aria-labelledby="tonight" className="card-game-lg grid items-center gap-5 overflow-hidden p-5 sm:grid-cols-[auto_1fr_auto] sm:p-6" style={{ background: "#fff4c2" }}>
           <div className="relative w-fit">
             <span className={night.mode === "ghost" ? "block opacity-60" : "block"}>
-              <FighterAvatar handle={night.opponent.handle} size={88} side="p2" />
+              <FighterAvatar handle={night.opponent.handle} face={night.opponent.avatar_style} size={88} side="p2" />
             </span>
             <span className="game absolute -right-3 -top-3 rotate-12 rounded-md border-2 border-ink bg-p2 px-1.5 text-xs text-white">
               {night.mode === "ghost" ? "Ghost" : "House"}
@@ -156,7 +156,7 @@ export function RivalCard({ rival, me }: { rival: RivalData; me: Profile }) {
               <h2 id="rival" className="panel">Your rival</h2>
               <div className="card-game overflow-hidden">
                 <div className="flex items-center justify-between gap-2 p-4">
-                  <FighterAvatar handle={me.handle} size={48} side="p1" />
+                  <FighterAvatar handle={me.handle} face={me.avatar_style} size={48} side="p1" />
                   <div className="text-center">
                     <p className="game text-3xl leading-none tabular-nums">
                       <span className="text-p1">{rival.record.w}</span>
@@ -167,7 +167,7 @@ export function RivalCard({ rival, me }: { rival: RivalData; me: Profile }) {
                       {rival.record.d ? `${rival.record.d} drawn, ` : ""}head to head
                     </p>
                   </div>
-                  <FighterAvatar handle={rival.rival.handle} size={48} side="p2" />
+                  <FighterAvatar handle={rival.rival.handle} face={rival.rival.avatar_style} size={48} side="p2" />
                 </div>
                 <div className="border-t-[3px] border-ink bg-paper px-4 py-3">
                   <Link href={`/fighters/${rival.rival.handle}`} className="game block truncate text-lg hover:text-p2">

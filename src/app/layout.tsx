@@ -1,25 +1,38 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { getLocale } from "@/lib/i18n/server";
+import { I18nProvider } from "@/lib/i18n/client";
+import { dirOf } from "@/lib/i18n/dict";
+import { ServiceWorker } from "@/components/install-button";
 import { SiteHeader } from "@/components/site-header";
 import { SetupNotice } from "@/components/setup-notice";
 import { env } from "@/lib/env";
 import "@fontsource/bungee/400.css";
 import "@fontsource-variable/rubik/wght.css";
+import "@fontsource-variable/cairo/wght.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Undercard", template: "%s · Undercard" },
   description: "An invite-only fight club you play with friends. Turn-based, nothing hidden, no dice: the better plan wins.",
+  appleWebApp: { capable: true, title: "Undercard", statusBarStyle: "default" },
+  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const viewport: Viewport = { themeColor: "#ff3341" };
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const configured = env.isConfigured();
+  const locale = await getLocale();
   return (
-    <html lang="en">
+    <html lang={locale} dir={dirOf(locale)}>
       <body className="min-h-dvh">
+        <I18nProvider locale={locale}>
+        <ServiceWorker />
         {configured ? <SiteHeader /> : null}
         <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-8 sm:px-6">
           {configured ? children : <SetupNotice />}
         </main>
+        </I18nProvider>
       </body>
     </html>
   );

@@ -44,6 +44,22 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **Legends and the Hall**: 25 wins against real fighters, 5 scars and 1150 respect make you a legend the moment your next real fight ends, once and for good. Legends' ghosts stay in the Hall for anyone to fight; the first time you beat each one goes in the Chronicle.
 - **The Hour**: the last Friday of each month, 21:00 to 24:00 UTC (22:00 to 01:00 in Algiers). A ninth house fighter, the Keeper, comes down. He's the deepest thinker in the house: three turns ahead, almost no slips. The door at `/the-hour` isn't linked anywhere except one page of the Unwritten, and returns a 404 to anyone who hasn't found that page.
 
+### Safety and the last mile
+
+- **Rate limits** (`src/lib/game/safety.ts`, `hit_limit()` in SQL): 20 challenges an hour, 8 quick fights per 10 minutes, 10 invite-code tries an hour, 10 chapter requests a day, 60 searches a minute, 10 reports a day.
+- **Farming guards (UC-07)**: the same two fighters only move respect in their first three live fights in any 24 hours (the record still counts), and an established fighter beating a brand-new account (under a week old, fewer than five real fights) takes a quarter of the respect.
+- **Challenges expire (UC-09)**: unanswered challenges close after 72 hours (quick ones after 10 minutes), from the cron, the dashboard, or when someone tries to accept a stale one. The challenger is told.
+- **Chapters outlive their leader (UC-10)**: a leader can hand over to any member; if the leader isn't seen for 14 days, the longest-standing active member can claim it from the chapter page.
+- **Bruise healing keeps its progress (UC-11)**, and the dashboard shows when the next bruise heals.
+- **Block and report**: from any profile. A block stops challenges and chapter requests both ways, calls off open challenges and hides each from the other's searches. Reports are stored for review (`reports` table) and never reveal the reporter.
+- **Regulars and rematch**: add people to your regulars from their profile; they sit on the dashboard with Challenge or Quick fight. A finished fight has a Rematch (or Run it back in the Basement) button.
+- **Coach**: your first Basement fights show one tip for the position in front of you (`src/lib/game/coach.ts`).
+- **Faces**: pick one of twelve faces in Settings; scars and a legend's crown still show.
+- **Email** (`src/lib/notify/email.ts`): with `RESEND_API_KEY` and `EMAIL_FROM` set, fighters who opt in get an email for their move, challenges, acceptances, results and chapter requests, at most one per fight per hour.
+- **Installable**: a web app manifest and icons, so the site can be added to a phone's home screen; Settings has the install button.
+- **Languages**: English, French and Arabic (right to left) for the menu, the whole fight screen (ring, planner, coach, narration), the Fighters page, Settings and the call-out box (`src/lib/i18n`). Other screens are still English.
+- **Launch checklist**: `docs/LAUNCH.md` walks through setting it up on a real Supabase project and playing it end to end.
+
 Stack: Next.js 16 (App Router, server actions, `proxy.ts`), Supabase (Postgres, Auth, Realtime, RLS), Tailwind CSS 4, Vitest.
 
 ### Coming back (`/inbox`, the dashboard, every fight)
@@ -75,7 +91,7 @@ That fixes the audit's UC-01 to UC-04, and the audit tests are now regression te
 ## Run it
 
 1. **Create a Supabase project** at supabase.com (free tier is fine).
-2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`, `…_ring.sql`, `…_finding.sql`), then `supabase/seed.sql`.
+2. **Create the schema.** In the Supabase SQL editor, run the files in `supabase/migrations/` in order (`…_init.sql`, `…_daily_loop.sql`, `…_intel_skills.sql`, `…_combos.sql`, `…_cult.sql`, `…_retention.sql`, `…_ring.sql`, `…_finding.sql`, `…_safety.sql`), then `supabase/seed.sql`.
    With the Supabase CLI instead: `supabase link` then `supabase db push`, and run the seed.
 3. **Configure env.** `cp .env.example .env.local` and fill in values from Project Settings > API.
    `SUPABASE_SERVICE_ROLE_KEY` is server-only. Never expose it to the browser.
@@ -151,6 +167,6 @@ Combat lives in `RING` and `ACTION_INFO` in `src/lib/game/ring.ts` (squares, dam
 
 ## Good next steps
 
-- The audit's remaining findings, in its order: rate limiting on challenges and invite codes (UC-08), respect farming (UC-07), challenge expiry for regular challenges (UC-09), chapter governance (UC-10), bruise healing (UC-11).
-- Email as a second notification channel (the outbox already has every event).
+- Translate the remaining screens (lore, intel, chapters, dashboard panels) into French and Arabic.
+- A small admin page for reading reports.
 - A video export of a replay (the public replay page and link preview cover sharing today).

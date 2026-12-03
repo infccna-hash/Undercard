@@ -137,6 +137,16 @@ export function healBruises(bruises: number, hoursElapsed: number): number {
 }
 
 /** Bruises gained from a finished fight. Everyone leaves marked; losers more so. */
+/** When the next bruise heals and when the last one does, as ms from `now`. Null when there's nothing to heal. */
+export function healingTimes(bruises: number, bruisesAt: string | Date, now = Date.now()) {
+  const step = RULES.bruiseHealHours * 3_600_000;
+  const elapsed = Math.max(0, now - new Date(bruisesAt).getTime());
+  const left = Math.max(0, bruises - Math.floor(elapsed / step));
+  if (!left) return null;
+  const next = step - (elapsed % step);
+  return { left, nextMs: next, allMs: next + (left - 1) * step };
+}
+
 export function bruisesGained(result: "win" | "loss" | "draw"): number {
   return result === "loss" ? 2 : 1;
 }

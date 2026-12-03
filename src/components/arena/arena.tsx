@@ -5,6 +5,8 @@ import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
 import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
 import { sfx, type Sfx } from "@/lib/audio/sound";
+import { useT } from "@/lib/i18n/client";
+import { narrateIn } from "@/lib/i18n/narrate";
 
 export interface ArenaFighter {
   handle: string;
@@ -13,6 +15,7 @@ export interface ArenaFighter {
   skills: string[];
   tag?: "House" | "Ghost";
   isYou: boolean;
+  avatar_style?: number;
 }
 
 /** One logged action, ready to replay. */
@@ -75,6 +78,7 @@ export function Arena({
   steps,
   result,
 }: ArenaProps) {
+  const t = useT();
   const last = steps.length - 1;
   const [frame, setFrame] = useState(last);
   const [playing, setPlaying] = useState(false);
@@ -143,18 +147,18 @@ export function Arena({
   return (
     <section aria-label="Arena" className="card-game-lg overflow-clip">
       {/* HUD */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 border-b-[3px] border-ink p-3 sm:gap-5 sm:px-4 sm:py-3">
+      <div dir="ltr" className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 border-b-[3px] border-ink p-3 sm:gap-5 sm:px-4 sm:py-3">
         <HudSide f={a} side="p1" state={show.a} hit={hurt === "a"} frameKey={`${frame}`} active={status === "active" && toMove === "a" && !playing} />
         <div className="flex size-14 flex-col items-center justify-center rounded-full border-[3px] border-ink bg-volt sm:size-16" style={{ boxShadow: "3px 3px 0 #000" }}>
           {status === "finished" ? (
-            <span className="game text-sm">{result?.reason === "knockout" ? "K.O." : "End"}</span>
+            <span className="game text-sm">{result?.reason === "knockout" ? t("arena.ko") : t("arena.end")}</span>
           ) : status === "pending" ? (
-            <span className="game text-lg">VS</span>
+            <span className="game text-lg">{t("arena.vs")}</span>
           ) : (
             <>
-              <span className="text-[0.55rem] font-bold leading-none text-muted">Turn</span>
+              <span className="text-[0.55rem] font-bold leading-none text-muted">{t("arena.turn")}</span>
               <span className="game text-2xl leading-none">{Math.min(turn, RULES.maxTurns)}</span>
-              <span className="text-[0.55rem] font-bold leading-none text-muted">of {RULES.maxTurns}</span>
+              <span className="text-[0.55rem] font-bold leading-none text-muted">{t("arena.of", { n: RULES.maxTurns })}</span>
             </>
           )}
         </div>
@@ -170,14 +174,14 @@ export function Arena({
               className="game absolute left-0 top-0 z-10 rounded-lg border-2 border-ink px-2 py-0.5 text-xs text-white sm:text-sm"
               style={{ background: cur.actor === "a" ? "#1a8cff" : "#ff3341" }}
             >
-              {(cur.actor === "a" ? a : b).isYou ? "Your move" : `${(cur.actor === "a" ? a : b).name}'s move`}
+              {(cur.actor === "a" ? a : b).isYou ? t("arena.yourMove") : t("arena.nameMove", { name: (cur.actor === "a" ? a : b).name })}
             </span>
           ) : null}
           {cur ? <Banner key={`banner-${frame}`} step={cur} a={a} b={b} /> : null}
           {showKo ? (
             <div className="absolute inset-0 flex items-center justify-center bg-card/70">
               <p className="a-ko display-pop text-center text-6xl sm:text-7xl" style={{ color: result!.winner === "a" ? "#1a8cff" : result!.winner === "b" ? "#ff3341" : "#000" }}>
-                {result!.reason === "knockout" ? "K.O.!" : result!.reason === "towel" ? "Towel!" : result!.reason === "forfeit" ? "Forfeit" : result!.winner ? "Decision" : "Draw"}
+                {result!.reason === "knockout" ? t("result.ko") : result!.reason === "towel" ? t("result.towel") : result!.reason === "forfeit" ? t("result.forfeit") : result!.winner ? t("result.decision") : t("result.draw")}
               </p>
             </div>
           ) : null}
@@ -192,16 +196,16 @@ export function Arena({
           </span>
           <p className="min-w-0 flex-1 truncate text-xs font-bold sm:text-sm" aria-live="polite">
             {cur
-              ? fillNarration(cur.narration, a.name, b.name)
+              ? narrateIn(t, cur, cur.actor === "a" ? a.name : b.name, cur.actor === "a" ? b.name : a.name)
               : steps.length
-                ? "Replay shows the last two turns"
+                ? t("arena.replayHint")
                 : status === "pending"
-                  ? "Waiting for the bell"
-                  : `${toMove === "a" ? a.name : b.name} opens`}
+                  ? t("arena.waitingBell")
+                  : t("arena.opens", { name: toMove === "a" ? a.name : b.name })}
           </p>
           {steps.length ? (
             <button type="button" onClick={() => play(0)} disabled={playing} className="rounded-lg border-2 border-ink bg-volt px-2 py-0.5 text-xs font-bold disabled:opacity-50">
-              {playing ? "Playing…" : "Replay"}
+              {playing ? t("arena.playing") : t("arena.replay")}
             </button>
           ) : null}
         </div>
@@ -213,10 +217,11 @@ export function Arena({
 
 /** The seven squares, both fighters standing on theirs, with what each of them is carrying. */
 export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: ArenaFighter; b: ArenaFighter; cur?: ArenaStep | null; frame?: number; ghost?: Board | null }) {
+  const t = useT();
   const cells = Array.from({ length: RING.squares }, (_, i) => i);
   const pct = (pos: number) => `${((pos + 0.5) / RING.squares) * 100}%`;
   return (
-    <div className="relative">
+    <div className="relative" dir="ltr">
       <div className="relative h-24 sm:h-32">
         {/* fighters */}
         {(["a", "b"] as const).map((side) => {
@@ -235,7 +240,7 @@ export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: 
               <div key={`f-${side}-${frame}`} className={`relative origin-bottom scale-[0.68] sm:scale-100 ${anim}`}>
                 <span className={`block ${who.tag === "Ghost" ? "opacity-60" : ""}`}>
                   <span className={`block ${side === "b" ? "-scale-x-100" : ""}`}>
-                    <FighterAvatar handle={who.handle} side={side === "a" ? "p1" : "p2"} size={64} />
+                    <FighterAvatar handle={who.handle} face={who.avatar_style} side={side === "a" ? "p1" : "p2"} size={64} />
                   </span>
                 </span>
                 {f.guard ? <span aria-hidden className={`absolute top-3 ${side === "a" ? "-right-2" : "-left-2"} h-10 w-2 rounded-full border-2 border-ink bg-block`} style={{ background: "#12a150" }} /> : null}
@@ -260,7 +265,7 @@ export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: 
               .map((side) => (
                 <div key={`ghost-${side}`} className="pointer-events-none absolute bottom-0 -translate-x-1/2 opacity-35" style={{ left: pct(ghost[side].pos) }}>
                   <span className="block origin-bottom scale-[0.68] sm:scale-100"><span className={`block ${side === "b" ? "-scale-x-100" : ""}`}>
-                    <FighterAvatar handle={(side === "a" ? a : b).handle} side={side === "a" ? "p1" : "p2"} size={64} />
+                    <FighterAvatar handle={(side === "a" ? a : b).handle} face={(side === "a" ? a : b).avatar_style} side={side === "a" ? "p1" : "p2"} size={64} />
                   </span></span>
                 </div>
               ))
@@ -277,7 +282,7 @@ export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: 
               className={`flex flex-1 items-center justify-center border-ink text-[0.6rem] font-bold ${i ? "border-l-2" : ""}`}
               style={{ background: occupied === "a" ? "#d6eaff" : occupied === "b" ? "#ffd9dc" : rope ? "#f1e3c6" : "#fff" }}
             >
-              {rope ? <span className="text-muted">ropes</span> : null}
+              {rope ? <span className="text-muted">{t("arena.ropes")}</span> : null}
             </span>
           );
         })}
@@ -291,11 +296,12 @@ export function Ring({ board, a, b, cur, frame = 0, ghost }: { board: Board; a: 
 
 function StatusChips({ f, side }: { f: Fighter; side: Side }) {
   const chips: { text: string; bg: string; fg?: string; title: string }[] = [];
-  if (f.guard) chips.push({ text: "Guard", bg: "#12a150", fg: "#fff", title: "Covered until their next turn" });
-  if (f.counter) chips.push({ text: "Counter", bg: "#ffd21f", title: "Their next hit lands 50% harder" });
-  if (f.open) chips.push({ text: "Open", bg: "#ff3341", fg: "#fff", title: "Threw a heavy: the next hit on them lands +6" });
-  if (f.tied) chips.push({ text: "Tied up", bg: "#7a3ff2", fg: "#fff", title: "Can't step back on their next turn" });
-  if (onRopes(f)) chips.push({ text: "Ropes", bg: "#000", fg: "#fff", title: "On the ropes: hits land +4 and there's no stepping back" });
+  const t = useT();
+  if (f.guard) chips.push({ text: t("chip.guard"), bg: "#12a150", fg: "#fff", title: t("chip.guard.t") });
+  if (f.counter) chips.push({ text: t("chip.counter"), bg: "#ffd21f", title: t("chip.counter.t") });
+  if (f.open) chips.push({ text: t("chip.open"), bg: "#ff3341", fg: "#fff", title: t("chip.open.t") });
+  if (f.tied) chips.push({ text: t("chip.tied"), bg: "#7a3ff2", fg: "#fff", title: t("chip.tied.t") });
+  if (onRopes(f)) chips.push({ text: t("chip.ropes"), bg: "#000", fg: "#fff", title: t("chip.ropes.t") });
   if (!chips.length) return <div className="h-5" />;
   return (
     <div className={`mb-1 flex h-5 justify-center gap-0.5 whitespace-nowrap ${side === "a" ? "" : ""}`}>
@@ -309,22 +315,23 @@ function StatusChips({ f, side }: { f: Fighter; side: Side }) {
 }
 
 function HudSide({ f, side, state, hit, frameKey, active }: { f: ArenaFighter; side: "p1" | "p2"; state: Fighter; hit: boolean; frameKey: string; active: boolean }) {
+  const t = useT();
   const right = side === "p2";
   return (
     <div key={hit ? `hud-${frameKey}` : "hud"} className={`min-w-0 ${hit ? "land" : ""}`}>
       <div className={`flex items-center gap-2 ${right ? "flex-row-reverse text-right" : ""}`}>
         <span className={f.tag === "Ghost" ? "opacity-60" : ""}>
-          <FighterAvatar handle={f.handle} side={side} size={36} />
+          <FighterAvatar handle={f.handle} face={f.avatar_style} side={side} size={36} />
         </span>
         <div className="min-w-0">
-          <p className="game truncate text-sm leading-tight sm:text-lg">{f.tag === "Ghost" ? `${f.name}'s ghost` : f.name}</p>
+          <p className="game truncate text-sm leading-tight sm:text-lg">{f.tag === "Ghost" ? t("arena.ghostOf", { name: f.name }) : f.name}</p>
           <div className={`flex flex-wrap items-center gap-1 ${right ? "justify-end" : ""}`}>
             <span className="game rounded border-[1.5px] border-ink px-1 text-[0.55rem] text-white" style={{ background: right ? "#ff3341" : "#1a8cff" }}>
               {right ? "P2" : "P1"}
             </span>
-            {f.isYou ? <span className="rounded border-[1.5px] border-ink bg-volt px-1 text-[0.55rem] font-bold">You</span> : null}
-            {f.tag ? <span className="rounded border-[1.5px] border-ink bg-paper px-1 text-[0.55rem] font-bold">{f.tag}</span> : null}
-            {active ? <span className="game rounded border-[1.5px] border-ink bg-ink px-1 text-[0.55rem] text-volt">To move</span> : null}
+            {f.isYou ? <span className="rounded border-[1.5px] border-ink bg-volt px-1 text-[0.55rem] font-bold">{t("arena.you")}</span> : null}
+            {f.tag ? <span className="rounded border-[1.5px] border-ink bg-paper px-1 text-[0.55rem] font-bold">{f.tag === "Ghost" ? t("arena.ghost") : t("arena.house")}</span> : null}
+            {active ? <span className="game rounded border-[1.5px] border-ink bg-ink px-1 text-[0.55rem] text-volt">{t("arena.toMove")}</span> : null}
             <span className="hidden sm:inline"><RankBadge respect={f.respect} size="sm" /></span>
             {loadout(f.skills).map((sk) => (
               <span key={sk} title={SKILL_INFO[sk].blurb} className="hidden rounded border-[1.5px] border-ink bg-bruise-soft px-1 text-[0.6rem] font-bold md:inline">
@@ -343,21 +350,22 @@ function HudSide({ f, side, state, hit, frameKey, active }: { f: ArenaFighter; s
 }
 
 function Banner({ step, a, b }: { step: ArenaStep; a: ArenaFighter; b: ArenaFighter }) {
+  const t = useT();
   const who = step.actor === "a" ? a.name : b.name;
   const combo = step.tags.find((t) => t.kind === "combo");
   const has = (k: BeatTag["kind"]) => step.tags.some((t) => t.kind === k);
   const main = combo && combo.kind === "combo"
     ? { text: `${NAMED_COMBOS[combo.combo].label}!`, bg: "#7a3ff2", fg: "#fff" }
     : has("counter")
-      ? { text: "Counter!", bg: step.actor === "a" ? "#1a8cff" : "#ff3341", fg: "#fff" }
+      ? { text: t("banner.counter"), bg: step.actor === "a" ? "#1a8cff" : "#ff3341", fg: "#fff" }
       : has("guard_broken")
-        ? { text: "Guard broken", bg: "#ff7a1a", fg: "#000" }
+        ? { text: t("banner.guardBroken"), bg: "#ff7a1a", fg: "#000" }
         : has("guarded")
-          ? { text: "Guarded", bg: "#12a150", fg: "#fff" }
+          ? { text: t("banner.guarded"), bg: "#12a150", fg: "#fff" }
           : has("counter_ready")
-            ? { text: "Counter ready", bg: "#ffd21f", fg: "#000" }
+            ? { text: t("banner.counterReady"), bg: "#ffd21f", fg: "#000" }
             : has("flow")
-              ? { text: "Two in a row", bg: "#ffd21f", fg: "#000" }
+              ? { text: t("banner.flow"), bg: "#ffd21f", fg: "#000" }
               : null;
   if (!main) return null;
   return (

@@ -88,6 +88,20 @@ export function StaminaBar({ stamina, side = "p1" }: { stamina: number; side?: "
   );
 }
 
+/** "Next heals in 3h 20m · all healed in 19h". */
+export function HealingTimer({ nextMs, allMs }: { nextMs: number; allMs: number }) {
+  const fmt = (ms: number) => {
+    const m = Math.ceil(ms / 60_000);
+    return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`;
+  };
+  return (
+    <p className="mt-1 text-xs font-semibold text-muted">
+      Next bruise heals in {fmt(nextMs)}
+      {allMs > nextMs ? ` · all healed in ${fmt(allMs)}` : ""}
+    </p>
+  );
+}
+
 export function BruiseMeter({ bruises }: { bruises: number }) {
   return (
     <span className="inline-flex items-center gap-[3px]" title={`${bruises} of ${RULES.maxBruises} bruises`}>

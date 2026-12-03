@@ -26,7 +26,7 @@ export function FightCardBracket({
     <div className="space-y-4">
       {champion ? (
         <div className="card-game flex items-center gap-4 p-4" style={{ background: "#ffd21f" }}>
-          <FighterAvatar handle={champion.handle} size={56} />
+          <FighterAvatar handle={champion.handle} face={champion.avatar_style} size={56} />
           <div>
             <p className="game text-xs">This week&apos;s champion</p>
             <p className="game text-2xl">{name(champion)}</p>
@@ -59,7 +59,7 @@ function MatchBox({ match, people }: { match?: FightCardMatch; people: Map<strin
     return (
       <div className={`flex items-center gap-2 px-2.5 py-1.5 ${won ? "bg-volt-soft" : ""} ${lost ? "opacity-50" : ""}`}>
         <span className="game w-4 text-center text-xs text-muted">{seed ?? ""}</span>
-        {p ? <FighterAvatar handle={p.handle} size={26} /> : <span className="size-[26px] rounded-md border-2 border-dashed border-ink/30" />}
+        {p ? <FighterAvatar handle={p.handle} face={p.avatar_style} size={26} /> : <span className="size-[26px] rounded-md border-2 border-dashed border-ink/30" />}
         <span className={`min-w-0 flex-1 truncate text-sm ${won ? "font-bold" : "font-medium"}`}>{p ? name(p) : "To be decided"}</span>
         {won ? <span className="game text-xs text-win">W</span> : null}
       </div>

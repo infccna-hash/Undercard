@@ -37,7 +37,7 @@ export function OnlineNow({ fighters }: { fighters: Profile[] }) {
           {fighters.slice(0, 6).map((f) => (
             <li key={f.id} className="flex items-center gap-2 px-3 py-2">
               <Link href={`/fighters/${f.handle}`} className="flex min-w-0 flex-1 items-center gap-2">
-                <FighterAvatar handle={f.handle} size={32} legend={!!f.legend_at} />
+                <FighterAvatar handle={f.handle} face={f.avatar_style} size={32} legend={!!f.legend_at} />
                 <span className="truncate font-bold">{name(f)}</span>
               </Link>
               <ActionForm action={quickFight}>
@@ -65,11 +65,11 @@ export function LiveNow({ fights, people }: { fights: Fight[]; people: Map<strin
           <li key={f.id}>
             <Link href={`/fights/${f.id}`} className="card-game flex flex-wrap items-center gap-x-3 gap-y-2 p-3 hover:bg-volt-soft">
               <span className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
-                <FighterAvatar handle={people.get(f.challenger_id)?.handle ?? "?"} size={34} side="p1" />
+                <FighterAvatar handle={people.get(f.challenger_id)?.handle ?? "?"} face={people.get(f.challenger_id)?.avatar_style} size={34} side="p1" />
                 <span className="min-w-0 truncate font-bold">{name(people.get(f.challenger_id))}</span>
                 <span className="game shrink-0 text-xs">vs</span>
                 <span className="min-w-0 truncate font-bold">{name(people.get(f.opponent_id))}</span>
-                <FighterAvatar handle={people.get(f.opponent_id)?.handle ?? "?"} size={34} side="p2" />
+                <FighterAvatar handle={people.get(f.opponent_id)?.handle ?? "?"} face={people.get(f.opponent_id)?.avatar_style} size={34} side="p2" />
               </span>
               <span className="chip shrink-0 bg-volt text-xs">Turn {f.current_round}: call it</span>
             </Link>

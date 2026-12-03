@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
 import { botPlanFor, ghostIsReady } from "./opponents";
+import { CHALLENGE_EXPIRY_HOURS, SLOW_DOWN, allow, eitherBlocked, liveFightIsRated } from "./safety";
 import { usableSkills } from "./skills";
 import { afterDiscovery } from "./cult";
 import { drainEvents, emit } from "./outbox";
@@ -116,6 +117,9 @@ export async function createChallenge(
   if (!opponent) return fail(`No fighter goes by @${handle}.`);
   if (opponent.id === challenger.id) return fail("You can't call yourself out.");
   if (opponent.is_house) return fail(`${opponent.display_name ?? "House fighters"} only spars in The Basement. Head to the gym to fight them.`);
+  if (await eitherBlocked(challenger.id, opponent.id)) return fail(`@${handle} isn't taking challenges from you.`);
+  const limit = opts.quick ? "quick" : "challenge";
+  if (!(await allow(limit, challenger.id))) return fail(SLOW_DOWN[limit]);
 
   // Same-chapter fights are tagged so they show up on the chapter page.
   const { data: memberships } = await db
@@ -152,10 +156,12 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
   const fight = await loadFight(fightId);
   if (!fight || fight.opponent_id !== user.id) return fail("That challenge isn't addressed to you.");
   if (fight.status !== "pending") return fail("That challenge is no longer open.");
-  if (fight.quick && Date.now() - new Date(fight.created_at).getTime() > QUICK_CHALLENGE_MINUTES * 60_000) {
-    await db.from("fights").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", fightId).eq("status", "pending");
-    return fail("That quick fight went cold. Call them out again.");
+  const age = Date.now() - new Date(fight.created_at).getTime();
+  if (fight.quick ? age > QUICK_CHALLENGE_MINUTES * 60_000 : age > CHALLENGE_EXPIRY_HOURS * 3_600_000) {
+    await db.from("fights").update({ status: "cancelled", end_reason: "expired", finished_at: new Date().toISOString() }).eq("id", fightId).eq("status", "pending");
+    return fail(fight.quick ? "That quick fight went cold. Call them out again." : "That challenge has expired. Call them out yourself.");
   }
+  if (await eitherBlocked(fight.challenger_id, user.id)) return fail("That challenge is no longer open.");
 
   const { data: challenger } = await db.from("profiles").select("*").eq("id", fight.challenger_id).single<Profile>();
   if (!challenger) return fail("The challenger's profile is gone.");
@@ -173,6 +179,8 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
       b_skills: skB,
       rule_key: currentRule(),
       current_round: 1,
+      // Farming guard: the same two fighters only move respect a few times a day.
+      rated: fight.mode === "live" ? await liveFightIsRated(fight.challenger_id, user.id) : fight.rated,
       a_hp: a.hp, a_max_hp: a.maxHp, a_stamina: a.stamina,
       b_hp: b.hp, b_max_hp: b.maxHp, b_stamina: b.stamina,
       board: { ...newBoard(a.maxHp, b.maxHp), steps: 0 },
@@ -519,15 +527,30 @@ async function finishFight(
   });
 }
 
-/** Respect change by fight type. Practice fights move a quarter as much, and only when rated. */
+/** Respect change by fight type. Practice fights move a quarter as much. Unrated fights (practice repeats, a pair's 4th+ live fight in a day) move none. */
 export function respectChange(mode: FightMode, rated: boolean, pa: Profile, pb: Profile, winner: "a" | "b" | null) {
   const scoreA = winner === "a" ? 1 : winner === "b" ? 0 : 0.5;
   const fullA = eloDelta(pa.respect, pb.respect, scoreA);
   const fullB = eloDelta(pb.respect, pa.respect, (1 - scoreA) as 0 | 0.5 | 1);
-  if (mode === "live" || mode === "card") return { deltaA: fullA, deltaB: fullB };
   if (!rated) return { deltaA: 0, deltaB: 0 };
+  if (mode === "live" || mode === "card") {
+    // Farming guard: an established fighter beating a brand-new account only takes a quarter.
+    const shrink = (n: number) => Math.round(n / 4);
+    if (winner === "a" && isRookie(pb) && !isRookie(pa)) return { deltaA: shrink(fullA), deltaB: fullB };
+    if (winner === "b" && isRookie(pa) && !isRookie(pb)) return { deltaA: fullA, deltaB: shrink(fullB) };
+    return { deltaA: fullA, deltaB: fullB };
+  }
   const quarter = (n: number) => Math.round(n / 4);
   return { deltaA: quarter(fullA), deltaB: mode === "ghost" ? quarter(fullB) : 0 };
+}
+
+export const ROOKIE_DAYS = 7;
+export const ROOKIE_FIGHTS = 5;
+/** A brand-new account: under a week old with fewer than five real fights. */
+export function isRookie(p: Pick<Profile, "is_house" | "created_at" | "wins" | "losses" | "draws">, now = Date.now()) {
+  if (p.is_house) return false;
+  const young = now - new Date(p.created_at).getTime() < ROOKIE_DAYS * 86_400_000;
+  return young && p.wins + p.losses + p.draws < ROOKIE_FIGHTS;
 }
 
 /** Bruises a profile carries right now, after healing. For display. */

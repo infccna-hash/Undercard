@@ -76,7 +76,7 @@ export default async function IntelPage() {
               const from = people.get(o.from_id);
               return (
                 <li key={o.id} className="card-game flex flex-wrap items-center gap-3 p-3" style={{ background: "#d6ebff" }}>
-                  {from ? <FighterAvatar handle={from.handle} size={44} side="p1" /> : null}
+                  {from ? <FighterAvatar handle={from.handle} face={from.avatar_style} size={44} side="p1" /> : null}
                   <div className="min-w-0 flex-1">
                     <p className="font-bold">
                       {name(from)} offers {describeSide(o.give_kind, o.give_target, o.give_skill, people)}
@@ -125,7 +125,7 @@ export default async function IntelPage() {
               return (
                 <li key={f.targetId} className="card-game overflow-hidden">
                   <div className="flex items-center gap-3 border-b-[3px] border-ink bg-paper p-3">
-                    {t ? <FighterAvatar handle={t.handle} size={48} side="p2" /> : null}
+                    {t ? <FighterAvatar handle={t.handle} face={t.avatar_style} size={48} side="p2" /> : null}
                     <div className="min-w-0 flex-1">
                       <Link href={`/fighters/${t?.handle}`} className="game block truncate text-lg hover:text-p2">{name(t)}</Link>
                       <p className="text-xs font-bold text-muted">
@@ -164,7 +164,7 @@ export default async function IntelPage() {
               return (
                 <li key={r.id} className={`card-game overflow-hidden ${r.fresh ? "" : "opacity-60"}`}>
                   <div className="flex items-center gap-3 border-b-[3px] border-ink bg-paper p-3">
-                    {t ? <FighterAvatar handle={t.handle} size={48} side="p2" /> : null}
+                    {t ? <FighterAvatar handle={t.handle} face={t.avatar_style} size={48} side="p2" /> : null}
                     <div className="min-w-0 flex-1">
                       <p className="game truncate text-lg">{name(t)}</p>
                       <p className="text-xs font-bold text-muted">From {name(from)}, {timeAgo(r.sharedAt)}</p>

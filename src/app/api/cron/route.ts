@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { drainEvents } from "@/lib/game/outbox";
 import { closeFinishedWars } from "@/lib/game/wars";
 import { closeDueSeasons } from "@/lib/game/seasons";
+import { expireChallenges } from "@/lib/game/safety";
 
 /**
  * Housekeeping: runs anything a crashed request left in the outbox, closes
  * chapter wars whose 48 hours are up, and writes last month's season into the
- * Chronicle. Every step is idempotent. Call it on a schedule with
+ * Chronicle, and closes challenges nobody answered. Every step is idempotent. Call it on a schedule with
  * `Authorization: Bearer $CRON_SECRET` (Vercel Cron sends this for you).
  */
 export const dynamic = "force-dynamic";
@@ -19,5 +20,6 @@ export async function GET(request: NextRequest) {
   const events = await drainEvents(500);
   await closeFinishedWars();
   const season = await closeDueSeasons();
-  return NextResponse.json({ ok: true, events, seasonClosed: season });
+  const expired = await expireChallenges();
+  return NextResponse.json({ ok: true, events, seasonClosed: season, expired });
 }

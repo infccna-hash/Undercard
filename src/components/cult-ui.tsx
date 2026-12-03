@@ -144,7 +144,7 @@ export function ChronicleList({ entries, people, now = Date.now() }: { entries: 
             <div className="card-game flex items-start gap-3 p-3 sm:p-4">
               {who ? (
                 <Link href={`/fighters/${who.handle}`} className="shrink-0" aria-label={name(who)}>
-                  <FighterAvatar handle={who.handle} size={44} legend={!!who.legend_at} />
+                  <FighterAvatar handle={who.handle} face={who.avatar_style} size={44} legend={!!who.legend_at} />
                 </Link>
               ) : null}
               <div className="min-w-0 flex-1">

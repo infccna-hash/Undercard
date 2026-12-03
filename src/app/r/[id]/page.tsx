@@ -60,8 +60,8 @@ export default async function Replay({ params, searchParams }: { params: Promise
         status="finished"
         turn={lastTurn}
         toMove={board.toMove}
-        a={{ handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: false }}
-        b={{ handle: b.handle, name: name(b), respect: b.respect, skills: fight.b_skills, isYou: false, tag: fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined }}
+        a={{ handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: false, avatar_style: a.avatar_style }}
+        b={{ handle: b.handle, name: name(b), respect: b.respect, skills: fight.b_skills, isYou: false, avatar_style: b.avatar_style, tag: fight.mode === "house" ? "House" : fight.mode === "ghost" ? "Ghost" : undefined }}
         board={board}
         before={before}
         steps={turnSteps}

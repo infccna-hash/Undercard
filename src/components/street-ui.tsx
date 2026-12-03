@@ -91,7 +91,7 @@ export function RumourRow({
 }) {
   return (
     <li className="card-game flex gap-3 p-3">
-      {author ? <FighterAvatar handle={author.handle} size={40} /> : null}
+      {author ? <FighterAvatar handle={author.handle} face={author.avatar_style} size={40} /> : null}
       <div className="min-w-0 flex-1">
         <p className="text-xs font-bold text-muted">
           {isMine ? "You told" : `${name(author)} told`} {audience}, {timeAgo(createdAt)}
