@@ -118,6 +118,12 @@ export async function savePushSubscription(sub: { endpoint: string; keys: { p256
   return { ok: !error };
 }
 
+/** A signed-out browser stops getting anyone's notifications. The endpoint itself is the secret. */
+export async function releasePushSubscription(endpoint: string): Promise<void> {
+  if (typeof endpoint !== "string" || !endpoint.startsWith("https://")) return;
+  await createAdminClient().from("push_subscriptions").delete().eq("endpoint", endpoint);
+}
+
 export async function removePushSubscription(endpoint: string): Promise<void> {
   const me = await currentFighter();
   if (!me) return;

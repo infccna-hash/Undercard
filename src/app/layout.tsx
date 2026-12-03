@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { getLocale } from "@/lib/i18n/server";
+import { getViewer } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n/client";
 import { dirOf } from "@/lib/i18n/dict";
 import { ServiceWorker } from "@/components/install-button";
@@ -23,11 +24,12 @@ export const viewport: Viewport = { themeColor: "#ff3341" };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const configured = env.isConfigured();
   const locale = await getLocale();
+  const signedIn = configured ? !!(await getViewer().catch(() => ({ profile: null }))).profile : false;
   return (
     <html lang={locale} dir={dirOf(locale)}>
       <body className="min-h-dvh">
         <I18nProvider locale={locale}>
-        <ServiceWorker />
+        <ServiceWorker signedIn={signedIn} />
         {configured ? <SiteHeader /> : null}
         <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-8 sm:px-6">
           {configured ? children : <SetupNotice />}

@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, FightMode, Profile } from "@/lib/types";
 import { botPlanFor, ghostIsReady } from "./opponents";
+import { boardOf } from "./board";
 import { CHALLENGE_EXPIRY_HOURS, SLOW_DOWN, allow, eitherBlocked, liveFightIsRated } from "./safety";
 import { usableSkills } from "./skills";
 import { afterDiscovery } from "./cult";
@@ -64,15 +65,7 @@ export function stateFor(f: Fight, side: "a" | "b"): FighterState {
     : { hp: f.b_hp ?? 0, maxHp: f.b_max_hp ?? 0, stamina: f.b_stamina ?? 0 };
 }
 
-/** A fight's board: what's stored, or the opening position for a fight that hasn't got one yet. */
-export function boardOf(f: Fight): Board & { steps: number } {
-  const stored = f.board as (Board & { steps?: number }) | null;
-  if (stored && stored.a && stored.b) return { ...stored, steps: stored.steps ?? 0 };
-  const b = newBoard(f.a_max_hp ?? RULES.baseHp, f.b_max_hp ?? RULES.baseHp);
-  b.a.hp = f.a_hp ?? b.a.hp;
-  b.b.hp = f.b_hp ?? b.b.hp;
-  return { ...b, steps: 0 };
-}
+export { boardOf };
 
 /** Whose move it is: "a" (the challenger) or "b". */
 export const toMoveOf = (f: Fight): Side => boardOf(f).toMove;

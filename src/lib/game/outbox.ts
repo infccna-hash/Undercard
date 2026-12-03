@@ -1,4 +1,5 @@
 import "server-only";
+import { boardOf } from "./board";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notify/notify";
 import { name } from "@/lib/format";
@@ -133,7 +134,7 @@ async function handle(ev: EventRow) {
       const ps = await people([p.from as string, p.to as string]);
       const from = ps.get(p.from as string), to = ps.get(p.to as string);
       if (!real(to)) return;
-      await notify({ userId: to.id, kind: ev.kind, title: `${name(from)} accepted. It's on.`, body: "Build your first combo.", link: `/fights/${ev.fight_id}`, dedupe: `accepted:${ev.fight_id}` });
+      await notify({ userId: to.id, kind: ev.kind, title: `${name(from)} accepted. It's on.`, body: "Open the fight and make your move.", link: `/fights/${ev.fight_id}`, dedupe: `accepted:${ev.fight_id}` });
       return;
     }
     case "turn_resolved": {
@@ -143,8 +144,11 @@ async function handle(ev: EventRow) {
       await settlePredictions(fight, turn);
       if (fight.mode !== "live" && fight.mode !== "card") return;
       if (fight.status !== "active") return; // the fight_finished notice covers the end
-      // Only the fighter whose move it is now needs a nudge.
-      const toMove = p.to_move === "b" ? "b" : "a";
+      // Only the fighter whose move it is now needs a nudge. Read it from the
+      // fight itself, not the event: if the fight has already moved on (they
+      // answered before this ran), the nudge is stale and nobody gets it.
+      if (fight.current_round !== turn + 1) return;
+      const toMove = boardOf(fight).toMove;
       const me = toMove === "a" ? fight.challenger_id : fight.opponent_id;
       const them = toMove === "a" ? fight.opponent_id : fight.challenger_id;
       const ps = await people([me, them]);

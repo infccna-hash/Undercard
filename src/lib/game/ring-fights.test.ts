@@ -115,3 +115,28 @@ describe("the ring in fights", () => {
     void b;
   });
 });
+
+describe("'Your move' nudges", () => {
+  const inbox = (id: string) => h.sql<{ title: string }>(`select title from notifications where user_id = $1 and kind = 'turn_resolved'`, [id]);
+
+  it("go to whoever is up next, never to the fighter who just moved, even if the event doesn't say whose move it is", async () => {
+    const { a, b, id } = await live("nudge");
+    // An event written by an older settle_turn carries no to_move.
+    await h.sql(`insert into events (kind, fight_id, payload) values ('turn_resolved', $1, '{"turn": 1}')`, [id]);
+    await svc.submitMove(a, id, "advance");
+    expect(await inbox(a.id)).toHaveLength(0);
+    expect(await inbox(b.id)).toHaveLength(1);
+  });
+
+  it("are dropped when the fight has already moved on before they're sent", async () => {
+    const { a, b, id } = await live("stale");
+    await svc.submitMove(a, id, "advance");
+    await svc.submitMove(b, id, ["advance", "block"]);
+    // A late copy of turn 1's event: B already answered, so nobody is nudged for it.
+    await h.sql(`insert into events (kind, fight_id, payload) values ('turn_resolved', $1, '{"turn": 1, "to_move": "b"}')`, [id]);
+    const { drainEvents } = await import("@/lib/game/outbox");
+    await drainEvents();
+    expect(await inbox(b.id)).toHaveLength(1); // only the original
+    expect(await inbox(a.id)).toHaveLength(1); // for turn 2
+  });
+});
