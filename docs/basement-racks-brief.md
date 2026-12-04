@@ -88,3 +88,9 @@ On the fighter's own dashboard (`src/app/dashboard/page.tsx`) add a compact "Rac
 - Tests: a unit test that the claim is a no-op the second time (simulate two calls with the same handle+tier, assert one slug and one NULL), plus a test that a piece already owned is not offered in the Basement's select.
 - Run `npx tsc --noEmit` and the existing vitest suite before you call it done. Note: `vitest.config.ts` sets `fileParallelism: false` on purpose — do not change it.
 - Report what you actually ran and the raw output. Do not report "should work".
+
+## Corrections after review (owner, 2026-12-04)
+
+- `vitest.config.ts` does NOT set `fileParallelism: false` in this repo. That line in the brief came from another project and is wrong. The full suite is slow (~4.5 min on this box) and `bots.test.ts` can exceed the 60s per-test timeout when all 22 files run; the file passes on its own in 29s. Treat a single `bots.test.ts` timeout in a full run as host load, and re-run that file alone before calling it a regression.
+- `claim_item` was created by `supabase_admin` on the live database, so the revoke in 20261211000000 was a no-op there: it printed "no privileges could be revoked", the migration exited 0, and `authenticated` could still execute it. The migration now converges the owner, revokes, and then RAISES if either role still has execute. A revoke that cannot run must never be a warning.
+- `owner_id ... on delete set null` gives a piece back when a profile is deleted. `earned_at` is now the second lock: a piece with `earned_at` set is never winnable again, and the UI shows it as `retired`.

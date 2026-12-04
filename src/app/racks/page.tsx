@@ -41,6 +41,15 @@ export default async function RacksPage() {
     : { data: [] };
   const byId = new Map((owners ?? []).map((o) => [o.id as string, o]));
 
+  // The corner the rack hangs in: the house fighter himself, by handle. The
+  // avatar next to his name must be HIS, not the first fighter who took a piece
+  // off him — that read as "this owner is The Wall".
+  const handles = [...new Set(pieces.map((p) => p.fighter_handle))];
+  const { data: corners } = handles.length
+    ? await supabase.from("profiles").select("handle, display_name, avatar_style").in("handle", handles).eq("is_house", true)
+    : { data: [] };
+  const cornerOf = new Map((corners ?? []).map((c) => [c.handle as string, c]));
+
   const byFighter = new Map<string, Piece[]>();
   for (const p of pieces) byFighter.set(p.fighter_handle, [...(byFighter.get(p.fighter_handle) ?? []), p]);
 
@@ -60,18 +69,15 @@ export default async function RacksPage() {
 
       <div className="space-y-10">
         {[...byFighter.entries()].map(([handle, list]) => {
-          const holder = list.find((p) => p.owner_id)?.owner_id;
-          const who = holder ? byId.get(holder) : null;
+          const corner = cornerOf.get(handle);
           return (
             <section key={handle} className="rounded-2xl border-2 border-ink bg-card p-5 shadow-[3px_3px_0_#000]">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  {who ? (
-                    <FighterAvatar handle={who.handle as string} face={(who.avatar_style as number | null) ?? null} size={34} />
-                  ) : null}
+                  <FighterAvatar handle={handle} face={(corner?.avatar_style as number | null) ?? null} size={34} />
                   <h2 className="display-pop text-2xl">
                     <Link href={`/fighters/${handle}`} className="hover:underline">
-                      {handle.replace(/_/g, " ")}
+                      {(corner?.display_name as string | undefined) ?? handle.replace(/_/g, " ")}
                     </Link>
                   </h2>
                 </div>

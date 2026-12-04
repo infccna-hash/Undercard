@@ -10,11 +10,16 @@ export const RACK_TIERS: readonly RackTier[] = [1, 2, 3];
 
 export const isRackTier = (n: unknown): n is RackTier => n === 1 || n === 2 || n === 3;
 
-/** What a piece is to the person looking at it. "free" is the only state that can be won. */
-export type PieceState = "free" | "mine" | "held";
+/**
+ * What a piece is to the person looking at it. Only "free" can be won.
+ * "retired" is a piece that was earned and whose holder's account is gone
+ * (`owner_id ... on delete set null`): earned_at still locks it, so it is shown
+ * as spent, never as winnable again.
+ */
+export type PieceState = "free" | "mine" | "held" | "retired";
 
-export function pieceState(item: Pick<Item, "owner_id">, viewerId: string): PieceState {
-  if (item.owner_id === null) return "free";
+export function pieceState(item: Pick<Item, "owner_id" | "earned_at">, viewerId: string): PieceState {
+  if (item.owner_id === null) return item.earned_at === null ? "free" : "retired";
   return item.owner_id === viewerId ? "mine" : "held";
 }
 
@@ -24,10 +29,11 @@ export function rackOf(items: readonly Item[], handle: string): Item[] {
   return items.filter((i) => i.fighter_handle === h).sort((x, y) => x.tier - y.tier);
 }
 
-/** The pieces a fighter could still take off this rack. Never includes one somebody holds. */
+/** The pieces a fighter could still take off this rack. Never a held or a spent one. */
 export function winnable(items: readonly Item[]): Item[] {
-  return items.filter((i) => i.owner_id === null);
+  return items.filter((i) => i.owner_id === null && i.earned_at === null);
 }
+
 
 const time = (at: string | null) => (at ? new Date(at).getTime() : 0);
 

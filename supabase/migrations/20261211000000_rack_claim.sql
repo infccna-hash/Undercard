@@ -20,6 +20,26 @@ alter table public.fights add column if not exists claimed_item text references 
 -- public are also granted to anon and authenticated by default privileges, so
 -- any signed-in fighter could call /rest/v1/rpc/claim_item with any owner and
 -- take every piece. Same fix as UC-01: revoke from both roles by name.
+--
+-- The revoke only works for the role that owns the function: on the live
+-- database claim_item was created by supabase_admin, so running this as
+-- postgres printed "no privileges could be revoked" and changed nothing while
+-- the migration still exited 0. Converge the owner first, then revoke, then
+-- prove the result at the bottom of this file (it raises, it does not warn).
+do $$
+declare v_owner text;
+begin
+  select pg_get_userbyid(p.proowner) into v_owner
+    from pg_proc p
+   where p.oid = 'public.claim_item(text,int,uuid,uuid)'::regprocedure;
+  if v_owner is not null and v_owner <> current_user then
+    execute format('alter function public.claim_item(text,int,uuid,uuid) owner to %I', current_user);
+  end if;
+exception when insufficient_privilege then
+  raise exception 'claim_item is owned by %, so % cannot take its grants back. Apply this migration as % (supabase_admin).',
+    v_owner, current_user, v_owner;
+end $$;
+
 revoke execute on function public.claim_item(text, int, uuid, uuid) from public;
 do $$
 begin
@@ -29,6 +49,31 @@ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.claim_item(text, int, uuid, uuid) to service_role;
   end if;
+end $$;
+
+-- A piece leaves the pool exactly once. `owner_id ... on delete set null` means
+-- a deleted profile hands the row back with owner_id null — so owner_id alone is
+-- not enough to make a piece winnable. earned_at is the second lock: once a
+-- piece has been earned it is never claimable again, whoever it was taken from.
+create or replace function public.claim_item(p_handle text, p_tier int, p_owner uuid, p_fight uuid)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+begin
+  update public.items
+     set owner_id = p_owner,
+         fight_id = p_fight,
+         earned_at = now()
+   where fighter_handle = lower(p_handle)
+     and tier = p_tier
+     and owner_id is null
+     and earned_at is null
+  returning slug into v_slug;
+  return v_slug; -- null means somebody else got there first
 end $$;
 
 create or replace function public.settle_turn(p jsonb)
@@ -135,5 +180,22 @@ begin
   end if;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.settle_turn(jsonb) to service_role;
+  end if;
+end $$;
+
+-- Proof, not intent. A revoke that could not run prints a warning and the
+-- migration still exits 0 — that is exactly how the claim_item hole survived a
+-- green run. These checks raise, so a wrong role stops the migration.
+do $$
+begin
+  if has_function_privilege('authenticated', 'public.claim_item(text,int,uuid,uuid)', 'execute')
+     or has_function_privilege('anon', 'public.claim_item(text,int,uuid,uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.settle_turn(jsonb)', 'execute')
+     or has_function_privilege('anon', 'public.settle_turn(jsonb)', 'execute') then
+    raise exception 'claim_item/settle_turn are still executable by anon or authenticated';
+  end if;
+  if not has_function_privilege('service_role', 'public.claim_item(text,int,uuid,uuid)', 'execute')
+     or not has_function_privilege('service_role', 'public.settle_turn(jsonb)', 'execute') then
+    raise exception 'service_role lost execute on claim_item/settle_turn — the game could not settle a fight';
   end if;
 end $$;

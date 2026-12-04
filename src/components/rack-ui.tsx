@@ -12,7 +12,14 @@ const dateIn = (locale: Locale, iso: string | null) =>
 /** One piece on a house fighter's card in the Basement, as it stands before you fight. */
 export function RackPiece({ item, viewerId, holder, t }: { item: Item; viewerId: string; holder: Holder | null; t: T & { locale: Locale } }) {
   const state = pieceState(item, viewerId);
-  const look = state === "mine" ? "border-ink bg-volt-soft" : state === "held" ? "border-ink/30 bg-paper text-ink/60" : "border-dashed border-ink/50 bg-card";
+  const look =
+    state === "mine"
+      ? "border-ink bg-volt-soft"
+      : state === "held"
+        ? "border-ink/30 bg-paper text-ink/60"
+        : state === "retired"
+          ? "border-ink/20 bg-paper text-ink/40"
+          : "border-dashed border-ink/50 bg-card";
   return (
     <li className={`rounded-lg border-2 px-2 py-1.5 text-xs ${look}`} data-state={state}>
       <p className="flex items-baseline justify-between gap-2">
@@ -27,6 +34,8 @@ export function RackPiece({ item, viewerId, holder, t }: { item: Item; viewerId:
           t("rack.free", { stars: "★".repeat(item.tier) })
         ) : state === "mine" ? (
           <span className="text-win">{t("rack.mine", { date: dateIn(t.locale, item.earned_at) })}</span>
+        ) : state === "retired" ? (
+          t("rack.retired")
         ) : holder ? (
           <Link href={`/fighters/${holder.handle}`} className="underline decoration-2 underline-offset-2">
             {t("rack.held", { name: holder.label })}
