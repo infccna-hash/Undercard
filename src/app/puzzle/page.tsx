@@ -6,7 +6,8 @@ import type { Key } from "@/lib/i18n/dict";
 import { getPuzzle, solveRow, streakOf } from "@/lib/game/daily-puzzle";
 import { normalizeFighter, playTurn, type Action, type Board, type Side } from "@/lib/game/engine";
 import { FightStage } from "@/components/arena/turn-planner";
-import { Arena, type ArenaStep } from "@/components/arena/arena";
+import { Arena } from "@/components/arena/arena";
+import type { ArenaStep } from "@/lib/game/steps";
 import { puzzleMove } from "@/app/actions/puzzle";
 import { name } from "@/lib/format";
 

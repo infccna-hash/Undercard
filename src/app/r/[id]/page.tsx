@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { Arena, stepsFromRows } from "@/components/arena/arena";
+import { Arena } from "@/components/arena/arena";
+import { stepsFromRows } from "@/lib/game/steps";
 import { MoveToken } from "@/components/game-ui";
 import { name } from "@/lib/format";
 import { ACTION_INFO, newBoard, type Board } from "@/lib/game/engine";

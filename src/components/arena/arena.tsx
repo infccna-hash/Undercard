@@ -10,6 +10,7 @@ import { sfx, type Sfx } from "@/lib/audio/sound";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict";
 import { narrateIn } from "@/lib/i18n/narrate";
+import { stepsFromRows, type ArenaStep } from "@/lib/game/steps";
 
 export interface ArenaFighter {
   handle: string;
@@ -20,19 +21,6 @@ export interface ArenaFighter {
   isYou: boolean;
   avatar_style?: number;
   style?: string | null;
-}
-
-/** One logged action, ready to replay. */
-export interface ArenaStep {
-  round: number;
-  turn: number;
-  beat: number;
-  actor: Side;
-  action: Action;
-  damage: number;
-  tags: BeatTag[];
-  narration: string;
-  board: Board; // right after the action
 }
 
 const STEP_MS = 1500;
@@ -505,26 +493,6 @@ function Banner({ step, a, b }: { step: ArenaStep; a: ArenaFighter; b: ArenaFigh
       <span className="block text-[0.6rem] leading-none opacity-80">{who}</span>
     </div>
   );
-}
-
-/** Logged rows to replayable steps. Rows from before the ring have no board; they get a stand-in. */
-export function stepsFromRows(
-  rows: { round: number; turn: number | null; beat: number | null; actor: Side | null; move_a: string; move_b: string; damage_to_a: number; damage_to_b: number; tags: unknown; narration: string; board: Board | null; a_hp: number; b_hp: number; a_stamina: number; b_stamina: number }[],
-  fallback: Board,
-): ArenaStep[] {
-  return rows
-    .filter((r) => r.actor)
-    .map((r) => ({
-      round: r.round,
-      turn: r.turn ?? 1,
-      beat: r.beat ?? 1,
-      actor: r.actor as Side,
-      action: (r.actor === "a" ? r.move_a : r.move_b) as Action,
-      damage: r.actor === "a" ? r.damage_to_b : r.damage_to_a,
-      tags: (Array.isArray(r.tags) ? r.tags : []) as BeatTag[],
-      narration: r.narration,
-      board: r.board ?? { ...fallback, a: { ...fallback.a, hp: r.a_hp, stamina: r.a_stamina }, b: { ...fallback.b, hp: r.b_hp, stamina: r.b_stamina } },
-    }));
 }
 
 function DramaCallout({ d, a, b }: { d: { kind: Drama; side: Side }; a: ArenaFighter; b: ArenaFighter }) {

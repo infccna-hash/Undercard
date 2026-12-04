@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:check": "node scripts/check-migration.mjs",
+    "db:live": "node scripts/check-live-db.mjs",
     "audit": "vitest run src/audit",
     "sim": "node --experimental-strip-types --no-warnings scripts/ring-sim.mts 1",
     "sim:quick": "node --experimental-strip-types --no-warnings scripts/ring-sim.mts 0.1"
