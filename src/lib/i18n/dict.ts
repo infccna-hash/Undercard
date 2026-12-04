@@ -12,8 +12,8 @@ export const dirOf = (l: Locale) => (l === "ar" ? "rtl" : "ltr");
 
 const en = {
   // nav
-  "nav.fighters": "Fighters", "nav.fights": "Fights", "nav.gym": "Gym", "nav.intel": "Intel", "nav.lore": "Lore",
-  "nav.loadout": "Loadout", "nav.chapter": "Chapter", "nav.assignment": "Assignment", "nav.rankings": "Rankings",
+  "nav.fighters": "Fighters", "nav.fights": "Fights", "nav.gym": "Basement", "nav.intel": "Intel", "nav.lore": "Lore",
+  "nav.loadout": "Loadout", "nav.racks": "Racks", "nav.chapter": "Chapter", "nav.assignment": "Assignment", "nav.rankings": "Rankings",
   "nav.settings": "Settings", "nav.more": "More", "nav.signOut": "Sign out", "nav.signIn": "Sign in", "nav.join": "Join",
 
   // actions
@@ -268,8 +268,8 @@ export type Key = keyof typeof en;
 type Dict = Record<Key, string>;
 
 const fr: Dict = {
-  "nav.fighters": "Combattants", "nav.fights": "Combats", "nav.gym": "Salle", "nav.intel": "Renseignements", "nav.lore": "Légende",
-  "nav.loadout": "Équipement", "nav.chapter": "Chapitre", "nav.assignment": "Mission", "nav.rankings": "Classement",
+  "nav.fighters": "Combattants", "nav.fights": "Combats", "nav.gym": "Le Sous-sol", "nav.intel": "Renseignements", "nav.lore": "Légende",
+  "nav.loadout": "Équipement", "nav.racks": "Rayons", "nav.chapter": "Chapitre", "nav.assignment": "Mission", "nav.rankings": "Classement",
   "nav.settings": "Réglages", "nav.more": "Plus", "nav.signOut": "Se déconnecter", "nav.signIn": "Se connecter", "nav.join": "Rejoindre",
 
   "act.advance": "Avancer", "act.retreat": "Reculer", "act.strike": "Direct", "act.heavy": "Lourd", "act.grapple": "Saisie",
@@ -512,8 +512,8 @@ const fr: Dict = {
 };
 
 const ar: Dict = {
-  "nav.fighters": "المقاتلون", "nav.fights": "النزالات", "nav.gym": "القاعة", "nav.intel": "المعلومات", "nav.lore": "الحكاية",
-  "nav.loadout": "المهارات", "nav.chapter": "الفرع", "nav.assignment": "المهمة", "nav.rankings": "الترتيب",
+  "nav.fighters": "المقاتلون", "nav.fights": "النزالات", "nav.gym": "القبو", "nav.intel": "المعلومات", "nav.lore": "الحكاية",
+  "nav.loadout": "المهارات", "nav.racks": "الرفوف", "nav.chapter": "الفرع", "nav.assignment": "المهمة", "nav.rankings": "الترتيب",
   "nav.settings": "الإعدادات", "nav.more": "المزيد", "nav.signOut": "تسجيل الخروج", "nav.signIn": "تسجيل الدخول", "nav.join": "انضم",
 
   "act.advance": "تقدّم", "act.retreat": "تراجع", "act.strike": "لكمة", "act.heavy": "ضربة قوية", "act.grapple": "مسكة",

@@ -26,6 +26,7 @@ const MORE = [
   { href: "/intel", label: "nav.intel" },
   { href: "/lore", label: "nav.lore" },
   { href: "/loadout", label: "nav.loadout" },
+  { href: "/racks", label: "nav.racks" },
   { href: "/chapters", label: "nav.chapter" },
   { href: "/assignments", label: "nav.assignment" },
   { href: "/settings", label: "nav.settings" },
