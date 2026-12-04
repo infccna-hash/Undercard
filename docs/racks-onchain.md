@@ -114,6 +114,35 @@ writes `contracts/deployments/<chainId>.json`. Commit that file.
 - `items.token_id`: 1..24 in seed order, unique, and a trigger refuses any
   change.
 
+## Proven end to end, on a local EVM (4 Dec 2026)
+
+The whole loop was run once, with the real database and a local chain, and then
+removed: a piece earned, its owner linked a wallet, the queue showed it,
+`mint.mjs` minted it, `record_mint` filled the row, the queue emptied.
+
+```
+$ node scripts/mint.mjs --chain 38836 --rpc http://127.0.0.1:8545 --send
+network   Igra Galleon testnet (38836) via http://127.0.0.1:8545
+minter    0x70997970C51812dc3A010C7d01b50e0d17dc79C8  balance 10000 iKAS
+gas       70936 at 1.886582292 gwei (eth_gasPrice); worst case per mint ~0.000160591921758374 iKAS
+database  queue from racks_to_mint
+
+   1 → 0x90f79bf6eb2c4f870365e785982e1f101e93b906  mint   no owner on chain
+  1: sent 0x48e72d9b3615b74e6ea1fbac196966a8ec83049041e5e253a5dcf87749f4a079
+  1: ✓ block 2 gasUsed 70936 ownerOf 0x90F79bf6EB2c4f870365E785982E1f101E93b906
+```
+
+```
+token_id |                              mint_tx                               |                 minted_to
+        1 | 0x48e72d9b3615b74e6ea1fbac196966a8ec83049041e5e253a5dcf87749f4a079 | 0x90f79bf6eb2c4f870365e785982e1f101e93b906
+rows in racks_to_mint: 0
+```
+
+The test profile, the earned row and the mint columns were reset afterwards
+(`items with mint_tx = 0`, `items owned = 0`), and the local chain was thrown
+away. What is left untested is only the chain identity: Galleon, with the real
+minter key and real receipts.
+
 ## What it costs to run (measured, 4 Dec 2026)
 
 The gas numbers are measured, not estimated: the contract was deployed and three
