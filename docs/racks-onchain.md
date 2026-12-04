@@ -155,6 +155,29 @@ If mainnet keeps the same floor, a mainnet deploy is **~2.85 KAS** and the 24
 mints **~3.4 KAS over the life of the game** — that is the number the mainnet
 decision should be made on.
 
+## Who is allowed to mint
+
+The minter is a separate OS user (`undercard-minter`) and a separate database
+identity (`racks_minter`). It has no new table to trust and no write path in the
+web app:
+
+- **the queue is a view**, not a table: `racks_to_mint` returns the pieces that
+  were earned, whose owner has a linked wallet, and that have no `mint_tx`. The
+  web app writes nothing new for this — linking a wallet is the request.
+- **the only write is `record_mint(token_id, tx, to)`**, a security definer
+  function that fills an empty `mint_tx` and returns false when the slot is
+  already taken. It cannot change an owner, cannot pick another wallet, cannot
+  overwrite a tx.
+- **nothing else is reachable**: `select` on `items` or `profiles` is
+  `permission denied`, so is `update` and `insert`, and the role carries no
+  attributes and cannot create objects in `public`. The migration's verification
+  block raises if any of that is untrue on the live database.
+
+The password lives in `/home/undercard-minter/db.env` (600, owned by the minter)
+and never in the repo; the migration creates the role without one.
+`supabase-db` publishes no port, so the minter reaches it through a loopback
+tunnel on `127.0.0.1:5445` (`racks-pg-tunnel.service`, a user unit).
+
 ## Still to build
 
 

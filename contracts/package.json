@@ -16,5 +16,8 @@
     "@openzeppelin/contracts": "^5.0.2",
     "solc": "^0.8.28",
     "viem": "^2.58.10"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }
