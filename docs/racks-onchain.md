@@ -54,6 +54,31 @@ Igra notes that matter for a backend that mints (from Igra's docs):
 Tests: `cd contracts && npm test` (compiles with the solc npm package, runs on an
 in-process EVM, 8 tests). Mutation check: removing the id guard fails test 2.
 
+## Deploying (`contracts/scripts/deploy.mjs`)
+
+Three keys, three jobs:
+
+- **owner**: offline. Passed as an address only; it never signs the deploy.
+- **minter**: the game server's key. Mints, nothing else. Holds only gas.
+- **deployer**: any funded key, a throwaway from the faucet is fine. No role
+  afterwards.
+
+```
+cd contracts
+DEPLOYER_KEY=0x... npm run deploy -- \
+  --owner 0xOFFLINE --minter 0xSERVER \
+  --base "http://100.116.222.114:3100/api/racks/"          # dry run
+DEPLOYER_KEY=0x... npm run deploy -- ... --send            # deploy
+```
+
+Before sending it refuses: a chain that isn't Igra or an RPC on another chain,
+mainnet without `--mainnet`, owner = minter, minter = deployer, a base without
+a trailing `/`, a mainnet base that isn't `ipfs://`, a mainnet owner that is
+the deployer, and a deployer balance below the gas estimate + 20% (Igra never
+mines an unpayable transaction and gives no receipt). After sending it waits
+for 30 confirmations, reads back owner, minter, MAX_ID, name and symbol, and
+writes `contracts/deployments/<chainId>.json`. Commit that file.
+
 ## How a piece gets on chain
 
 1. **The win stays in Postgres.** `claim_item` inside `settle_turn` decides who

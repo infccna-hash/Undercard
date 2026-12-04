@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/compile.mjs",
-    "test": "node scripts/compile.mjs && node --test test/*.test.mjs"
+    "test": "node scripts/compile.mjs && node --test test/*.test.mjs",
+    "deploy": "node scripts/compile.mjs && node scripts/deploy.mjs"
   },
   "devDependencies": {
     "@ethereumjs/common": "^4.4.0",
