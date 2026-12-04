@@ -1,0 +1,83 @@
+# The racks on Kaspa
+
+The 24 rack pieces get recorded on Kaspa, through Igra (an EVM layer on Kaspa's
+BlockDAG), as an ERC-721 collection. This file is the design. The contract is in
+`contracts/`; the game-side work (wallet link, mint, reading owners) is not
+built yet.
+
+## Decided
+
+- **Halal first.** No paid entry to any fight, no stakes between players, no pot
+  made of players' money, nothing random, no staking or yield. Prizes in KAS are
+  paid by Undercard, never by other players.
+- **Pieces can be sold.** Once a piece is on chain it is an ordinary ERC-721: its
+  holder can sell it at a price they name or give it away.
+- **Prizes come from us.** For now they are paid by hand from Undercard's own
+  wallet; the game records the transaction hash. No server key ever holds prize
+  money.
+
+## Network
+
+| | Mainnet | Galleon testnet |
+| --- | --- | --- |
+| Chain ID | 38833 | 38836 |
+| RPC | https://rpc.igralabs.com:8545 | https://galleon-testnet.igralabs.com:8545 |
+| Gas token | iKAS (18 decimals) | iKAS |
+| Explorer | https://explorer.igralabs.com | https://explorer.galleon-testnet.igralabs.com |
+
+Igra notes that matter for a backend that mints (from Igra's docs):
+
+- A transaction whose value plus gas exceeds the sender's balance is accepted but
+  never mined, with no receipt. Check the minter's balance before sending.
+- Transactions in reorged-out blocks are dropped, not re-queued. Poll the receipt
+  and resubmit.
+- No fee cap: check gas settings before signing.
+- One block per second. Treat a mint as done after 30 confirmations (~30 s);
+  treat a prize payout as done at the `finalized` tag.
+
+## The contract: `UndercardRacks` (`contracts/src/UndercardRacks.sol`)
+
+- ERC-721 "Undercard Racks" / RACK, OpenZeppelin 5.0.2, solc 0.8.28, EVM paris.
+- Token ids **1 to 24 and nothing else** (`MAX_ID`, no setter).
+- `mint(to, id)` only by `minter`, and each id **once, ever**: OpenZeppelin's
+  `_mint` refuses an existing id, and there is **no burn**, so an id exists
+  forever once minted. The on-chain twin of "a piece never re-drops".
+- `minter` is the game server's key. It can mint and do nothing else: it has no
+  tokens and no approval over anyone's, so a leaked server key can't move a
+  piece. The owner rotates it with `setMinter`.
+- `owner` (two-step handover) is an offline key. It can rotate the minter,
+  change the metadata base until `freezeMetadata()`, and nothing else. It can't
+  mint and can't move tokens.
+- `tokenURI(id)` = base + id.
+- Not included (not decided): royalties (ERC-2981).
+
+Tests: `cd contracts && npm test` (compiles with the solc npm package, runs on an
+in-process EVM, 8 tests). Mutation check: removing the id guard fails test 2.
+
+## How a piece gets on chain
+
+1. **The win stays in Postgres.** `claim_item` inside `settle_turn` decides who
+   won a piece, exactly as today. Nothing on chain can make anyone win.
+2. **Linking a wallet.** The fighter signs a message (EIP-191) with their Igra
+   address; the server checks the signature and stores the address. One address
+   per fighter.
+3. **Minting.** From their rack, the fighter asks to record a piece. The server
+   mints the piece's token id to their linked address and stores the tx hash.
+   Until then the piece exists only in the database and Undercard holds nothing
+   on anyone's behalf.
+4. **Ownership after mint.** The chain decides. The game indexes `Transfer`
+   events and shows the current holder; the database owner is the winner, the
+   chain owner is the holder, and the rack screens say both when they differ
+   ("won by A, held by B").
+5. **Retired pieces** (earned, holder's account deleted, never minted) are never
+   minted.
+
+## Still to build
+
+- Migration: `items.token_id` (1..24, fixed once, never reassigned),
+  `profiles.wallet_address`, `items.mint_tx`, `items.chain_holder`.
+- Wallet link (sign + verify), mint server action with balance check, receipt
+  polling and resubmit, Transfer indexer in the cron.
+- Metadata endpoint `/api/racks/<id>` (name, blurb, fighter, tier, image).
+- Prize records: amount, recipient, tx hash, written to the Chronicle.
+- Deploy to Galleon testnet first; mainnet only after a full run there.
