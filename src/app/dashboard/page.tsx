@@ -160,7 +160,7 @@ export default async function Dashboard() {
 
       {night ? <TonightCard night={night} /> : null}
 
-      <div className="grid gap-10 lg:grid-cols-[1fr_18rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-10">
           <LiveNow fights={live} people={livePeople} />
 
@@ -254,7 +254,7 @@ export default async function Dashboard() {
           </section>
         </div>
 
-        <aside className="space-y-8">
+        <aside className="min-w-0 space-y-8">
           <OnlineNow fighters={online} />
 
           {rival ? <RivalCard rival={rival} me={me} /> : null}

@@ -7,18 +7,32 @@ import { InboxBell } from "@/components/inbox-bell";
 import { PresencePing } from "@/components/presence-ping";
 import { getT } from "@/lib/i18n/server";
 
-const NAV = [
+/**
+ * Two strips on purpose. The top one carries identity and the account (bell,
+ * sound, sign out) and never scrolls, so an account control can never sit
+ * off-screen. The second strip carries the club's rooms: it may slide sideways
+ * on a phone, and the rarer rooms live behind "More" so the strip stays short.
+ * Nothing here is allowed to widen the page.
+ */
+const ROOMS = [
   { href: "/dashboard", label: "nav.fights" },
   { href: "/fighters", label: "nav.fighters" },
   { href: "/gym", label: "nav.gym" },
   { href: "/puzzle", label: "nav.puzzle" },
+  { href: "/leaderboard", label: "nav.rankings" },
+] as const;
+
+const MORE = [
   { href: "/intel", label: "nav.intel" },
   { href: "/lore", label: "nav.lore" },
   { href: "/loadout", label: "nav.loadout" },
   { href: "/chapters", label: "nav.chapter" },
   { href: "/assignments", label: "nav.assignment" },
-  { href: "/leaderboard", label: "nav.rankings" },
+  { href: "/settings", label: "nav.settings" },
 ] as const;
+
+const roomLink =
+  "shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1";
 
 export async function SiteHeader() {
   const { supabase, user, profile } = await getViewer();
@@ -28,45 +42,59 @@ export async function SiteHeader() {
     : { count: 0 };
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-4 py-2 sm:px-6 sm:py-2.5 lg:flex-nowrap">
-        <div className="flex w-full items-center gap-3 lg:w-auto">
-        <Link href={user ? "/dashboard" : "/"} className="group flex items-center gap-2" aria-label="Undercard home">
-          <span
-            className="game flex size-9 -rotate-6 items-center justify-center rounded-lg border-[3px] border-ink bg-p2 text-lg text-white transition-transform group-hover:rotate-0"
-            style={{ boxShadow: "2px 2px 0 #000" }}
-            aria-hidden
-          >
-            U
-          </span>
-          <span className="game text-2xl leading-none">Undercard</span>
-        </Link>
-          <div className="ml-auto flex items-center gap-1.5 lg:ml-2">
+      <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-2 sm:px-6 sm:py-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href={user ? "/dashboard" : "/"} className="group flex shrink-0 items-center gap-2" aria-label="Undercard home">
+            <span
+              className="game flex size-9 -rotate-6 items-center justify-center rounded-lg border-[3px] border-ink bg-p2 text-lg text-white transition-transform group-hover:rotate-0"
+              style={{ boxShadow: "2px 2px 0 #000" }}
+              aria-hidden
+            >
+              U
+            </span>
+            <span className="game hidden text-2xl leading-none sm:inline">Undercard</span>
+          </Link>
+          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">
             {profile ? <InboxBell userId={profile.id} unread={unread ?? 0} /> : null}
             <SoundControls />
+            {profile ? (
+              <form action={signOut}>
+                <button className="shrink-0 whitespace-nowrap rounded-lg border-2 border-ink bg-card px-2 py-1 text-sm font-bold hover:bg-p2 hover:text-white">
+                  {t("nav.signOut")}
+                </button>
+              </form>
+            ) : null}
+            {profile ? <PresencePing /> : null}
           </div>
-          {profile ? <PresencePing /> : null}
         </div>
         {profile ? (
-          <nav className="-mx-1 flex w-full flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] lg:mx-0 lg:w-auto lg:gap-1.5 lg:overflow-visible">
-            {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1">
+          <nav
+            className="-mx-1 flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-label="The club"
+          >
+            <Link
+              href={`/fighters/${profile.handle}`}
+              className="mr-1 flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-1.5 hover:bg-volt-soft"
+            >
+              <FighterAvatar handle={profile.handle} face={profile.avatar_style} size={30} />
+              <span className="hidden tabular-nums sm:inline">{profile.respect}</span>
+              <RankBadge respect={profile.respect} size="sm" />
+            </Link>
+            {ROOMS.map((n) => (
+              <Link key={n.href} href={n.href} className={roomLink}>
                 {t(n.label)}
               </Link>
             ))}
-            <Link
-              href={`/fighters/${profile.handle}`}
-              className="ml-1 flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-2 hover:bg-volt-soft"
-            >
-              <FighterAvatar handle={profile.handle} face={profile.avatar_style} size={30} />
-              <span className="tabular-nums">{profile.respect}</span>
-              <RankBadge respect={profile.respect} size="sm" />
-            </Link>
-            <Link href="/settings" className="shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1">
-              {t("nav.settings")}
-            </Link>
-            <form action={signOut}>
-              <button className="shrink-0 whitespace-nowrap px-2 text-muted hover:text-p2">{t("nav.signOut")}</button>
-            </form>
+            <details className="relative shrink-0">
+              <summary className={`${roomLink} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{t("nav.more")}</summary>
+              <div className="absolute left-0 top-full z-40 mt-1 w-44 rounded-xl border-2 border-ink bg-card p-1 shadow-[3px_3px_0_#000]">
+                {MORE.map((n) => (
+                  <Link key={n.href} href={n.href} className="block rounded-lg px-2 py-1.5 hover:bg-volt">
+                    {t(n.label)}
+                  </Link>
+                ))}
+              </div>
+            </details>
           </nav>
         ) : user ? (
           <form action={signOut}>
