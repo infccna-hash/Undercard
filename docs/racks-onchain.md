@@ -91,7 +91,7 @@ in-process EVM, 8 tests). Mutation check: removing the id guard fails test 2.
 
 ## Still to build
 
-- Wallet link screen in Settings (connect, sign, show the linked address).
+
 - `items.mint_tx`, `items.chain_holder`; mint server action with balance check,
   receipt polling and resubmit; Transfer indexer in the cron.
 - Metadata: 24 images in one IPFS folder (IMG_CID), then 24 JSON files named

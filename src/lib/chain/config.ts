@@ -8,8 +8,13 @@
  *   NEXT_PUBLIC_SITE_URL the domain and URI written into the sign-in message
  */
 export const IGRA_NETWORKS = {
-  38836: { name: "Igra Galleon testnet", rpc: "https://galleon-testnet.igralabs.com:8545", mainnet: false },
-  38833: { name: "Igra mainnet", rpc: "https://rpc.igralabs.com:8545", mainnet: true },
+  38836: {
+    name: "Igra Galleon testnet",
+    rpc: "https://galleon-testnet.igralabs.com:8545",
+    explorer: "https://explorer.galleon-testnet.igralabs.com",
+    mainnet: false,
+  },
+  38833: { name: "Igra mainnet", rpc: "https://rpc.igralabs.com:8545", explorer: "https://explorer.igralabs.com", mainnet: true },
 } as const;
 export type IgraChainId = keyof typeof IGRA_NETWORKS;
 
@@ -17,6 +22,7 @@ export interface ChainConfig {
   chainId: IgraChainId;
   name: string;
   rpc: string;
+  explorer: string;
   /** host[:port] of the site, as EIP-4361 writes it in the first line. */
   domain: string;
   /** origin of the site, the message's URI. */
@@ -35,5 +41,5 @@ export function chainConfig(env: Record<string, string | undefined> = process.en
   if (net.mainnet && site.protocol !== "https:") {
     throw new Error("Igra mainnet needs NEXT_PUBLIC_SITE_URL on https with a real domain");
   }
-  return { chainId: id, name: net.name, rpc: env.IGRA_RPC_URL ?? net.rpc, domain: site.host, uri: site.origin };
+  return { chainId: id, name: net.name, rpc: env.IGRA_RPC_URL ?? net.rpc, explorer: net.explorer, domain: site.host, uri: site.origin };
 }

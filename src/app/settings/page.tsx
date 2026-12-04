@@ -9,6 +9,8 @@ import { InstallButton } from "@/components/install-button";
 import { getT } from "@/lib/i18n/server";
 import { STYLE_KEYS, STYLES, type Style } from "@/lib/game/engine";
 import type { Key } from "@/lib/i18n/dict";
+import { WalletLink } from "@/components/wallet-link";
+import { chainConfig } from "@/lib/chain/config";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -17,6 +19,7 @@ const FACES = Array.from({ length: 12 }, (_, i) => i);
 export default async function Settings() {
   const { profile: me } = await requireFighter();
   const t = await getT();
+  const chain = chainConfig();
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <h1 className="display-pop text-5xl">{t("set.title")}</h1>
@@ -89,6 +92,11 @@ export default async function Settings() {
 
         <SubmitButton className="w-full" pending={t("set.saving")}>{t("set.save")}</SubmitButton>
       </ActionForm>
+
+      <WalletLink
+        linked={me.wallet_address ?? null}
+        network={{ chainId: chain.chainId, name: chain.name, rpc: chain.rpc, explorer: chain.explorer }}
+      />
 
       <section className="card-game space-y-3 p-4">
         <h2 className="game text-lg">{t("set.device")}</h2>
