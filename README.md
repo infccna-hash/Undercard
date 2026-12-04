@@ -29,7 +29,7 @@ An invite-only fight club you play with friends. Asynchronous, turn-based, socia
 - **Welcome**: a first-visit pop-up sets the tone, then drops new players straight into a fight with The Wall.
 - **The Basement** (`/gym`): eight house fighters with fixed styles and a readable habit each (Coin Flip, The Wall, Haymaker, The Liar, Clinch King, Mirror Man, Counterpunch, Old Timer). They answer instantly. They are clearly labelled as house fighters and never appear in the rankings.
 - **Ghosts**: every player's habits are learned from the rounds they actually played. Anyone can fight your ghost while you're away; you see the results in your morning report. A ghost appears after about 8 recorded decisions.
-- **Practice rules**: house and ghost fights move respect a quarter as much as live fights, only the first one per opponent per 24 hours is rated, and they don't count on your W–L record. You still take bruises, which is what stops endless grinding.
+- **Practice rules**: house and ghost fights move respect a quarter as much as live fights, only the first one per opponent per 24 hours is rated, and they don't count on your W–L record. House fights never bruise you: the Basement is where you get stronger. Ghost fights still do.
 - **Tonight's card**: one featured fight a day, either your rival's ghost or the next house fighter you haven't beaten.
 - **Morning report**: what your ghost did, fights that finished, bruises healed and scars earned since you last looked.
 - **Rival**: the real fighter you've met most this month (or the closest in respect), with your head-to-head record.

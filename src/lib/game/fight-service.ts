@@ -672,8 +672,15 @@ async function finishFight(
     stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, ...record("a"), bruises: bruisesGained(resultFor("a")), blitz: blitzD.deltaA });
     stats.push({ kind: "fight", user_id: pb.id, respect: deltaB, ...record("b"), bruises: bruisesGained(resultFor("b")), blitz: blitzD.deltaB });
   } else {
-    // Practice: the challenger takes respect and bruises, but it isn't on their fight record.
-    stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, win: 0, loss: 0, draw: 0, bruises: bruisesGained(resultFor("a")) });
+    // Practice: the challenger takes respect, but it isn't on their fight record.
+    // The Basement is where you get stronger, so a house fight never bruises you:
+    // a bruise there (2 per loss, -6 max HP each, against a house fighter who
+    // always starts at 140) turned a few losses into a spiral nobody could climb
+    // out of (scripts/basement-probe.mts: tier 1 went from 60-100% to 0-10%).
+    // Grinding is still capped: only the first house fight per opponent a day is
+    // rated. Ghost fights still bruise.
+    const practiceBruises = fight.mode === "house" ? 0 : bruisesGained(resultFor("a"));
+    stats.push({ kind: "fight", user_id: pa.id, respect: deltaA, win: 0, loss: 0, draw: 0, bruises: practiceBruises });
     if (fight.mode === "ghost") {
       const r = record("b");
       stats.push({ kind: "ghost", user_id: pb.id, respect: deltaB, win: r.win, loss: r.loss });

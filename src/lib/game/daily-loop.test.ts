@@ -46,8 +46,25 @@ describe("house fighters", () => {
     expect(p.wins + p.losses + p.draws).toBe(0); // practice isn't on the fight record
     expect(p.respect - 1000).toBe(f.respect_delta_a); // a quarter-weight change
     expect(Math.abs(f.respect_delta_a!)).toBeLessThanOrEqual(8);
-    expect(p.bruises).toBeGreaterThan(0); // everyone leaves marked
+    expect(p.bruises).toBe(0); // the Basement makes you stronger: no bruises from house fights
     expect((await profile("00000000-0000-4000-a000-000000000002")).respect).toBe(950); // house respect is fixed
+  });
+
+  it("losing in the Basement leaves your bruises and their healing clock exactly as they were", async () => {
+    const me = await makeFighter(h, "spiral");
+    const at = new Date(Date.now() - 5 * 3600_000).toISOString(); // 5 h into healing the next bruise
+    await h.sql(`update profiles set bruises = 3, bruises_at = $1 where id = $2`, [at, me.id]);
+    for (const house of ["the_wall", "haymaker", "coin_flip"]) {
+      const start = await svc.startPracticeFight({ ...me, bruises: 3, bruises_at: at }, house, "house");
+      expect(start.ok).toBe(true);
+      expect((await svc.throwInTowel(me, start.fightId!)).ok).toBe(true); // a loss
+      const f = (await h.sql<{ status: string; winner_id: string | null }>(`select status, winner_id from fights where id = $1`, [start.fightId]))[0];
+      expect(f.status).toBe("finished");
+      expect(f.winner_id).not.toBe(me.id);
+    }
+    const p = await profile(me.id);
+    expect(p.bruises).toBe(3);
+    expect(new Date(p.bruises_at).toISOString()).toBe(at); // healing progress kept
   });
 
   it("only the first house fight per opponent per day is rated", async () => {
