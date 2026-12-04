@@ -68,10 +68,20 @@ try {
 if (live !== plan.chainId) die(`RPC ${rpc} is chain ${live}, not ${plan.chainId}`);
 
 const ctorArgs = [plan.owner, plan.minter, plan.base];
-const gas = await pub.estimateGas({ account: deployer, data: encodeDeployData({ abi, bytecode, args: ctorArgs }) });
+// Balance first: Igra reverts eth_estimateGas for a sender that cannot pay
+// ("gas required exceeds allowance (0)"), so estimating before reading the
+// balance turns the one useful message into a stack trace of the bytecode.
+const balance = await pub.getBalance({ address: deployer.address });
+let gas;
+try {
+  gas = await pub.estimateGas({ account: deployer, data: encodeDeployData({ abi, bytecode, args: ctorArgs }) });
+} catch (e) {
+  const why = e.shortMessage?.split("\n")[0] ?? e.message;
+  if (balance === 0n) die(`deployer ${deployer.address} has 0 iKAS on ${net.name}, and the estimate reverts without gas. Top it up from the faucet first.`);
+  die(`gas estimate failed on ${net.name}: ${why}`);
+}
 const gasPrice = await pub.getGasPrice();
 const need = (gas * gasPrice * 12n) / 10n; // 20% headroom
-const balance = await pub.getBalance({ address: deployer.address });
 
 console.log(`network   ${net.name} (${plan.chainId}) via ${rpc}`);
 console.log(`deployer  ${deployer.address}  balance ${formatEther(balance)} iKAS`);
