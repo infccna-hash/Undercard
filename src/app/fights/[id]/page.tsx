@@ -36,7 +36,9 @@ import { name, timeAgo } from "@/lib/format";
 import { profilesById } from "@/lib/queries";
 import { isLorePage } from "@/lib/cult";
 import { PagesFound } from "@/components/cult-ui";
-import type { Fight, FightRound } from "@/lib/types";
+import type { Fight, FightRound, Item, Profile } from "@/lib/types";
+import { isRackTier, rackDrop } from "@/lib/game/racks";
+import { RackDropPanel } from "@/components/rack-ui";
 
 export const metadata: Metadata = { title: "Fight" };
 
@@ -132,6 +134,15 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     result: fight.status === "finished" ? { winner: winnerSide as Side | null, reason: fight.end_reason ?? "decision" } : null,
   };
   const t = await getT();
+  // The rack: did this win take the piece at this tier, or had somebody already taken it?
+  const rackTier = fight.tier ?? 1;
+  const { data: rackItem } = fight.mode === "house" && fight.status === "finished" && fight.winner_id === me.id && b.is_house && isRackTier(rackTier)
+    ? await supabase.from("items").select("*").eq("fighter_handle", b.handle.toLowerCase()).eq("tier", rackTier).maybeSingle<Item>()
+    : { data: null };
+  const drop = rackDrop(fight, rackItem ?? null, me.id);
+  const { data: rackHolder } = drop?.kind === "taken"
+    ? await supabase.from("profiles").select("*").eq("id", drop.holderId).maybeSingle<Profile>()
+    : { data: null };
   // The coach rides along in your first few Basement fights.
   const { count: myFinished } = fight.mode === "house" && myMove
     ? await supabase.from("fights").select("id", { count: "exact", head: true }).eq("challenger_id", me.id).eq("status", "finished")
@@ -286,6 +297,9 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           ) : null}
 
           {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} /> : null}
+          {drop ? (
+            <RackDropPanel drop={drop} fighter={name(b)} holder={rackHolder ? { handle: rackHolder.handle, label: name(rackHolder) } : null} t={t} />
+          ) : null}
           {story ? (
             <FightStoryPanel
               story={story}

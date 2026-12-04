@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FighterAvatar, RankBadge } from "@/components/game-ui";
@@ -9,6 +10,10 @@ import { name } from "@/lib/format";
 import type { Chapter, Fight, Profile } from "@/lib/types";
 import { campaignProgress, CHAMPION_HANDLE, type CampaignTitle } from "@/lib/game/campaign";
 import { CHAMPION_TIER } from "@/lib/game/bots";
+import { rackOf } from "@/lib/game/racks";
+import { RackPiece } from "@/components/rack-ui";
+import { getT } from "@/lib/i18n/server";
+import type { Item } from "@/lib/types";
 
 export const CAMPAIGN_TITLES: Record<CampaignTitle, string> = {
   regular: "Basement regular",
@@ -67,6 +72,16 @@ export default async function Gym() {
   const { data: keeper } = await supabase.from("profiles").select("*").eq("handle", CHAMPION_HANDLE).maybeSingle<Profile>();
   const championRunning = fights.some((f) => f.status === "active" && f.tier === CHAMPION_TIER);
 
+  // The racks: what each house fighter has hanging in his corner, and who holds what. Read before the fight.
+  const t = await getT();
+  const { data: itemsData } = await supabase.from("items").select("*").order("tier");
+  const items = (itemsData ?? []) as Item[];
+  const holderIds = [...new Set(items.map((i) => i.owner_id).filter((x): x is string => !!x && x !== me.id))];
+  const { data: holdersData } = holderIds.length
+    ? await supabase.from("profiles").select("*").in("id", holderIds)
+    : { data: [] };
+  const holders = new Map(((holdersData ?? []) as Profile[]).map((p) => [p.id, { handle: p.handle, label: name(p) }]));
+
   return (
     <div className="space-y-10">
       <header className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-end">
@@ -124,6 +139,16 @@ export default async function Gym() {
                     {learned.has(sk) ? <span className="ml-1 text-win">Learned</span> : null}
                   </p>
                 ))}
+                {rackOf(items, h.handle).length ? (
+                  <div>
+                    <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{t("rack.heading")}</p>
+                    <ul className="space-y-1.5">
+                      {rackOf(items, h.handle).map((it) => (
+                        <RackPiece key={it.slug} item={it} viewerId={me.id} holder={it.owner_id ? holders.get(it.owner_id) ?? null : null} t={t} />
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>
                     You: <span className="text-win">{s.wins}W</span> <span className="text-blood">{s.losses}L</span>
@@ -166,6 +191,14 @@ export default async function Gym() {
           );
         })}
       </ul>
+
+      {items.length ? (
+        <p className="text-center">
+          <Link href="/racks" className="font-bold underline decoration-2 underline-offset-4">
+            {t("rack.seeAll", { n: items.length })}
+          </Link>
+        </p>
+      ) : null}
 
       {keeper ? (
         <section className="card-game-lg flex flex-wrap items-center gap-5 p-6" style={{ background: campaign.championOpen ? "#ffd21f" : "#f3f3f3" }}>

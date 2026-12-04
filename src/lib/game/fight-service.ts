@@ -680,20 +680,10 @@ async function finishFight(
     }
   }
 
-  // The rack: beat a house fighter at a tier and you take his piece — if nobody
-  // took it before you. The claim is a single guarded update, so a race between
-  // two fighters finishing the same tier resolves to one owner, never a rewrite.
-  let claimed: string | null = null;
-  if (fight.mode === "house" && winner === "a" && pb.is_house) {
-    const { data } = await createAdminClient().rpc("claim_item", {
-      p_handle: pb.handle,
-      p_tier: fight.tier ?? 1,
-      p_owner: pa.id,
-      p_fight: fight.id,
-    });
-    claimed = (data as string | null) ?? null;
-  }
-
+  // The rack: a house win takes the piece at that tier if nobody holds it yet.
+  // settle_turn() claims it itself, in the same transaction as the result
+  // (20261211000000_rack_claim.sql), so a failed or lost settle claims nothing
+  // and a retry can't mistake its own earlier claim for somebody else's.
   return settle({
     fight_id: fight.id,
     expected_round: round,
@@ -710,7 +700,6 @@ async function finishFight(
       respect_a: pa.respect,
       respect_b: pb.respect,
       stats,
-      claimed_item: claimed,
     },
   });
 }

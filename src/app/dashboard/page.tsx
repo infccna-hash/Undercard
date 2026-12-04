@@ -29,7 +29,9 @@ import { maxHpFor, healBruises } from "@/lib/game/engine";
 import { name } from "@/lib/format";
 import { fightsFor, lockedInFightIds, profilesById } from "@/lib/queries";
 import { currentWeekStart } from "@/lib/week";
-import type { Assignment, Chapter, ChronicleEntry } from "@/lib/types";
+import type { Assignment, Chapter, ChronicleEntry, Item, Profile } from "@/lib/types";
+import { heldBy } from "@/lib/game/racks";
+import { RackStrip } from "@/components/rack-ui";
 
 export const metadata: Metadata = { title: "Fights" };
 
@@ -39,6 +41,12 @@ export default async function Dashboard() {
   const healing = healingTimes(me.bruises, me.bruises_at);
   const t = await getT();
   const regulars = await regularsOf(me.id);
+  const { data: myItems } = await supabase.from("items").select("*").eq("owner_id", me.id);
+  const rack = heldBy((myItems ?? []) as Item[], me.id);
+  const { data: rackFighters } = rack.length
+    ? await supabase.from("profiles").select("*").in("handle", [...new Set(rack.map((i) => i.fighter_handle))])
+    : { data: [] };
+  const rackNames = new Map(((rackFighters ?? []) as Profile[]).map((p) => [p.handle, name(p)]));
   const [puzzleRow, puzzleStreak] = await Promise.all([solveRow(me.id), streakOf(me.id)]);
   const puzzleDone = !!puzzleRow?.solved_at;
 
@@ -157,6 +165,8 @@ export default async function Dashboard() {
       ) : null}
 
       <RegularsPanel regulars={regulars} />
+
+      <RackStrip items={rack} fighters={rackNames} t={t} />
 
       {night ? <TonightCard night={night} /> : null}
 

@@ -110,6 +110,8 @@ export interface Fight {
   simultaneous?: boolean;
   blitz_delta_a?: number | null;
   blitz_delta_b?: number | null;
+  /** The rack piece this fight took off a house fighter (set by settle_turn). */
+  claimed_item?: string | null;
   rule_key: string | null;
   grudge_id: string | null;
   board: unknown;
@@ -232,4 +234,21 @@ export interface Mentorship {
   fight_id: string | null;
   created_at: string;
   completed_at: string | null;
+}
+
+/** A rack tier: 1 worn, 2 clean, 3 signed. The championship (tier 4) has no piece. */
+export type RackTier = 1 | 2 | 3;
+
+/** One of the 24 pieces in the world (public.items). */
+export interface Item {
+  id: string;
+  slug: string;
+  fighter_handle: string;
+  tier: RackTier;
+  name: string;
+  blurb: string;
+  owner_id: string | null;
+  fight_id: string | null;
+  earned_at: string | null;
+  price_cents: number;
 }

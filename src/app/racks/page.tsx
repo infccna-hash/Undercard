@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { FighterAvatar } from "@/components/game-ui";
 import { requireFighter } from "@/lib/auth";
 import { name } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
+import type { Key } from "@/lib/i18n/dict";
 
 export const metadata: Metadata = { title: "The racks" };
 
@@ -17,8 +19,6 @@ interface Piece {
   price_cents: number;
 }
 
-const TIER_LABEL = ["", "Rookie", "Contender", "Signed"];
-const money = (cents: number) => (cents > 0 ? `${(cents / 100).toFixed(2)} DZD` : "not for sale");
 
 /**
  * The racks: 24 pieces in the world, one per house fighter per tier. Whoever
@@ -27,6 +27,7 @@ const money = (cents: number) => (cents > 0 ? `${(cents / 100).toFixed(2)} DZD` 
  */
 export default async function RacksPage() {
   const { supabase } = await requireFighter();
+  const t = await getT();
   const { data } = await supabase
     .from("items")
     .select("slug, fighter_handle, tier, name, blurb, owner_id, earned_at, price_cents")
@@ -48,13 +49,12 @@ export default async function RacksPage() {
   return (
     <div className="space-y-12">
       <header>
-        <h1 className="display-pop text-5xl sm:text-6xl">The racks</h1>
+        <h1 className="display-pop text-5xl sm:text-6xl">{t("racks.title")}</h1>
         <p className="mt-4 max-w-2xl text-lg font-medium">
-          Every fighter in the Basement has a rack: three pieces hanging in his corner. Beat him at a tier and his piece is
-          yours — if nobody reached it first. There are {pieces.length} in the world and each one is taken once.
+          {t("racks.intro", { n: pieces.length })}
         </p>
         <p className="mt-3 text-sm font-bold uppercase tracking-wide text-ink/60">
-          {taken} of {pieces.length} claimed
+          {t("racks.claimed", { taken, n: pieces.length })}
         </p>
       </header>
 
@@ -76,7 +76,7 @@ export default async function RacksPage() {
                   </h2>
                 </div>
                 <p className="text-xs font-bold uppercase tracking-wide text-ink/50">
-                  {list.filter((p) => p.owner_id).length} of {list.length} taken
+                  {t("racks.taken", { taken: list.filter((p) => p.owner_id).length, n: list.length })}
                 </p>
               </div>
               <ul className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -84,16 +84,19 @@ export default async function RacksPage() {
                   const o = p.owner_id ? byId.get(p.owner_id) : null;
                   return (
                     <li key={p.slug} className={`rounded-xl border-2 p-3 ${o ? "border-ink bg-volt-soft" : "border-dashed border-ink/40"}`}>
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink/50">{TIER_LABEL[p.tier]}</p>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-ink/50">{"★".repeat(p.tier)} {t(`rack.tier.${p.tier}` as Key)}</p>
                       <p className="mt-1 font-bold leading-tight">{p.name}</p>
                       <p className="mt-1 text-sm text-ink/70">{p.blurb}</p>
                       <p className="mt-3 text-sm font-bold">
                         {o ? (
                           <Link href={`/fighters/${o.handle}`} className="underline">
-                            held by {name(o as never)}
+                            {t("rack.held", { name: name(o as never) })}
                           </Link>
                         ) : (
-                          <span className="text-ink/50">{money(p.price_cents)}</span>
+                          <span className="text-ink/50">
+                            {t("racks.unclaimed")}
+                            {p.price_cents > 0 ? ` · ${t("racks.price", { price: (p.price_cents / 100).toFixed(2) })}` : ""}
+                          </span>
                         )}
                       </p>
                     </li>
