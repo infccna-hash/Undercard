@@ -25,16 +25,26 @@ export const LIMITS = {
 } as const satisfies Record<string, readonly [number, number]>;
 export type LimitKey = keyof typeof LIMITS;
 
-/** Counts one attempt. False means slow down. If the counter itself fails, the attempt goes through. */
+/**
+ * Counts one attempt. False means slow down.
+ *
+ * If the counter itself fails, the attempt is REFUSED, not allowed. A limiter
+ * that opens when it breaks is not a limiter: it is a limiter that quietly
+ * stops existing the day a function goes missing from a deploy, and nobody
+ * notices because nothing throws. Failing closed makes that outage loud —
+ * actions get refused and the error is in the logs — which is the trade this
+ * club wants.
+ */
 export async function allow(what: LimitKey, userId: string): Promise<boolean> {
   const [windowS, max] = LIMITS[what];
   const { data, error } = await createAdminClient().rpc("hit_limit", { p_key: `${what}:${userId}`, p_window_seconds: windowS, p_max: max });
   if (error) {
-    console.error("hit_limit failed", error);
-    return true;
+    console.error(`rate limit "${what}" could not be counted, refusing the attempt`, error);
+    return false;
   }
   const v = Array.isArray(data) ? (data[0] as { hit_limit?: boolean } | undefined)?.hit_limit : data;
-  return v !== false;
+  // No answer at all is not a yes.
+  return v === true;
 }
 
 export const SLOW_DOWN: Record<LimitKey, string> = {
