@@ -114,11 +114,55 @@ writes `contracts/deployments/<chainId>.json`. Commit that file.
 - `items.token_id`: 1..24 in seed order, unique, and a trigger refuses any
   change.
 
+## What it costs to run (measured, 4 Dec 2026)
+
+The gas numbers are measured, not estimated: the contract was deployed and three
+pieces minted against a local EVM with `scripts/deploy.mjs --send` and
+`scripts/mint.mjs --send`, and the receipts are the source.
+
+| what | gas | at 2000 gwei |
+| --- | --- | --- |
+| deploy (local EVM) | 1,389,875 | 2.77975 iKAS |
+| deploy (Galleon `eth_estimateGas`) | 1,424,695 | 2.84939 iKAS |
+| mint, first / new owner | 70,936 | 0.141872 iKAS |
+| mint, owner already holds one | 53,836 | 0.107672 iKAS |
+
+So all 24 pieces, worst case with 24 distinct owners: **3.404928 iKAS**, and
+**5.433518** if every piece goes to an owner who already holds one. Deploy plus
+24 mints: **6.254318 iKAS** worst case.
+
+**The fee floor is the part that bites.** Galleon refuses anything under
+2000 gwei, and it refuses it in `eth_sendRawTransaction`, not in
+`eth_estimateGas`:
+
+```
+legacy    gasPrice 1 gwei                      → Insufficient gas fee: required 2000000000000 wei, provided 1000000000 wei
+EIP-1559  maxFeePerGas 2000 gwei, tip 1 wei    → Insufficient gas fee: required 2000000000000 wei, provided 1 wei
+```
+
+`eth_gasPrice` reports exactly that floor (`0x1d1a94a2000`), while the block
+base fee is 1 wei — the tip carries the whole price. A transaction priced under
+`eth_gasPrice` is the case the balance guard exists for: Igra can accept it and
+never mine it, with no receipt to read. Both scripts therefore refuse any
+`--gas-price` below `eth_gasPrice`, and both size their balance check on
+`gas × eth_gasPrice × 1.2`.
+
+The Galleon faucet gives 0.1 iKAS per request with a 0.1 iKAS balance cap, so it
+cannot fund a deploy (0.1 iKAS buys 50,000 gas at the floor). Testnet iKAS has
+to come from the Igra team, not from repeated drips.
+
+If mainnet keeps the same floor, a mainnet deploy is **~2.85 KAS** and the 24
+mints **~3.4 KAS over the life of the game** — that is the number the mainnet
+decision should be made on.
+
 ## Still to build
 
 
-- `items.mint_tx`, `items.chain_holder`; mint server action with balance check,
-  receipt polling and resubmit; Transfer indexer in the cron.
+- `items.mint_tx`, `items.chain_holder`; the queue the web writes for `mint.mjs`
+  (a table, not a file); Transfer indexer in the cron.
+- `mint.mjs` exists and is proven on a local EVM (plan, database check, gas floor,
+  journal, receipt read-back). It still needs the real queue table and a run
+  against Galleon once the testnet is funded.
 - Metadata: 24 images in one IPFS folder (IMG_CID), then 24 JSON files named
   `1`..`24` with `"image": "ipfs://IMG_CID/N.png"` (META_CID); baseURI =
   `ipfs://META_CID/`, then `freezeMetadata()`. Pin both CIDs, on two services.

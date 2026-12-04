@@ -8,3 +8,6 @@ supabase/.temp
 
 # contracts build output (npm run build in contracts/)
 contracts/out
+
+# the mint journal is state, not source
+contracts/mint-journal.jsonl

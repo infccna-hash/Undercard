@@ -3,7 +3,8 @@
 //
 //   DEPLOYER_KEY=0x... node scripts/deploy.mjs \
 //     --owner 0xOFFLINE_OWNER --minter 0xSERVER_MINTER \
-//     --base "http://100.116.222.114:3100/api/racks/" [--chain 38836] [--rpc URL] [--send]
+//     --base "http://100.116.222.114:3100/api/racks/" [--chain 38836] [--rpc URL] [--gas-price GWEI] \
+//     [--confirmations 30] [--send]
 //
 // Without --send it checks everything and prints the plan, sending nothing.
 //
@@ -13,7 +14,7 @@
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPublicClient, createWalletClient, http, formatEther, formatGwei, keccak256, getAddress, encodeDeployData } from "viem";
+import { createPublicClient, createWalletClient, http, formatEther, formatGwei, parseGwei, keccak256, getAddress, encodeDeployData } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { checkPlan, NETWORKS } from "./deploy-plan.mjs";
 
@@ -72,15 +73,24 @@ const ctorArgs = [plan.owner, plan.minter, plan.base];
 // ("gas required exceeds allowance (0)"), so estimating before reading the
 // balance turns the one useful message into a stack trace of the bytecode.
 const balance = await pub.getBalance({ address: deployer.address });
+// The suggestions from this RPC are not usable as-is (eth_gasPrice said 2000 gwei
+// while the block base fee is 1 wei), and eth_estimateGas prices the call at the
+// suggested fee, so a thin faucet balance fails the estimate even though the same
+// transaction is affordable. --gas-price GWEI overrides it, and the estimate uses
+// the same number that will be sent.
+const suggested = await pub.getGasPrice();
+const gasPrice = typeof args["gas-price"] === "string" ? parseGwei(args["gas-price"]) : suggested;
+if (gasPrice < suggested) {
+  die(`--gas-price ${formatGwei(gasPrice)} gwei is below eth_gasPrice ${formatGwei(suggested)} gwei; the node rejects it, or accepts it and never mines it`);
+}
 let gas;
 try {
-  gas = await pub.estimateGas({ account: deployer, data: encodeDeployData({ abi, bytecode, args: ctorArgs }) });
+  gas = await pub.estimateGas({ account: deployer, data: encodeDeployData({ abi, bytecode, args: ctorArgs }), gasPrice });
 } catch (e) {
   const why = e.shortMessage?.split("\n")[0] ?? e.message;
   if (balance === 0n) die(`deployer ${deployer.address} has 0 iKAS on ${net.name}, and the estimate reverts without gas. Top it up from the faucet first.`);
   die(`gas estimate failed on ${net.name}: ${why}`);
 }
-const gasPrice = await pub.getGasPrice();
 const need = (gas * gasPrice * 12n) / 10n; // 20% headroom
 
 console.log(`network   ${net.name} (${plan.chainId}) via ${rpc}`);
@@ -88,7 +98,7 @@ console.log(`deployer  ${deployer.address}  balance ${formatEther(balance)} iKAS
 console.log(`owner     ${plan.owner}  (offline; can rotate the minter and freeze metadata)`);
 console.log(`minter    ${plan.minter}  (server; can mint, nothing else)`);
 console.log(`base      ${plan.base}`);
-console.log(`gas       ${gas} at ${formatGwei(gasPrice)} gwei; need ~${formatEther(need)} iKAS`);
+console.log(`gas       ${gas} at ${formatGwei(gasPrice)} gwei${gasPrice === suggested ? " (the RPC's suggestion)" : ` (--gas-price; the RPC suggests ${formatGwei(suggested)} gwei)`}; need ~${formatEther(need)} iKAS`);
 console.log(`bytecode  keccak ${keccak256(bytecode)}`);
 
 // Igra accepts a transaction the sender can't pay for and then never mines it,
@@ -101,12 +111,12 @@ if (args.send !== true) {
 }
 
 const wallet = createWalletClient({ account: deployer, chain, transport: http(rpc, { timeout: 20_000 }) });
-const hash = await wallet.deployContract({ abi, bytecode, args: ctorArgs, gas: (gas * 12n) / 10n });
+const hash = await wallet.deployContract({ abi, bytecode, args: ctorArgs, gas: (gas * 12n) / 10n, gasPrice });
 console.log(`\nsent      ${hash}`);
 
 // Igra drops transactions from reorged-out blocks instead of re-queueing them,
 // so wait for a receipt and then for confirmations on top of it.
-const receipt = await pub.waitForTransactionReceipt({ hash, confirmations: 30, timeout: 180_000 });
+const receipt = await pub.waitForTransactionReceipt({ hash, confirmations: Number(args.confirmations ?? 30), timeout: 180_000 });
 if (receipt.status !== "success" || !receipt.contractAddress) die(`deploy failed: ${receipt.status}`);
 const address = getAddress(receipt.contractAddress);
 
