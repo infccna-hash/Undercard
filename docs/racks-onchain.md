@@ -72,12 +72,30 @@ in-process EVM, 8 tests). Mutation check: removing the id guard fails test 2.
 5. **Retired pieces** (earned, holder's account deleted, never minted) are never
    minted.
 
+## Wallet link (built: `20261213000000_racks_chain.sql`, `src/lib/chain/`)
+
+- `IGRA_CHAIN_ID` (default 38836, Galleon) and `NEXT_PUBLIC_SITE_URL` decide the
+  chain and the site written into the message. Mainnet (38833) refuses a site
+  that isn't https.
+- `startWalletLink(address)`: a one-use nonce bound to this fighter **and** this
+  address, ten minutes, and an EIP-4361 message with domain, URI, chain id,
+  issuedAt and expirationTime. Rate limited (10 an hour).
+- `finishWalletLink(message, signature)`: every field compared with what the
+  server writes; signature recovered locally (EOA) or asked of the chain
+  (EIP-1271); then `link_wallet()` deletes the nonce in one statement
+  (`delete ... where nonce and user_id and address and expires_at > now()`)
+  and stores the address.
+- `profiles.wallet_address`: lowercase `0x` + 40 hex (check), unique.
+- `items.token_id`: 1..24 in seed order, unique, and a trigger refuses any
+  change.
+
 ## Still to build
 
-- Migration: `items.token_id` (1..24, fixed once, never reassigned),
-  `profiles.wallet_address`, `items.mint_tx`, `items.chain_holder`.
-- Wallet link (sign + verify), mint server action with balance check, receipt
-  polling and resubmit, Transfer indexer in the cron.
-- Metadata endpoint `/api/racks/<id>` (name, blurb, fighter, tier, image).
+- Wallet link screen in Settings (connect, sign, show the linked address).
+- `items.mint_tx`, `items.chain_holder`; mint server action with balance check,
+  receipt polling and resubmit; Transfer indexer in the cron.
+- Metadata: 24 images in one IPFS folder (IMG_CID), then 24 JSON files named
+  `1`..`24` with `"image": "ipfs://IMG_CID/N.png"` (META_CID); baseURI =
+  `ipfs://META_CID/`, then `freezeMetadata()`. Pin both CIDs, on two services.
 - Prize records: amount, recipient, tx hash, written to the Chronicle.
-- Deploy to Galleon testnet first; mainnet only after a full run there.
+- Galleon testnet end to end first; mainnet only with a stable https domain.

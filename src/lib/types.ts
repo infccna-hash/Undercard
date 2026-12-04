@@ -4,6 +4,9 @@ export interface Profile {
   id: string;
   handle: string;
   display_name: string | null;
+  /** Linked Igra address, lowercase (set only by link_wallet). */
+  wallet_address?: string | null;
+  wallet_linked_at?: string | null;
   respect: number;
   blitz_rating?: number;
   wins: number;
@@ -251,4 +254,6 @@ export interface Item {
   fight_id: string | null;
   earned_at: string | null;
   price_cents: number;
+  /** The piece's id in the UndercardRacks contract, 1..24, fixed. */
+  token_id?: number;
 }

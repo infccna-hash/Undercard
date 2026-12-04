@@ -22,6 +22,7 @@ export const LIMITS = {
   report: [86_400, 10],
   block: [3600, 30],
   reaction: [60, 20],
+  wallet_link: [3600, 10],
 } as const satisfies Record<string, readonly [number, number]>;
 export type LimitKey = keyof typeof LIMITS;
 
@@ -56,6 +57,7 @@ export const SLOW_DOWN: Record<LimitKey, string> = {
   report: "You've sent a lot of reports today. We'll look at those first.",
   block: "Slow down a moment.",
   reaction: "Easy on the crowd noise.",
+  wallet_link: "Too many wallet link attempts. Try again in an hour.",
 };
 
 /* ------------------------------------------------------------------ */
