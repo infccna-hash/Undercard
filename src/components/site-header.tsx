@@ -68,26 +68,31 @@ export async function SiteHeader() {
           </div>
         </div>
         {profile ? (
-          <nav
-            className="-mx-1 flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 text-sm font-bold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            aria-label="The club"
-          >
-            <Link
-              href={`/fighters/${profile.handle}`}
-              className="mr-1 flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-1.5 hover:bg-volt-soft"
-            >
-              <FighterAvatar handle={profile.handle} face={profile.avatar_style} size={30} />
-              <span className="hidden tabular-nums sm:inline">{profile.respect}</span>
-              <RankBadge respect={profile.respect} size="sm" />
-            </Link>
-            {ROOMS.map((n) => (
-              <Link key={n.href} href={n.href} className={roomLink}>
-                {t(n.label)}
+          /*
+           * The rooms live in a strip that may scroll sideways on a phone; the
+           * More menu sits OUTSIDE that strip. A dropdown inside an
+           * overflow-x-auto box gets clipped by it — the panel opens into a
+           * scroll container and never appears. Siblings, not children.
+           */
+          <nav className="flex min-w-0 items-center gap-1 text-sm font-bold" aria-label="The club">
+            <div className="-mx-1 flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <Link
+                href={`/fighters/${profile.handle}`}
+                className="mr-1 flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-paper py-0.5 pl-0.5 pr-1.5 hover:bg-volt-soft"
+              >
+                <FighterAvatar handle={profile.handle} face={profile.avatar_style} size={30} />
+                <span className="hidden tabular-nums sm:inline">{profile.respect}</span>
+                <RankBadge respect={profile.respect} size="sm" />
               </Link>
-            ))}
+              {ROOMS.map((n) => (
+                <Link key={n.href} href={n.href} className={roomLink}>
+                  {t(n.label)}
+                </Link>
+              ))}
+            </div>
             <details className="relative shrink-0">
               <summary className={`${roomLink} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{t("nav.more")}</summary>
-              <div className="absolute left-0 top-full z-40 mt-1 w-44 rounded-xl border-2 border-ink bg-card p-1 shadow-[3px_3px_0_#000]">
+              <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border-2 border-ink bg-card p-1 shadow-[3px_3px_0_#000]">
                 {MORE.map((n) => (
                   <Link key={n.href} href={n.href} className="block rounded-lg px-2 py-1.5 hover:bg-volt">
                     {t(n.label)}
