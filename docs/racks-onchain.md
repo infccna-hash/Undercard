@@ -178,6 +178,30 @@ and never in the repo; the migration creates the role without one.
 `supabase-db` publishes no port, so the minter reaches it through a loopback
 tunnel on `127.0.0.1:5445` (`racks-pg-tunnel.service`, a user unit).
 
+**Why the tunnel is not a back door.** `pg_hba.conf` inside the container has
+`host all all 127.0.0.1/32 trust`, so anything that reaches PostgreSQL from
+*inside* the container logs in as any role with no password. The socat unit runs
+on the host, so its connections arrive at PostgreSQL through the Docker bridge
+gateway, and `inet_client_addr()` proves it:
+
+```
+racks_minter -> {"client_ip":"172.22.0.1/32"}
+```
+
+That matches the `172.16.0.0/12 scram-sha-256` rule, not the trust rule. All four
+roles are refused without a password:
+
+```
+supabase_admin   -> SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string
+postgres         -> SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string
+authenticator    -> SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string
+racks_minter     -> SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string
+```
+
+`scripts/tunnel-probe.mjs` runs exactly that and exits non-zero if any of them
+gets in. Never run the forwarder inside the container's network namespace: the
+source would become 127.0.0.1 and the trust rule would hand out every role.
+
 ## Still to build
 
 
