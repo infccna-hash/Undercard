@@ -70,7 +70,7 @@ export function RackDropPanel({ drop, fighter, holder, t }: { drop: RackDrop; fi
                 {t("rack.drop.taken", { holder: holder.label })}
               </Link>
             ) : (
-              t("rack.drop.taken", { holder: "?" })
+              t("rack.drop.takenGone")
             )}
           </p>
           <p className="mt-1 text-sm font-medium">{t("rack.drop.takenSub", { piece: drop.item.name, fighter })}</p>

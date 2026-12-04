@@ -167,6 +167,40 @@ describe("settle_turn takes the piece with the result", () => {
   });
 });
 
+describe("a deleted holder doesn't put the piece back (earned_at lock)", () => {
+  async function claimThenDelete() {
+    const f = await winHouse(you, "the_wall", 1);
+    await h.sql(`delete from profiles where id = $1`, [you.id]);
+    const it = await item("wall-tape");
+    expect(it.owner_id).toBeNull(); // on delete set null
+    expect(it.earned_at).not.toBeNull();
+    return f;
+  }
+
+  it("claim_item won't hand it out again", async () => {
+    await claimThenDelete();
+    const again = await h.admin().rpc("claim_item", { p_handle: "the_wall", p_tier: 1, p_owner: me.id, p_fight: null });
+    expect(value(again.data)).toBeNull();
+    expect((await item("wall-tape")).owner_id).toBeNull();
+  });
+
+  it("winning that tier afterwards takes nothing, and the result still says somebody got there first", async () => {
+    await claimThenDelete();
+    const f = await winHouse(me, "the_wall", 1);
+    expect(f.claimed_item).toBeNull();
+    const it = await item("wall-tape");
+    expect(it.owner_id).toBeNull();
+    expect(rackDrop(f, it, me.id)).toEqual({ kind: "taken", item: it, holderId: null });
+  });
+
+  it("the Basement shows it as retired, never winnable", async () => {
+    await claimThenDelete();
+    const rack = rackOf(await allItems(), "the_wall");
+    expect(pieceState(rack[0], me.id)).toBe("retired");
+    expect(winnable(rack).map((i) => i.tier)).toEqual([2, 3]);
+  });
+});
+
 describe("what the screens show", () => {
   it("a piece somebody holds is never offered as winnable in the Basement", async () => {
     await h.admin().rpc("claim_item", { p_handle: "the_wall", p_tier: 1, p_owner: you.id, p_fight: null });

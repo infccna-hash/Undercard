@@ -34,7 +34,6 @@ export function winnable(items: readonly Item[]): Item[] {
   return items.filter((i) => i.owner_id === null && i.earned_at === null);
 }
 
-
 const time = (at: string | null) => (at ? new Date(at).getTime() : 0);
 
 /** The pieces a fighter holds, most recently earned first. */
@@ -55,7 +54,7 @@ export function heldBy(items: readonly Item[], ownerId: string): Item[] {
 export type RackDrop =
   | { kind: "won"; item: Item }
   | { kind: "already"; item: Item }
-  | { kind: "taken"; item: Item; holderId: string };
+  | { kind: "taken"; item: Item; holderId: string | null };
 
 export function rackDrop(
   fight: Pick<Fight, "id" | "mode" | "status" | "winner_id" | "challenger_id" | "claimed_item">,
@@ -68,5 +67,7 @@ export function rackDrop(
   if (fight.claimed_item === item.slug && item.owner_id === viewerId) return { kind: "won", item };
   if (item.owner_id === viewerId) return { kind: "already", item };
   if (item.owner_id) return { kind: "taken", item, holderId: item.owner_id };
+  // Somebody took it and their account has since gone: still a lost race, said plainly.
+  if (item.earned_at) return { kind: "taken", item, holderId: null };
   return null;
 }

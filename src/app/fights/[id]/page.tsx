@@ -140,7 +140,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     ? await supabase.from("items").select("*").eq("fighter_handle", b.handle.toLowerCase()).eq("tier", rackTier).maybeSingle<Item>()
     : { data: null };
   const drop = rackDrop(fight, rackItem ?? null, me.id);
-  const { data: rackHolder } = drop?.kind === "taken"
+  const { data: rackHolder } = drop?.kind === "taken" && drop.holderId
     ? await supabase.from("profiles").select("*").eq("id", drop.holderId).maybeSingle<Profile>()
     : { data: null };
   // The coach rides along in your first few Basement fights.

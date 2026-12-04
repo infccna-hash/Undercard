@@ -53,7 +53,8 @@ export default async function RacksPage() {
   const byFighter = new Map<string, Piece[]>();
   for (const p of pieces) byFighter.set(p.fighter_handle, [...(byFighter.get(p.fighter_handle) ?? []), p]);
 
-  const taken = pieces.filter((p) => p.owner_id).length;
+  // earned_at is the lock: a piece whose holder's account is gone is still taken.
+  const taken = pieces.filter((p) => p.earned_at).length;
 
   return (
     <div className="space-y-12">
@@ -82,7 +83,7 @@ export default async function RacksPage() {
                   </h2>
                 </div>
                 <p className="text-xs font-bold uppercase tracking-wide text-ink/50">
-                  {t("racks.taken", { taken: list.filter((p) => p.owner_id).length, n: list.length })}
+                  {t("racks.taken", { taken: list.filter((p) => p.earned_at).length, n: list.length })}
                 </p>
               </div>
               <ul className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -98,6 +99,8 @@ export default async function RacksPage() {
                           <Link href={`/fighters/${o.handle}`} className="underline">
                             {t("rack.held", { name: name(o as never) })}
                           </Link>
+                        ) : p.earned_at ? (
+                          <span className="text-ink/50">{t("rack.retired")}</span>
                         ) : (
                           <span className="text-ink/50">
                             {t("racks.unclaimed")}
