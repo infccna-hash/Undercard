@@ -160,3 +160,13 @@ export function addBruises(current: number, gained: number): number {
 function clamp(n: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, n));
 }
+
+/**
+ * Turns `side` still gets before the decision, counting the current turn if it's
+ * theirs. Turns alternate, so it's half the remaining turns, rounded up for
+ * whoever is on the move.
+ */
+export function turnsLeftFor(turn: number, toMove: Side, side: Side): number {
+  const left = Math.max(0, RING.maxTurns - turn + 1);
+  return toMove === side ? Math.ceil(left / 2) : Math.floor(left / 2);
+}
