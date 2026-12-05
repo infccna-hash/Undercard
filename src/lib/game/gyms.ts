@@ -67,25 +67,34 @@ export function bandOf(f: Pick<GymFighter, "gym" | "rung">): [number, number] {
  */
 export const MIN_NOISE = 1;
 
+/**
+ * No habit weighs more than this on any one action. The habit is not linear:
+ * past 5 a brain stops weighing the fight and just repeats the move. Measured
+ * 5 Dec 2026 on Hadj Mokhtar (heavy_hands, wobble 1, 500 fights): feint 3
+ * 75.0%, feint 5 74.2%, feint 8 7.0%. A tuner that tries 8 is not making a
+ * fighter weaker in a readable way; it is breaking them.
+ */
+export const MAX_HABIT = 5;
+
 /** The fixed baseline every gym fighter is measured against: a fresh fighter who thinks one turn. */
 export const BASELINE: Brain = { depth: 1, noise: 3 };
 
 const f = (gym: GymKey, rung: Rung, handle: string, name: string, skill: Skill, brain: Brain): GymFighter => ({ handle, name, gym, rung, skill, brain });
 
 export const GYM_FIGHTERS: readonly GymFighter[] = [
-  f("glasgow", 1, "wee_davie", "Wee Davie Kerr", "iron_guard", { depth: 1, noise: 1, style: { block: 6 } }),
+  f("glasgow", 1, "wee_davie", "Wee Davie Kerr", "iron_guard", { depth: 1, noise: 8, style: { block: 4 } }),
   f("glasgow", 2, "mo_rashid", "Mo Rashid", "thick_skin", { depth: 1, noise: 13, style: { block: 4, parry: 3 } }),
   f("glasgow", 3, "siobhan_doyle", "Siobhan Doyle", "ring_general", { depth: 1, noise: 6, style: { block: 3, strike: 2 } }),
   f("glasgow", 4, "callum_rain", "Callum \"Rain\" Fraser", "iron_guard", { depth: 1, noise: 3, style: { block: 2, rest: 1 } }),
   f("glasgow", 5, "big_ally", "Big Ally McNab", "heavy_hands", { depth: 1, noise: 8, style: { block: 2, parry: 2 } }),
 
-  f("marseille", 1, "karim_belkacem", "Karim Belkacem", "clinch_master", { depth: 1, noise: 19, style: { grapple: 6 } }),
+  f("marseille", 1, "karim_belkacem", "Karim Belkacem", "clinch_master", { depth: 1, noise: 22, style: { grapple: 5 } }),
   f("marseille", 2, "lucie_ortega", "Lucie Ortega", "quick_jab", { depth: 1, noise: 6.5, style: { shove: 4, advance: 3 } }),
   f("marseille", 3, "momo_diallo", "Momo Diallo", "clinch_master", { depth: 1, noise: 5.5, style: { grapple: 3, throw: 2 } }),
   f("marseille", 4, "theo_vidal", "Théo \"Le Mur\" Vidal", "clinch_master", { depth: 1, noise: 2, style: { grapple: 2, block: 1 } }),
   f("marseille", 5, "nadia_ferhat", "Nadia Ferhat", "heavy_hands", { depth: 1, noise: 1, style: { grapple: 1, shove: 0.5, throw: 0.5 } }),
 
-  f("lagos", 1, "chidi_okafor", "Chidi Okafor", "clinch_master", { depth: 1, noise: 18, style: { heavy: 6 } }),
+  f("lagos", 1, "chidi_okafor", "Chidi Okafor", "clinch_master", { depth: 1, noise: 17.5, style: { heavy: 5 } }),
   f("lagos", 2, "bisi_adeyemi", "Bisi Adeyemi", "finisher", { depth: 1, noise: 12, style: { heavy: 4, charge: 3 } }),
   f("lagos", 3, "emeka_nwosu", "Emeka \"Small\" Nwosu", "thick_skin", { depth: 1, noise: 2, style: { heavy: 3, advance: 2 } }),
   f("lagos", 4, "funke_alade", "Funke Alade", "heavy_hands", { depth: 1, noise: 7.5, style: { heavy: 2, rest: 1 } }),
@@ -107,6 +116,8 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("algiers", 2, "lyna_cherif", "Lyna Cherif", "finisher", { depth: 1, noise: 9.5, style: { parry: 3, block: 2 } }),
   f("algiers", 3, "sofiane_haddad", "Sofiane \"Zizou\" Haddad", "slippery", { depth: 1, noise: 3, style: { parry: 2, feint: 2 } }),
   f("algiers", 4, "rachid_ould_ali", "Rachid Ould Ali", "finisher", { depth: 1, noise: 1, style: { parry: 2, block: 1 } }),
+  // Hadj: feint 3 and feint 5 are indistinguishable within noise (74.8% vs 73.5% pooled over
+  // 1,000 fights, a 1.35-point gap at 0.6 SE); 3 is the lighter habit, so 3.
   f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 1, style: { feint: 3 } }),
 ];
 

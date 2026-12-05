@@ -13,7 +13,8 @@
  * the roster.
  *
  * Every fighter must also wobble at least MIN_NOISE (gyms.ts): with none, it
- * plays one fixed script that a player solves once.
+ * plays one fixed script that a player solves once. And no habit may weigh
+ * more than MAX_HABIT on one action: past that the brain just repeats it.
  *
  * Exit codes: 0 roster passes · 1 roster fails · 2 the gate itself is broken
  * (a plant got through, or nothing ran) or the arguments are wrong.
@@ -30,7 +31,7 @@
  * gap may be zero. Bands are checked on the pooled share as measured. On a
  * miss, change the fighter (gyms.ts), never the baseline or the band.
  */
-import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, MIN_NOISE, bandOf, isGymKey, type GymFighter, type GymKey } from "../src/lib/game/gyms.ts";
+import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, MAX_HABIT, MIN_NOISE, bandOf, isGymKey, type GymFighter, type GymKey } from "../src/lib/game/gyms.ts";
 import { reseed, share } from "./roster-lib.mts";
 
 /** Each fighter gets its own seeds from its handle, so retuning one fighter never shifts another's numbers. */
@@ -83,6 +84,8 @@ function judge(gym: GymKey, fighters: readonly GymFighter[], twoTurn: number) {
     const verdict = s < lo ? "LOW" : s > hi ? "HIGH" : "ok";
     console.log(`${rung}  ${x.name.padEnd(26)} ${pct(s)}  (${pct(sa).trim()} / ${pct(sb).trim()})  band ${pct(lo)}–${pct(hi)}  ${verdict.padEnd(4)}  two-turn ${pct(s2)}  d${x.brain.depth} w${x.brain.noise}`);
     if (!(x.brain.noise >= MIN_NOISE)) failures.push(`${x.name} (${gym} ${rung}) has wobble ${x.brain.noise}, below ${MIN_NOISE}: it would play the same fight every time`);
+    const heavy = Object.entries(x.brain.style ?? {}).find(([, w]) => (w as number) > MAX_HABIT);
+    if (heavy) failures.push(`${x.name} (${gym} ${rung}) leans ${heavy[1]} on ${heavy[0]}, above ${MAX_HABIT}: past that the habit breaks the brain`);
     if (verdict !== "ok") failures.push(`${x.name} (${gym} ${rung}) is ${pct(s).trim()}, outside ${pct(lo).trim()}–${pct(hi).trim()}`);
     if (prev && s < prev.s) {
       if (clearlyBelow(s, n, prev.s, n)) failures.push(`${x.name} (${pct(s).trim()}) is clearly weaker than ${prev.name} (${pct(prev.s).trim()})`);
