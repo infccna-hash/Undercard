@@ -23,7 +23,8 @@ import { ghostTells } from "@/lib/game/bots";
 import { loadGhostModel } from "@/lib/game/opponents";
 import { myFiles, receivedFiles } from "@/lib/game/intel";
 import { rumourText, visibleRumours } from "@/lib/game/rumours";
-import { QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/street-ui";
+import { LoadoutIntel, QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/street-ui";
+import { usableSkills } from "@/lib/game/skills";
 import { requireFighter } from "@/lib/auth";
 import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo, type Side } from "@/lib/game/engine";
 import { boardOf, exchangeStatus, forfeitAvailableAt } from "@/lib/game/fight-service";
@@ -64,6 +65,8 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const b = people.get(fight.opponent_id)!;
   const mySide = fight.challenger_id === me.id ? "a" : fight.opponent_id === me.id ? "b" : null;
   const opponent = mySide === "a" ? b : mySide === "b" ? a : null;
+  // What the challenger would snapshot into a_skills if you accepted now. Called-out fighter only.
+  const challengerKit = fight.status === "pending" && mySide === "b" ? await usableSkills(a) : null;
   const board = boardOf(fight);
   // Mind games: it's your move until you've locked in this exchange, whoever has the initiative.
   const exchange = fight.simultaneous && fight.status === "active" && mySide ? await exchangeStatus(fight, me.id) : null;
@@ -253,6 +256,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                   <p className="mt-2 text-muted">
                     Accept and you both start with full stamina. Health starts lower for anyone carrying bruises.
                   </p>
+                  {challengerKit ? <LoadoutIntel who={name(a)} keys={challengerKit} /> : null}
                   <div className="mt-5 flex flex-wrap gap-3">
                     <ActionForm action={accept}>
                       <input type="hidden" name="fight_id" value={fight.id} />
