@@ -178,6 +178,11 @@ if (want("gear")) {
 }
 
 console.log(`\n${total} fights in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+// A gate that ran nothing must not pass: e.g. "gear" on a build without gear.
+if (total === 0) {
+  console.error("no section ran: nothing was tested");
+  process.exit(2);
+}
 if (failures.length) {
   console.log("\nFAIL");
   for (const f of failures) console.log(" - " + f);
