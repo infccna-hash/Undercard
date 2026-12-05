@@ -106,15 +106,19 @@ const pct = (v: number) => `${(v * 100).toFixed(1)}%`.padStart(6);
  * Four verdicts, because "changed nothing" has different causes and fixes:
  *   ALIVE        it changes the winner in at least DEAD_SHARE of fights somewhere
  *   OFF-RING     the ring never reads it (no trigger at all): it belongs outside a ring slot
- *   UNREACHABLE  it has a hook, but the hook never fired in these fights: make the moment happen
+ *   UNREACHABLE  it has a hook, but it never fired against a thinking opponent: make the moment happen
+ *                (firing only against the scripted ones doesn't count: they lose regardless)
  *   DEAD         its hook fired and still never changed a winner: the card itself is too weak
  */
 type Verdict = "ALIVE" | "OFF-RING" | "UNREACHABLE" | "DEAD";
 function judge(card: string): Verdict {
   const rows = CARRIER_STYLES.flatMap((style) => OPPONENTS.map((opp) => ({ opp: `${(style[0] ?? "no style").padEnd(14)} vs ${opp.name}`, ...paired(card as Edge, style, opp) })));
   const fired = rows.reduce((n, r) => n + r.triggers, 0);
-  const verdict: Verdict = rows.some((r) => r.winnerChanged >= DEAD_SHARE) ? "ALIVE" : !TRIGGERS[card] ? "OFF-RING" : fired === 0 ? "UNREACHABLE" : "DEAD";
-  console.log(`\n${card}: ${verdict}  (trigger fired ${fired} times)`);
+  // Scripted opponents lose regardless, so a card that only fires against them
+  // has never been tested in a fight it could decide: judge reach on thinkers.
+  const firedThinking = rows.filter((r) => !r.opp.includes("script:")).reduce((n, r) => n + r.triggers, 0);
+  const verdict: Verdict = rows.some((r) => r.winnerChanged >= DEAD_SHARE) ? "ALIVE" : !TRIGGERS[card] ? "OFF-RING" : firedThinking === 0 ? "UNREACHABLE" : "DEAD";
+  console.log(`\n${card}: ${verdict}  (trigger fired ${firedThinking} times against thinking opponents, ${fired - firedThinking} against scripted ones)`);
   for (const r of rows) console.log(`  ${r.opp.padEnd(34)} winner changed ${pct(r.winnerChanged)}  fight changed ${pct(r.fightChanged)}  fired ${String(r.triggers).padStart(5)}  net ${r.delta >= 0 ? "+" : ""}${(r.delta * 100).toFixed(1)} pts`);
   return verdict;
 }
