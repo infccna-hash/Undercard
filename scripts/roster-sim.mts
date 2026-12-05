@@ -1,83 +1,112 @@
 /**
  * The roster gate: every gym fighter against the fixed baseline (a fresh
  * fighter, no skills, no style, thinks one turn), both corners, traps on.
- * Fails if a fighter lands outside its band, or isn't harder than the rung
- * before it in its gym, or a head isn't harder than the head before.
+ * Fails if a fighter lands outside its band, or is clearly weaker than the
+ * rung before it in its gym, or a head is clearly weaker than the head before.
  *
  *   node --experimental-strip-types --no-warnings scripts/roster-sim.mts [fights] [gym|all] [t2-fights] [--self-test]
  *
- * --self-test proves the gate can fail: it swaps Glasgow's roster for two
- * planted fighters that cannot be in band (rung 1 playing flat out, rung 2
- * playing at random, so also out of order) and runs the same checks. It must
- * print FAIL and exit 1. A self-test that exits 0 means the gate is broken.
+ * --self-test runs two planted fighters that cannot be in band (one playing
+ * flat out at rung 1, one playing at random at rung 2) through the same checks
+ * IN ADDITION to the real roster, and prints both verdicts. The plants are
+ * judged on their own: they must be flagged, and they never count against
+ * the roster.
  *
- * Gate runs use 500 fights (about ±4 points). A gym alone checks its own order;
- * the head-to-head order across gyms needs "all". On a miss, change the
- * fighter (gyms.ts), never the baseline or the band.
+ * Exit codes: 0 roster passes · 1 roster fails · 2 the gate itself is broken
+ * (a plant got through, or nothing ran) or the arguments are wrong.
+ *
+ * "Clearly weaker": with 500 fights one share has a standard error of about
+ * 2.2 points and the gap between two fighters about 3.2, so the order checks
+ * allow ORDER_SLACK before calling a pair out of order. Bands are checked as
+ * measured. On a miss, change the fighter (gyms.ts), never the baseline or
+ * the band.
  */
-import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, bandOf, isGymKey, type GymFighter } from "../src/lib/game/gyms.ts";
+import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, bandOf, isGymKey, type GymFighter, type GymKey } from "../src/lib/game/gyms.ts";
 import { share } from "./roster-lib.mts";
 
 const SELF_TEST = process.argv.includes("--self-test");
 const args = process.argv.slice(2).filter((a) => a !== "--self-test");
 const N = Number(args[0] ?? 500);
-const which = SELF_TEST ? "glasgow" : (args[1] ?? "all");
+const which = args[1] ?? "all";
 const N2 = Number(args[2] ?? Math.round(N * 0.4));
-const PLANTED: GymFighter[] = [
-  { handle: "plant_flat_out", name: "Planted: flat out", gym: "glasgow", rung: 1, skill: "heavy_hands", brain: { depth: 1, noise: 0 } },
-  { handle: "plant_random", name: "Planted: at random", gym: "glasgow", rung: 2, skill: "quick_jab", brain: { depth: 1, noise: 1000 } },
-];
-const ROSTER: readonly GymFighter[] = SELF_TEST ? PLANTED : GYM_FIGHTERS;
+const ORDER_SLACK = 0.02;
 if (which !== "all" && !isGymKey(which)) {
   console.error(`unknown gym "${which}": use all or ${GYMS.map((g) => g.key).join(", ")}`);
   process.exit(2);
 }
 
+const PLANTED: GymFighter[] = [
+  { handle: "plant_flat_out", name: "Planted: flat out", gym: "glasgow", rung: 1, skill: "heavy_hands", brain: { depth: 1, noise: 0 } },
+  { handle: "plant_random", name: "Planted: at random", gym: "glasgow", rung: 2, skill: "quick_jab", brain: { depth: 1, noise: 1000 } },
+];
+
 const pct = (v: number) => (Number.isNaN(v) ? "  - " : `${(v * 100).toFixed(1)}%`.padStart(6));
-const failures: string[] = [];
-const measured = new Map<string, number>();
 const t0 = Date.now();
 let fights = 0;
 
-for (const g of GYMS) {
-  if (which !== "all" && which !== g.key) continue;
-  console.log(`\n== ${g.city}: ${g.name} (${g.fights}) ==`);
+/** Measures one gym's fighters in rung order; returns what failed and what was measured. */
+function judge(gym: GymKey, fighters: readonly GymFighter[], twoTurn: number) {
+  const failures: string[] = [];
+  const measured = new Map<string, number>();
   let prev: { name: string; s: number } | null = null;
-  for (const x of ROSTER.filter((y) => y.gym === g.key).sort((p, q) => p.rung - q.rung)) {
+  for (const x of fighters.filter((y) => y.gym === gym).sort((p, q) => p.rung - q.rung)) {
     const [lo, hi] = bandOf(x);
     const s = share(x, BASELINE, N);
-    const s2 = share(x, { depth: 2, noise: 3 }, N2);
-    fights += N + Math.max(0, N2);
+    const s2 = share(x, { depth: 2, noise: 3 }, twoTurn);
+    fights += N + Math.max(0, twoTurn);
     measured.set(x.handle, s);
     const rung = x.rung === HEAD ? "H" : String(x.rung);
     const verdict = s < lo ? "LOW" : s > hi ? "HIGH" : "ok";
     console.log(`${rung}  ${x.name.padEnd(26)} ${pct(s)}  band ${pct(lo)}–${pct(hi)}  ${verdict.padEnd(4)}  (two-turn ${pct(s2)})  d${x.brain.depth} w${x.brain.noise}`);
-    if (verdict !== "ok") failures.push(`${x.name} (${g.city} ${rung}) is ${pct(s).trim()}, outside ${pct(lo).trim()}–${pct(hi).trim()}`);
-    if (prev && s <= prev.s) failures.push(`${x.name} (${pct(s).trim()}) isn't harder than ${prev.name} (${pct(prev.s).trim()})`);
+    if (verdict !== "ok") failures.push(`${x.name} (${gym} ${rung}) is ${pct(s).trim()}, outside ${pct(lo).trim()}–${pct(hi).trim()}`);
+    if (prev && s < prev.s - ORDER_SLACK) failures.push(`${x.name} (${pct(s).trim()}) is weaker than ${prev.name} (${pct(prev.s).trim()})`);
     prev = { name: x.name, s };
   }
+  return { failures, measured };
 }
 
+// The real roster.
+const failures: string[] = [];
+const measured = new Map<string, number>();
+for (const g of GYMS) {
+  if (which !== "all" && which !== g.key) continue;
+  console.log(`\n== ${g.city}: ${g.name} (${g.fights}) ==`);
+  const r = judge(g.key, GYM_FIGHTERS, N2);
+  failures.push(...r.failures);
+  r.measured.forEach((v, k) => measured.set(k, v));
+}
 if (which === "all") {
   const heads = GYMS.map((g) => GYM_FIGHTERS.find((x) => x.gym === g.key && x.rung === HEAD)!);
   for (let i = 1; i < heads.length; i++) {
     const a = measured.get(heads[i - 1].handle)!, b = measured.get(heads[i].handle)!;
-    if (b <= a) failures.push(`head ${heads[i].name} (${pct(b).trim()}) isn't harder than ${heads[i - 1].name} (${pct(a).trim()})`);
+    if (b < a - ORDER_SLACK) failures.push(`head ${heads[i].name} (${pct(b).trim()}) is weaker than ${heads[i - 1].name} (${pct(a).trim()})`);
   }
+}
+const rosterCount = measured.size;
+const inBand = [...measured.entries()].filter(([h, s]) => {
+  const [lo, hi] = bandOf(GYM_FIGHTERS.find((x) => x.handle === h)!);
+  return s >= lo && s <= hi;
+}).length;
+
+// The plants, judged on their own.
+let plantsCaught = 0;
+if (SELF_TEST) {
+  console.log(`\n== Self-test: planted fighters (must be flagged) ==`);
+  const p = judge("glasgow", PLANTED, 0);
+  plantsCaught = PLANTED.filter((x) => p.failures.some((m) => m.startsWith(x.name))).length;
 }
 
 console.log(`\n${fights} fights in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
-if (fights === 0) {
+console.log(`roster ${inBand}/${rosterCount} in band, ${failures.length} failure(s)`);
+if (SELF_TEST) console.log(`plants flagged ${plantsCaught}/${PLANTED.length}`);
+
+if (rosterCount === 0) {
   console.error("no fighter ran: nothing was tested");
   process.exit(2);
 }
-if (SELF_TEST) {
-  const caught = PLANTED.filter((p) => failures.some((m) => m.startsWith(p.name))).length;
-  console.log(`\nself-test: the gate flagged ${caught} of ${PLANTED.length} planted fighters`);
-  if (caught < PLANTED.length) {
-    console.log("GATE BROKEN: a planted fighter got through");
-    process.exit(0);
-  }
+if (SELF_TEST && plantsCaught < PLANTED.length) {
+  console.log("\nGATE BROKEN: a planted fighter got through");
+  process.exit(2);
 }
 if (failures.length) {
   console.log("\nFAIL");
