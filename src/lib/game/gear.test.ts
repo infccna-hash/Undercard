@@ -98,6 +98,20 @@ describe("sand", () => {
     expect(b.b.blind).toBe(false);
   });
 
+  it("is never wasted on a turn that already had one action: the target's next turn is always a full one", () => {
+    // Turn 1 belongs to the opener, so nobody can be blinded before it. Sand on
+    // turn 1 lands on the other fighter's first turn (turn 2), which has two.
+    const opener = newBoard(140, 140);
+    opener.a.pos = 2; opener.b.pos = 4; // close enough to reach on turn 1, for the test
+    const afterTurn1 = playTurn(opener, ["sand"], sand).after;
+    expect(afterTurn1.turn).toBe(2);
+    expect(afterTurn1.toMove).toBe("b");
+    expect(actionsThisTurn({ ...afterTurn1, b: { ...afterTurn1.b, blind: false } })).toBe(2); // what it would have been
+    expect(actionsThisTurn(afterTurn1)).toBe(1); // what the sand made it
+    // and from the real starting squares it can't be thrown on turn 1 at all
+    expect(whyNot(newBoard(140, 140), "sand", sand)).toBe("reach");
+  });
+
   it("once a fight", () => {
     const b = at(2, (x) => { x.a.sandUsed = true; });
     expect(whyNot(b, "sand", sand)).toBe("used");
