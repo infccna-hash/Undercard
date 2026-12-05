@@ -24,5 +24,8 @@ export function narrateIn(t: T, s: { action: Action; damage: number; tags: reado
     case "parry": return t("nar.parry", v);
     case "charge": return t(has("guarded") || has("parried") ? "nar.charge.guard" : "nar.charge", v);
     case "surge": return t("nar.surge", v);
+    case "stab": return t(has("guarded") ? "nar.stab.guard" : "nar.stab", v);
+    case "swing": return t(has("guarded") ? "nar.swing.guard" : "nar.swing", v);
+    case "sand": return t("nar.sand", v);
   }
 }

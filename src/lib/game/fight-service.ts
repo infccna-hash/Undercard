@@ -91,7 +91,9 @@ export const WHY_TEXT = {
   no_heavy_twice: "One heavy a turn.",
   not_your_style: "That's another style's move.",
   momentum: "You need a full momentum meter to surge.",
-  too_close: "You're too close to charge.",
+  too_close: "You're too close for that.",
+  not_equipped: "You didn't bring that into the ring.",
+  used: "You've already used that this fight.",
 } as const;
 
 export function sideOf(f: Fight, userId: string): "a" | "b" | null {

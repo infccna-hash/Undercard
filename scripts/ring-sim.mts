@@ -12,7 +12,7 @@
  * reply, so it sees every risk of attacking and none of the payoff, and plays
  * scared. It's kept in the report as a known-weak player, not as a gate.
  */
-import { SKILLS, STYLE_KEYS, WEEKLY_RULES, newBoard, outcomeOf, playTurn, type Action, type Board, type Edge, type RuleKey, type Side, type Skill, type Style } from "../src/lib/game/ring.ts";
+import { GEAR, SKILLS, STYLE_KEYS, WEEKLY_RULES, newBoard, outcomeOf, playTurn, type Action, type Board, type Edge, type RuleKey, type Side, type Skill, type Style } from "../src/lib/game/ring.ts";
 const RULES_HP = 140; // RULES.baseHp (engine.ts)
 import { SCRIPTS, choosePlan, pickTrap, randomPlan, type Brain } from "../src/lib/game/ring-ai.ts";
 
@@ -134,6 +134,25 @@ if (!onlyRule) {
   const pairs: Skill[][] = [];
   for (let i = 0; i < SKILLS.length; i++) for (let j = i + 1; j < SKILLS.length; j++) pairs.push([SKILLS[i], SKILLS[j]]);
   for (const lo of [...singles, ...pairs]) {
+    const r1 = matchup(greedy, greedy, n(800), [], lo);
+    const r2 = matchup(think2, think2, n(150), [], lo);
+    const share = (r1.share * 2 + r2.share) / 3;
+    const ceiling = lo.length === 1 ? 0.6 : 0.66;
+    console.log(`${lo.join(" + ").padEnd(28)} ${pct(share)}  (1-turn ${pct(r1.share)}, 2-turn ${pct(r2.share)})`);
+    check(share <= ceiling, `${lo.join(" + ")} is too strong (${pct(share)} > ${pct(ceiling)})`);
+    check(share >= 0.45, `${lo.join(" + ")} is a trap: it makes you worse (${pct(share)})`);
+  }
+}
+
+{
+  // Gear (weapons, dirty tricks) takes a skill slot, so it answers to the same
+  // ceilings: alone at most 60%, with a skill or another piece at most 66%, and
+  // never a trap that makes you worse.
+  console.log("\n== Gear: weapons and tricks against nothing, equal players ==");
+  const loadouts: Edge[][] = [...GEAR.map((g) => [g] as Edge[])];
+  for (const g of GEAR) for (const s of SKILLS) loadouts.push([g, s]);
+  for (let i = 0; i < GEAR.length; i++) for (let j = i + 1; j < GEAR.length; j++) loadouts.push([GEAR[i], GEAR[j]]);
+  for (const lo of loadouts) {
     const r1 = matchup(greedy, greedy, n(800), [], lo);
     const r2 = matchup(think2, think2, n(150), [], lo);
     const share = (r1.share * 2 + r2.share) / 3;

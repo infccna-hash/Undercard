@@ -20,7 +20,9 @@ export const BASIC_ACTIONS = ["advance", "retreat", "strike", "heavy", "grapple"
 /** One signature move per fighting style. */
 export const SIGNATURES = ["long_jab", "throw", "parry", "charge"] as const;
 /** Spend a full momentum meter for one extra action this turn. */
-export const ACTIONS = [...BASIC_ACTIONS, ...SIGNATURES, "surge"] as const;
+/** Weapons and dirty tricks: an action each, usable only with that gear equipped. */
+export const GEAR_ACTIONS = ["stab", "swing", "sand"] as const;
+export const ACTIONS = [...BASIC_ACTIONS, ...SIGNATURES, "surge", ...GEAR_ACTIONS] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Side = "a" | "b";
 
@@ -67,6 +69,9 @@ export const ACTION_INFO: Record<Action, ActionInfo> = {
   parry: { label: "Parry", cost: 0, reach: null, damage: 0, guarded: null, endsTurn: true, blurb: "Counterpuncher. Ends your turn. Strikes into it do nothing and earn you a counter; a heavy still gets through a little." },
   charge: { label: "Charge", cost: 4, reach: 3, damage: 12, guarded: 3, blurb: "Slugger. From two or three squares away: rush in next to them and hit." },
   surge: { label: "Surge", cost: 0, reach: null, damage: 0, guarded: null, blurb: "Spend a full momentum meter: one extra action this turn." },
+  stab: { label: "Stab", cost: 2, reach: 1, damage: 5, guarded: 1, blurb: "Knife. Up close. A clean stab makes them bleed 2 at the start of each of their next three turns, until they guard." },
+  swing: { label: "Swing", cost: 3, reach: 3, damage: 9, guarded: 3, blurb: "Stick. Needs room: two or three squares away, never up close, never while tied up." },
+  sand: { label: "Sand", cost: 1, reach: 2, damage: 0, guarded: null, blurb: "Dirty trick, once a fight. Through the guard: their next turn has one action instead of two." },
 };
 
 export const STYLES = {
@@ -101,7 +106,15 @@ export const WEEKLY_RULES = {
   cheap_feint: { label: "Liar's week", blurb: "Feint costs nothing." },
 } as const;
 export type RuleKey = keyof typeof WEEKLY_RULES;
-export type Edge = Skill | RuleKey | Style;
+/** Gear: a weapon or a dirty trick, equipped in a skill slot. Each unlocks one action. */
+export const GEAR = ["knife", "stick", "sand_pocket"] as const;
+export type Gear = (typeof GEAR)[number];
+export const GEAR_ACTION: Record<Gear, (typeof GEAR_ACTIONS)[number]> = { knife: "stab", stick: "swing", sand_pocket: "sand" };
+const ACTION_GEAR: Record<(typeof GEAR_ACTIONS)[number], Gear> = { stab: "knife", swing: "stick", sand: "sand_pocket" };
+export const isGear = (x: unknown): x is Gear => (GEAR as readonly unknown[]).includes(x);
+export const BLEED = { turns: 3, damage: 2 } as const;
+
+export type Edge = Skill | RuleKey | Style | Gear;
 
 export function costOf(action: Action, edges: readonly Edge[] = []): number {
   let c: number = ACTION_INFO[action].cost;
@@ -156,6 +169,9 @@ export interface Fighter {
   parry: boolean; // their guard is a parry (counterpuncher)
   trap: boolean; // they've set a trap that's waiting for the other fighter's turn (what it's for is hidden)
   trapUsed: boolean; // one trap per fight
+  bleed: number; // turns of bleeding left (knife): BLEED.damage at the start of each of their turns
+  blind: boolean; // sand in the eyes: their next turn has one action
+  sandUsed: boolean; // one handful of sand per fight
 }
 
 export interface Board {
@@ -168,7 +184,7 @@ export interface Board {
 export const other = (s: Side): Side => (s === "a" ? "b" : "a");
 
 export function newFighter(maxHp: number, pos: number): Fighter {
-  return { hp: maxHp, maxHp, stamina: RING.maxStamina, pos, guard: false, open: false, counter: false, tied: false, chain: [], momentum: 0, parry: false, trap: false, trapUsed: false };
+  return { hp: maxHp, maxHp, stamina: RING.maxStamina, pos, guard: false, open: false, counter: false, tied: false, chain: [], momentum: 0, parry: false, trap: false, trapUsed: false, bleed: 0, blind: false, sandUsed: false };
 }
 
 export function newBoard(maxHpA: number, maxHpB: number): Board {
@@ -179,11 +195,11 @@ export const distance = (b: Board) => Math.abs(b.a.pos - b.b.pos);
 export const onRopes = (f: Fighter) => f.pos === 0 || f.pos === RING.squares - 1;
 
 /** How many actions this turn allows. The fighter who opens the fight only gets one on their first turn. */
-export const actionsThisTurn = (b: Board) => (b.turn === 1 ? 1 : RING.actionsPerTurn);
+export const actionsThisTurn = (b: Board) => (b.turn === 1 || b[b.toMove].blind ? 1 : RING.actionsPerTurn);
 
 /** Older stored boards lack the newer fields: fill them in. */
 export function normalizeFighter(f: Partial<Fighter> & Pick<Fighter, "hp" | "maxHp" | "stamina" | "pos">): Fighter {
-  return { guard: false, open: false, counter: false, tied: false, chain: [], momentum: 0, parry: false, trap: false, trapUsed: false, ...f };
+  return { guard: false, open: false, counter: false, tied: false, chain: [], momentum: 0, parry: false, trap: false, trapUsed: false, bleed: 0, blind: false, sandUsed: false, ...f };
 }
 
 /* ------------------------------------------------------------------ */
@@ -222,7 +238,9 @@ export type Why =
   | "no_heavy_twice"
   | "not_your_style"
   | "momentum"
-  | "too_close";
+  | "too_close"
+  | "not_equipped" // a weapon or trick you didn't bring
+  | "used"; // the once-a-fight trick is spent
 
 /** Why an action can't be taken right now, or null if it can. */
 export function whyNot(b: Board, action: Action, edges: readonly Edge[] = [], taken: readonly Action[] = []): Why | null {
@@ -234,12 +252,15 @@ export function whyNot(b: Board, action: Action, edges: readonly Edge[] = [], ta
   if (used >= allowed || taken.some((t) => ACTION_INFO[t].endsTurn)) return "turn_over";
   if (action === "surge") return me.momentum < RING.maxMomentum ? "momentum" : taken.includes("surge") ? "turn_over" : null;
   if ((SIGNATURES as readonly string[]).includes(action) && !edges.includes(SIGNATURE_STYLE[action as (typeof SIGNATURES)[number]])) return "not_your_style";
+  if ((GEAR_ACTIONS as readonly string[]).includes(action) && !edges.includes(ACTION_GEAR[action as (typeof GEAR_ACTIONS)[number]])) return "not_equipped";
+  if (action === "sand" && me.sandUsed) return "used";
   if (me.stamina < costOf(action, edges)) return "stamina";
   const reach = ACTION_INFO[action].reach;
   if (reach !== null && d > reach) return "reach";
   const dir = Math.sign(them.pos - me.pos);
   if (action === "advance" && d <= 1) return "blocked_square";
-  if (action === "charge" && d < 2) return "too_close";
+  if ((action === "charge" || action === "swing") && d < 2) return "too_close";
+  if (action === "swing" && me.tied) return "tied";
   if (action === "retreat") {
     if (me.tied) return "tied";
     const to = me.pos - dir;
@@ -263,6 +284,9 @@ export type Tag =
   | { kind: "combo"; combo: NamedCombo }
   | { kind: "guard_broken" }
   | { kind: "tied" }
+  | { kind: "bleeding" }
+  | { kind: "bandaged" }
+  | { kind: "blinded" }
   | { kind: "drained" }
   | { kind: "finisher" }
   | { kind: "whiff" }
@@ -294,6 +318,10 @@ export function beginTurn(b: Board, edges: readonly Edge[] = []): Board {
   const n = cloneB(b);
   const me = n[n.toMove];
   if (n.turn > 1) me.stamina = Math.min(RING.maxStamina, me.stamina + regenOf(edges));
+  if (me.bleed > 0) {
+    me.hp = Math.max(1, me.hp - BLEED.damage); // a cut wears you down; it doesn't knock you out
+    me.bleed -= 1;
+  }
   me.guard = false;
   me.parry = false;
   me.open = false;
@@ -363,7 +391,13 @@ export function applyAction(
       break;
     case "block":
       me.guard = true;
+      if (me.bleed > 0) { me.bleed = 0; tags.push({ kind: "bandaged" }); } // covering up stops the bleeding
       if (!edgesMe.includes("iron_guard")) me.stamina = Math.min(RING.maxStamina, me.stamina + 1);
+      break;
+    case "sand":
+      me.sandUsed = true;
+      them.blind = true;
+      tags.push({ kind: "blinded" });
       break;
     case "rest":
       me.stamina = Math.min(RING.maxStamina, me.stamina + 3);
@@ -377,7 +411,9 @@ export function applyAction(
     case "grapple":
     case "long_jab":
     case "throw":
-    case "charge": {
+    case "charge":
+    case "stab":
+    case "swing": {
       if (action === "charge") me.pos = them.pos - dir; // rush in next to them
       const guardedHit = them.guard && ACTION_INFO[action].guarded !== null;
       let d = guardedHit ? guardedDamage(action, edgesMe, edgesThem, them.parry) : baseDamage(action, edgesMe);
@@ -426,6 +462,10 @@ export function applyAction(
         tags.push({ kind: "momentum" });
       }
       if (action === "heavy") me.open = true;
+      if (action === "stab" && !guardedHit && d > 0) {
+        them.bleed = BLEED.turns; // a fresh cut restarts the clock; cuts don't stack
+        tags.push({ kind: "bleeding" });
+      }
       damage = d;
       them.hp = Math.max(0, them.hp - d);
       break;
@@ -442,6 +482,7 @@ export function endTurn(b: Board, setTrap = false): Board {
   const n = cloneB(b);
   const me = n[n.toMove];
   me.tied = false;
+  me.blind = false; // the sand only costs one turn
   // A counter you didn't use on your turn is gone.
   me.counter = false;
   n[other(n.toMove)].trap = false;
@@ -533,7 +574,7 @@ export function legalPlans(b: Board, edgesMe: readonly Edge[] = [], edgesThem: r
 /** A compact fingerprint of a position, for spotting plans that end in the same place. */
 export function boardKey(b: Board): string {
   const f = (x: Fighter) =>
-    `${x.hp},${x.stamina},${x.pos},${+x.guard}${+x.open}${+x.counter}${+x.tied}${+x.parry}${+x.trap}${+x.trapUsed},${x.momentum},${x.chain.join("")}`;
+    `${x.hp},${x.stamina},${x.pos},${+x.guard}${+x.open}${+x.counter}${+x.tied}${+x.parry}${+x.trap}${+x.trapUsed}${+x.blind}${+x.sandUsed},${x.bleed},${x.momentum},${x.chain.join("")}`;
   return `${f(b.a)}|${f(b.b)}|${b.toMove}${b.turn}`;
 }
 
@@ -594,6 +635,9 @@ function narrate(side: Side, action: Action, damage: number, tags: Tag[]): strin
     case "parry": return `${me} sets for the parry.`;
     case "charge": return has("guarded") || has("parried") ? `${me} charges into the guard.` : `${me} charges in and connects.`;
     case "surge": return `${me} surges: one more action.`;
+    case "stab": return has("guarded") ? `${me} jabs the knife at the guard.` : `${me} gets the knife in. ${them} is bleeding.`;
+    case "swing": return has("guarded") ? `${me} swings the stick into the guard.` : `${me} cracks ${them} with the stick from range.`;
+    case "sand": return `${me} throws sand in ${them}'s eyes.`;
   }
 }
 

@@ -209,6 +209,9 @@ export const MOVE_COLOR: Record<Move, string> = {
   parry: "#2fd07a",
   charge: "#ff5a36",
   surge: "#ffd21f",
+  stab: "#c0c7d4",
+  swing: "#b07a45",
+  sand: "#e3c27a",
 };
 
 export function MoveIcon({ move, size = 28, className = "" }: { move: Move | "stumble" | "wait"; size?: number; className?: string }) {
