@@ -56,13 +56,20 @@ export function bandOf(f: Pick<GymFighter, "gym" | "rung">): [number, number] {
   return BANDS[Math.ceil(order / 2) as 1 | 2 | 3][f.rung];
 }
 
+/**
+ * Every gym fighter wobbles at least this much. With no wobble a fighter plays
+ * the same fight every time: a player solves it once and replays the answer,
+ * and two such brains decide a fight by who opens, not by strength.
+ */
+export const MIN_NOISE = 1;
+
 /** The fixed baseline every gym fighter is measured against: a fresh fighter who thinks one turn. */
 export const BASELINE: Brain = { depth: 1, noise: 3 };
 
 const f = (gym: GymKey, rung: Rung, handle: string, name: string, skill: Skill, brain: Brain): GymFighter => ({ handle, name, gym, rung, skill, brain });
 
 export const GYM_FIGHTERS: readonly GymFighter[] = [
-  f("glasgow", 1, "wee_davie", "Wee Davie Kerr", "iron_guard", { depth: 1, noise: 0, style: { block: 6 } }),
+  f("glasgow", 1, "wee_davie", "Wee Davie Kerr", "iron_guard", { depth: 1, noise: 1, style: { block: 6 } }),
   f("glasgow", 2, "mo_rashid", "Mo Rashid", "thick_skin", { depth: 1, noise: 13, style: { block: 4, parry: 3 } }),
   f("glasgow", 3, "siobhan_doyle", "Siobhan Doyle", "ring_general", { depth: 1, noise: 6, style: { block: 3, strike: 2 } }),
   f("glasgow", 4, "callum_rain", "Callum \"Rain\" Fraser", "iron_guard", { depth: 1, noise: 3, style: { block: 2, rest: 1 } }),
@@ -71,8 +78,8 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("marseille", 1, "karim_belkacem", "Karim Belkacem", "clinch_master", { depth: 1, noise: 19, style: { grapple: 6 } }),
   f("marseille", 2, "lucie_ortega", "Lucie Ortega", "quick_jab", { depth: 1, noise: 6.5, style: { shove: 4, advance: 3 } }),
   f("marseille", 3, "momo_diallo", "Momo Diallo", "clinch_master", { depth: 1, noise: 5.5, style: { grapple: 3, throw: 2 } }),
-  f("marseille", 4, "theo_vidal", "Théo \"Le Mur\" Vidal", "iron_guard", { depth: 1, noise: 0, style: { grapple: 2, block: 1 } }),
-  f("marseille", 5, "nadia_ferhat", "Nadia Ferhat", "clinch_master", { depth: 1, noise: 0.25, style: { grapple: 2, shove: 1, throw: 1 } }),
+  f("marseille", 4, "theo_vidal", "Théo \"Le Mur\" Vidal", "clinch_master", { depth: 1, noise: 1, style: { grapple: 2, block: 1 } }),
+  f("marseille", 5, "nadia_ferhat", "Nadia Ferhat", "heavy_hands", { depth: 1, noise: 2, style: { grapple: 2, shove: 1, throw: 1 } }),
 
   f("lagos", 1, "chidi_okafor", "Chidi Okafor", "finisher", { depth: 1, noise: 24, style: { heavy: 6 } }),
   f("lagos", 2, "bisi_adeyemi", "Bisi Adeyemi", "finisher", { depth: 1, noise: 12, style: { heavy: 4, charge: 3 } }),
@@ -83,20 +90,20 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("mexico_city", 1, "beto_salinas", "Beto Salinas", "quick_jab", { depth: 1, noise: 23, style: { strike: 4, advance: 3 } }),
   f("mexico_city", 2, "lupita_cruz", "Lupita Cruz", "quick_jab", { depth: 1, noise: 12, style: { strike: 4 } }),
   f("mexico_city", 3, "el_chato", "El Chato Morales", "finisher", { depth: 1, noise: 6, style: { strike: 2, heavy: 2 } }),
-  f("mexico_city", 4, "ximena_rios", "Ximena Ríos", "slippery", { depth: 1, noise: 0.5, style: { strike: 2, advance: 1 } }),
+  f("mexico_city", 4, "ximena_rios", "Ximena Ríos", "slippery", { depth: 1, noise: 1.5, style: { strike: 2, advance: 1 } }),
   f("mexico_city", 5, "la_guera", "La Güera Ruiz", "quick_jab", { depth: 1, noise: 1.5, style: { strike: 2, advance: 1 } }),
 
   f("osaka", 1, "yuto_hayashi", "Yuto Hayashi", "slippery", { depth: 1, noise: 7.5, style: { feint: 5 } }),
   f("osaka", 2, "aya_nishida", "Aya Nishida", "ring_general", { depth: 1, noise: 6, style: { retreat: 3, long_jab: 3 } }),
   f("osaka", 3, "ren_takeda", "Ren Takeda", "slippery", { depth: 1, noise: 4, style: { feint: 2, retreat: 2 } }),
   f("osaka", 4, "sora_ueda", "Sora Ueda", "ring_general", { depth: 1, noise: 2, style: { feint: 2, long_jab: 2 } }),
-  f("osaka", 5, "kenji_mori", "Kenji Mori", "slippery", { depth: 1, noise: 0, style: { feint: 1, retreat: 1, long_jab: 1 } }),
+  f("osaka", 5, "kenji_mori", "Kenji Mori", "quick_jab", { depth: 1, noise: 1.5, style: { feint: 1, retreat: 1, long_jab: 1 } }),
 
   f("algiers", 1, "amine_bouzid", "Amine Bouzid", "iron_guard", { depth: 1, noise: 1, style: { parry: 5 } }),
   f("algiers", 2, "lyna_cherif", "Lyna Cherif", "finisher", { depth: 1, noise: 9.5, style: { parry: 3, block: 2 } }),
   f("algiers", 3, "sofiane_haddad", "Sofiane \"Zizou\" Haddad", "slippery", { depth: 1, noise: 3, style: { parry: 2, feint: 2 } }),
   f("algiers", 4, "rachid_ould_ali", "Rachid Ould Ali", "finisher", { depth: 1, noise: 1, style: { parry: 2, block: 1 } }),
-  f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 0, style: {} }),
+  f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 3, style: { feint: 5 } }),
 ];
 
 /** Everything a gym fighter brings into the ring: their one skill and their gym's style. */

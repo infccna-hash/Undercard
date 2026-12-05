@@ -13,7 +13,7 @@ import { reseed, share } from "./roster-lib.mts";
 
 const N = Number(process.argv[2] ?? 150);
 const handles = (process.argv[3] ?? "").split(",").filter(Boolean);
-const NOISES = [0, 1, 2, 3, 5, 8, 12, 18, 24];
+const NOISES = [1, 1.5, 2, 3, 5, 8, 12, 18, 24]; // never below MIN_NOISE: a fighter with no wobble is a script
 const LEAN = [1, 0.5, 0];
 
 for (const f of GYM_FIGHTERS.filter((x) => handles.includes(x.handle))) {

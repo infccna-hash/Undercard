@@ -6,7 +6,7 @@
  *
  *   node --experimental-strip-types --no-warnings scripts/roster-tune.mts [fights] [handles|gym]
  */
-import { GYM_FIGHTERS, BASELINE, bandOf, isGymKey } from "../src/lib/game/gyms.ts";
+import { GYM_FIGHTERS, BASELINE, MIN_NOISE, bandOf, isGymKey } from "../src/lib/game/gyms.ts";
 import { reseed, share } from "./roster-lib.mts";
 
 const N = Number(process.argv[2] ?? 200);
@@ -17,9 +17,9 @@ function tune(f: (typeof GYM_FIGHTERS)[number], depth: number, n: number) {
   const [lo, hi] = bandOf(f);
   const target = (lo + hi) / 2;
   const at = (noise: number) => { reseed(1000 + Math.round(noise * 100)); return share({ ...f, brain: { ...f.brain, depth, noise } }, BASELINE, n); };
-  let a = 0, b = depth === 1 ? 24 : 40;
+  let a = MIN_NOISE, b = depth === 1 ? 24 : 40;
   const s0 = at(a);
-  if (s0 < lo) return { depth, noise: 0, share: s0, ok: false };
+  if (s0 < lo) return { depth, noise: MIN_NOISE, share: s0, ok: false };
   for (let i = 0; i < 7; i++) {
     const m = (a + b) / 2;
     if (at(m) > target) a = m; else b = m;
@@ -32,6 +32,6 @@ function tune(f: (typeof GYM_FIGHTERS)[number], depth: number, n: number) {
 for (const f of list) {
   const [lo, hi] = bandOf(f);
   let r = tune(f, 1, N);
-  if (!r.ok && r.noise === 0) r = tune(f, 3, Math.max(40, Math.round(N / 4)));
+  if (!r.ok && r.noise === MIN_NOISE) r = tune(f, 3, Math.max(40, Math.round(N / 4)));
   console.log(`${f.handle.padEnd(16)} band ${(lo * 100).toFixed(0)}–${(hi * 100).toFixed(0)}%  -> depth ${r.depth} noise ${r.noise}  (${(r.share * 100).toFixed(1)}%)${r.ok ? "" : "  MISS"}`);
 }

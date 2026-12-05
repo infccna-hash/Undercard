@@ -12,6 +12,9 @@
  * judged on their own: they must be flagged, and they never count against
  * the roster.
  *
+ * Every fighter must also wobble at least MIN_NOISE (gyms.ts): with none, it
+ * plays one fixed script that a player solves once.
+ *
  * Exit codes: 0 roster passes · 1 roster fails · 2 the gate itself is broken
  * (a plant got through, or nothing ran) or the arguments are wrong.
  *
@@ -21,7 +24,7 @@
  * measured. On a miss, change the fighter (gyms.ts), never the baseline or
  * the band.
  */
-import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, bandOf, isGymKey, type GymFighter, type GymKey } from "../src/lib/game/gyms.ts";
+import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, MIN_NOISE, bandOf, isGymKey, type GymFighter, type GymKey } from "../src/lib/game/gyms.ts";
 import { share } from "./roster-lib.mts";
 
 const SELF_TEST = process.argv.includes("--self-test");
@@ -36,7 +39,7 @@ if (which !== "all" && !isGymKey(which)) {
 }
 
 const PLANTED: GymFighter[] = [
-  { handle: "plant_flat_out", name: "Planted: flat out", gym: "glasgow", rung: 1, skill: "heavy_hands", brain: { depth: 1, noise: 0 } },
+  { handle: "plant_flat_out", name: "Planted: flat out", gym: "glasgow", rung: 1, skill: "heavy_hands", brain: { depth: 1, noise: MIN_NOISE } },
   { handle: "plant_random", name: "Planted: at random", gym: "glasgow", rung: 2, skill: "quick_jab", brain: { depth: 1, noise: 1000 } },
 ];
 
@@ -58,6 +61,7 @@ function judge(gym: GymKey, fighters: readonly GymFighter[], twoTurn: number) {
     const rung = x.rung === HEAD ? "H" : String(x.rung);
     const verdict = s < lo ? "LOW" : s > hi ? "HIGH" : "ok";
     console.log(`${rung}  ${x.name.padEnd(26)} ${pct(s)}  band ${pct(lo)}–${pct(hi)}  ${verdict.padEnd(4)}  (two-turn ${pct(s2)})  d${x.brain.depth} w${x.brain.noise}`);
+    if (!(x.brain.noise >= MIN_NOISE)) failures.push(`${x.name} (${gym} ${rung}) has wobble ${x.brain.noise}, below ${MIN_NOISE}: it would play the same fight every time`);
     if (verdict !== "ok") failures.push(`${x.name} (${gym} ${rung}) is ${pct(s).trim()}, outside ${pct(lo).trim()}–${pct(hi).trim()}`);
     if (prev && s < prev.s - ORDER_SLACK) failures.push(`${x.name} (${pct(s).trim()}) is weaker than ${prev.name} (${pct(prev.s).trim()})`);
     prev = { name: x.name, s };
