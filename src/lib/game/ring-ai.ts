@@ -4,6 +4,7 @@
  */
 import {
   ACTION_INFO,
+  BLEED,
   RING,
   distance,
   legalPlans,
@@ -35,7 +36,12 @@ export function evaluate(b: Board, s: Side): number {
   const o = outcomeOf(b);
   if (o.over) return o.winner === null ? 0 : o.winner === s ? WIN - b.turn : -WIN + b.turn;
   const me = b[s], them = b[other(s)];
-  let v = (me.hp / me.maxHp - them.hp / them.maxHp) * 100;
+  // Health counts the bleed still to come: a cut is health already lost unless
+  // they cover up (covering up zeroes the bleed in applyAction, so it shows up
+  // here through the state, not as a separate bonus). A bleed can't knock
+  // anyone out, so it never takes effective health below 1.
+  const effHp = (x: typeof me) => Math.max(Math.min(x.hp, 1), x.hp - x.bleed * BLEED.damage);
+  let v = (effHp(me) / me.maxHp - effHp(them) / them.maxHp) * 100;
   v += (me.stamina - them.stamina) * 1.6;
   if (me.counter) v += 6;
   if (them.counter) v -= 6;
@@ -52,9 +58,15 @@ export function evaluate(b: Board, s: Side): number {
   if (them.tied && b.toMove === other(s)) v += 2;
   if (me.tied && b.toMove === s) v -= 2;
   v += (me.momentum - them.momentum) * 2.5;
+  // Blinded: the next turn has one action instead of two, a lost attack, worth
+  // what a ready counter (a free one) is worth. Only before the blinded turn.
+  if (them.blind) v += 6;
+  if (me.blind) v -= 6;
   if (me.trap) v += 2;
   if (!me.trapUsed) v += 1;
   if (!them.trapUsed) v -= 1;
+  if (!me.sandUsed) v += 1; // sand still in the pocket, as a trap not yet set
+  if (!them.sandUsed) v -= 1;
   return v;
 }
 
