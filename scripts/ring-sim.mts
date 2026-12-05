@@ -4,7 +4,12 @@
  * random and players with fixed habits, under every weekly rule, plus every
  * skill and pair of skills. The game passes only if skill decides fights.
  *
- *   node --experimental-strip-types --no-warnings scripts/ring-sim.mts [scale] [rule]
+ *   node --experimental-strip-types --no-warnings scripts/ring-sim.mts [scale] [section]
+ *
+ * section: a weekly rule key (that rule only), or styles | skills | gear.
+ * Every section starts from the same seed whichever way it's run alone, so two
+ * builds sharded the same way can still be compared fight for fight, shard by
+ * shard. With no section, everything runs in one stream, as before.
  *
  * scale 1 is about 100k fights. Use 0.1 for a quick look.
  *
@@ -17,7 +22,14 @@ const RULES_HP = 140; // RULES.baseHp (engine.ts)
 import { SCRIPTS, choosePlan, pickTrap, randomPlan, type Brain } from "../src/lib/game/ring-ai.ts";
 
 const SCALE = Number(process.argv[2] ?? 1);
-const onlyRule = process.argv[3] as RuleKey | undefined;
+const only = process.argv[3];
+const SECTIONS = ["styles", "skills", "gear"];
+if (only && !(only in WEEKLY_RULES) && !SECTIONS.includes(only)) {
+  console.error(`unknown section "${only}": use a rule (${Object.keys(WEEKLY_RULES).join(", ")}) or ${SECTIONS.join(", ")}`);
+  process.exit(2);
+}
+const onlyRule = only && only in WEEKLY_RULES ? (only as RuleKey) : undefined;
+const want = (section: string) => !only || only === section;
 const n = (x: number) => Math.max(10, Math.round(x * SCALE));
 
 let seed = 12345;
@@ -78,7 +90,7 @@ const line = (x: string, y: string, r: ReturnType<typeof matchup>) =>
   console.log(`${x.padEnd(16)} vs ${y.padEnd(16)} ${pct(r.share).padStart(6)}   KO ${pct(r.ko).padStart(6)}   ${r.turns.toFixed(1).padStart(4)} turns   first corner wins ${pct(r.firstSeat)}`);
 
 const t0 = Date.now();
-const rules = (onlyRule ? [onlyRule] : Object.keys(WEEKLY_RULES)) as RuleKey[];
+const rules = (only ? (onlyRule ? [onlyRule] : []) : Object.keys(WEEKLY_RULES)) as RuleKey[];
 for (const rule of rules) {
   const re: Edge[] = rule === "standard" ? [] : [rule];
   console.log(`\n== ${WEEKLY_RULES[rule].label} ==`);
@@ -102,7 +114,7 @@ for (const rule of rules) {
   check(m3.firstSeat >= 0.38 && m3.firstSeat <= 0.62, `${rule}: first corner should win about half of three-turn mirrors (${pct(m3.firstSeat)})`);
 }
 
-if (!onlyRule) {
+if (want("styles")) {
   console.log("\n== Styles: each fighting style against each other (and none), equal players ==");
   const styles: (Style | null)[] = [null, ...STYLE_KEYS];
   for (let i = 0; i < styles.length; i++) {
@@ -128,7 +140,9 @@ if (!onlyRule) {
   console.log(shares.map(([k, v]) => `${k} ${pct(v)}`).join("  "));
   const strike = shares.find(([k]) => k === "strike")?.[1] ?? 0;
   check(strike <= 0.3, `strike still does too much of the work (${pct(strike)} of actions)`);
+}
 
+if (want("skills")) {
   console.log("\n== Skills: the loadout's side against nothing, equal players ==");
   const singles = SKILLS.map((s) => [s] as Skill[]);
   const pairs: Skill[][] = [];
@@ -144,7 +158,7 @@ if (!onlyRule) {
   }
 }
 
-{
+if (want("gear")) {
   // Gear (weapons, dirty tricks) takes a skill slot, so it answers to the same
   // ceilings: alone at most 60%, with a skill or another piece at most 66%, and
   // never a trap that makes you worse.
