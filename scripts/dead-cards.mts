@@ -45,11 +45,27 @@ const BRAIN: Brain = { depth: 1, noise: 3 };
 let seed = 1;
 const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 
-function fight(edges: Record<Side, readonly Edge[]>, scripted: Side | null = null, script?: (b: Board) => Action[]): { winner: Side | null; log: string } {
+/**
+ * When does the card do its job? The moment the engine applies it for its
+ * carrier. A card with no entry here has no hook in the ring at all.
+ */
+type Step = ReturnType<typeof playTurn>["steps"][number];
+const TRIGGERS: Partial<Record<string, (step: Step, mine: boolean) => boolean>> = {
+  iron_guard: (st, mine) => (mine && st.action === "block") || (!mine && st.tags.some((t) => t.kind === "guarded")),
+  heavy_hands: (st, mine) => mine && st.action === "heavy",
+  clinch_master: (st, mine) => mine && st.action === "grapple",
+  slippery: (st, mine) => mine && st.action === "retreat",
+  quick_jab: (st, mine) => mine && (st.action === "strike" || st.action === "heavy"),
+  ring_general: (st, mine) => mine && st.tags.some((t) => t.kind === "counter"),
+  finisher: (st, mine) => mine && st.tags.some((t) => t.kind === "finisher"),
+};
+
+function fight(edges: Record<Side, readonly Edge[]>, scripted: Side | null = null, script?: (b: Board) => Action[], carrier: Side | null = null, trigger?: (st: Step, mine: boolean) => boolean): { winner: Side | null; log: string; triggers: number } {
   let b: Board = newBoard(140, 140);
   let o = outcomeOf(b);
   const traps: Record<Side, Action | null> = { a: null, b: null };
   const log: string[] = [];
+  let triggers = 0;
   while (!o.over) {
     const s = b.toMove, them: Side = s === "a" ? "b" : "a";
     const plan = s === scripted && script ? script(b) : choosePlan(b, BRAIN, edges, rng);
@@ -59,20 +75,22 @@ function fight(edges: Record<Side, readonly Edge[]>, scripted: Side | null = nul
     traps[them] = null;
     if (setTrap) traps[s] = setTrap;
     log.push(plan.join("+"), ...t.steps.map((x) => String(x.damage)));
+    if (trigger && carrier) for (const st of t.steps) if (trigger(st, s === carrier)) triggers++;
     b = t.after;
     o = t.outcome;
   }
-  return { winner: o.winner, log: log.join(",") };
+  return { winner: o.winner, log: log.join(","), triggers };
 }
 
 /** Against one opponent: in how many fights did carrying the card change the winner, and the fight itself? */
 function paired(card: Edge, style: readonly Edge[], opp: Opp) {
-  let winnerChanged = 0, fightChanged = 0, pts = 0, ptsWithout = 0;
+  let winnerChanged = 0, fightChanged = 0, pts = 0, ptsWithout = 0, triggers = 0;
   for (let i = 0; i < N; i++) {
     const me: Side = i % 2 === 0 ? "a" : "b", them: Side = me === "a" ? "b" : "a";
     const s0 = (0x9e3779b9 * (i + 1)) >>> 0;
     seed = s0;
-    const w = fight({ [me]: [...style, card], [them]: opp.edges } as Record<Side, Edge[]>, opp.script ? them : null, opp.script);
+    const w = fight({ [me]: [...style, card], [them]: opp.edges } as Record<Side, Edge[]>, opp.script ? them : null, opp.script, me, TRIGGERS[card]);
+    triggers += w.triggers;
     seed = s0;
     const wo = fight({ [me]: [...style], [them]: opp.edges } as Record<Side, Edge[]>, opp.script ? them : null, opp.script);
     if (w.winner !== wo.winner) winnerChanged++;
@@ -80,30 +98,40 @@ function paired(card: Edge, style: readonly Edge[], opp: Opp) {
     pts += w.winner === me ? 1 : w.winner === null ? 0.5 : 0;
     ptsWithout += wo.winner === me ? 1 : wo.winner === null ? 0.5 : 0;
   }
-  return { winnerChanged: winnerChanged / N, fightChanged: fightChanged / N, delta: (pts - ptsWithout) / N };
+  return { winnerChanged: winnerChanged / N, fightChanged: fightChanged / N, delta: (pts - ptsWithout) / N, triggers };
 }
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`.padStart(6);
-function judge(card: string): boolean {
+/**
+ * Four verdicts, because "changed nothing" has different causes and fixes:
+ *   ALIVE        it changes the winner in at least DEAD_SHARE of fights somewhere
+ *   OFF-RING     the ring never reads it (no trigger at all): it belongs outside a ring slot
+ *   UNREACHABLE  it has a hook, but the hook never fired in these fights: make the moment happen
+ *   DEAD         its hook fired and still never changed a winner: the card itself is too weak
+ */
+type Verdict = "ALIVE" | "OFF-RING" | "UNREACHABLE" | "DEAD";
+function judge(card: string): Verdict {
   const rows = CARRIER_STYLES.flatMap((style) => OPPONENTS.map((opp) => ({ opp: `${(style[0] ?? "no style").padEnd(14)} vs ${opp.name}`, ...paired(card as Edge, style, opp) })));
-  const alive = rows.some((r) => r.winnerChanged >= DEAD_SHARE);
-  console.log(`\n${card}: ${alive ? "alive" : "DEAD"}`);
-  for (const r of rows) console.log(`  ${r.opp.padEnd(34)} winner changed ${pct(r.winnerChanged)}  fight changed ${pct(r.fightChanged)}  net ${r.delta >= 0 ? "+" : ""}${(r.delta * 100).toFixed(1)} pts`);
-  return alive;
+  const fired = rows.reduce((n, r) => n + r.triggers, 0);
+  const verdict: Verdict = rows.some((r) => r.winnerChanged >= DEAD_SHARE) ? "ALIVE" : !TRIGGERS[card] ? "OFF-RING" : fired === 0 ? "UNREACHABLE" : "DEAD";
+  console.log(`\n${card}: ${verdict}  (trigger fired ${fired} times)`);
+  for (const r of rows) console.log(`  ${r.opp.padEnd(34)} winner changed ${pct(r.winnerChanged)}  fight changed ${pct(r.fightChanged)}  fired ${String(r.triggers).padStart(5)}  net ${r.delta >= 0 ? "+" : ""}${(r.delta * 100).toFixed(1)} pts`);
+  return verdict;
 }
 
 const t0 = Date.now();
-const dead = SKILLS.filter((s) => !judge(s));
+const verdicts = SKILLS.map((s) => [s, judge(s)] as const);
+const dead = verdicts.filter(([, v]) => v !== "ALIVE");
 let controlsOk = true;
 if (SELF_TEST) {
   console.log("\n== Self-test controls ==");
-  if (judge("made_up_card")) { console.log("CONTROL WRONG: a card the engine never reads came out alive"); controlsOk = false; }
-  if (!judge("heavy_hands")) { console.log("CONTROL WRONG: heavy_hands came out dead"); controlsOk = false; }
+  if (judge("made_up_card") !== "OFF-RING") { console.log("CONTROL WRONG: a card the engine never reads did not come out OFF-RING"); controlsOk = false; }
+  if (judge("heavy_hands") !== "ALIVE") { console.log("CONTROL WRONG: heavy_hands did not come out ALIVE"); controlsOk = false; }
 }
 console.log(`\n${N} fights per pairing, ${CARRIER_STYLES.length * OPPONENTS.length} pairings, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 if (!controlsOk) process.exit(2);
 if (dead.length) {
-  console.log(`FAIL: dead cards: ${dead.join(", ")} (never change the winner in ${pct(DEAD_SHARE).trim()} of fights against any opponent)`);
+  console.log(`FAIL: ${dead.map(([c, v]) => `${c} ${v}`).join(", ")} (none changes the winner in ${pct(DEAD_SHARE).trim()} of fights in any pairing)`);
   process.exit(1);
 }
 console.log("PASS: every card changes fights");
