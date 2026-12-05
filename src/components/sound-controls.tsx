@@ -5,12 +5,12 @@ import { getSettings, onSettings, setSettings, sfx, unlock, type SoundSettings }
 import { isMusicPlaying, startMusic, stopMusic } from "@/lib/audio/music";
 
 /**
- * Two toggles in the header: fight sounds and music. Browsers block audio
+ * Three toggles in the header: fight sounds, music, and house fighters' trash talk. Browsers block audio
  * until the first tap, so audio wakes up on the first interaction anywhere.
  * Music is off until you turn it on; sound effects are on.
  */
 export function SoundControls() {
-  const [s, setS] = useState<SoundSettings>({ sfx: true, music: false });
+  const [s, setS] = useState<SoundSettings>({ sfx: true, music: false, voices: true });
 
   useEffect(() => {
     setS(getSettings());
@@ -40,6 +40,8 @@ export function SoundControls() {
     if (next.sfx) sfx("tap");
   };
 
+  const toggleVoices = () => setSettings({ voices: !s.voices });
+
   const btn = "flex size-8 items-center justify-center rounded-lg border-2 border-ink transition-colors";
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -48,6 +50,9 @@ export function SoundControls() {
       </button>
       <button type="button" onClick={toggleSfx} aria-pressed={s.sfx} aria-label={s.sfx ? "Turn fight sounds off" : "Turn fight sounds on"} title={s.sfx ? "Sounds on" : "Sounds off"} className={`${btn} ${s.sfx ? "bg-volt" : "bg-card opacity-60"}`}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M4 9h4l5-4v14l-5-4H4z" fill="#000" />{s.sfx ? <path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="#000" strokeWidth="2.2" strokeLinecap="round" /> : <path d="M16 9l5 6M21 9l-5 6" stroke="#e8202f" strokeWidth="2.5" strokeLinecap="round" />}</svg>
+      </button>
+      <button type="button" onClick={toggleVoices} aria-pressed={s.voices} aria-label={s.voices ? "Mute fighters' trash talk" : "Let fighters talk"} title={s.voices ? "Trash talk on" : "Trash talk off"} className={`${btn} ${s.voices ? "bg-volt" : "bg-card opacity-60"}`}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M4 5h16v10H10l-4 4v-4H4z" fill="none" stroke="#000" strokeWidth="2.3" strokeLinejoin="round" />{s.voices ? <path d="M8 10h8" stroke="#000" strokeWidth="2.3" strokeLinecap="round" /> : <path d="M3 3l18 18" stroke="#e8202f" strokeWidth="2.5" />}</svg>
       </button>
     </div>
   );

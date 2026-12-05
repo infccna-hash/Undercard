@@ -253,6 +253,9 @@ body {
 .a-banner { animation: banner-drop 420ms cubic-bezier(0.3, 1.4, 0.5, 1) 250ms both; }
 .a-shake { animation: stage-shake 320ms ease-out 180ms both; }
 .a-ko { animation: ko-slam 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+/* A house fighter's line: pops in after the hit lands. */
+@keyframes voice-pop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.a-voice { animation: voice-pop 260ms cubic-bezier(0.3, 1.4, 0.5, 1) 350ms both; }
 
 /* ------------------------------------------------------------------ */
 /* The fighters in the ring (ring-fighter.tsx): hovering, breathing,   */

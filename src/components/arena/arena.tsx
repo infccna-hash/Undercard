@@ -6,7 +6,8 @@ import { RingFighter, poseFor } from "./ring-fighter";
 import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
 import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
-import { sfx, type Sfx } from "@/lib/audio/sound";
+import { getSettings, onSettings, sfx, type Sfx } from "@/lib/audio/sound";
+import { voiceKey, voiceTrigger } from "@/lib/game/voices";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict";
 import { narrateIn } from "@/lib/i18n/narrate";
@@ -212,6 +213,24 @@ export function Arena({
   const prev: Board | null = frame > 0 ? steps[frame - 1].board : startBoard;
   const hurt: Side | null = cur && prev ? (cur.board.a.hp < prev.a.hp ? "a" : cur.board.b.hp < prev.b.hp ? "b" : null) : null;
 
+  // House fighters talk. Never in the server's HTML: the line appears only after
+  // mount and only if this browser hasn't muted it, so mute can't flash a line.
+  const [voicesOn, setVoicesOn] = useState(false);
+  useEffect(() => {
+    setVoicesOn(getSettings().voices);
+    const off = onSettings((s) => setVoicesOn(s.voices));
+    return () => {
+      off();
+    };
+  }, []);
+  const houseSide: Side | null = a.tag === "House" ? "a" : b.tag === "House" ? "b" : null;
+  const finishing = result && (result.reason === "knockout" || result.reason === "decision") && frame === last ? { winner: result.winner } : null;
+  const vKey =
+    voicesOn && houseSide && cur
+      ? voiceKey(fightId, cur, houseSide, (houseSide === "a" ? a : b).handle, voiceTrigger(cur, prev, houseSide, finishing))
+      : null;
+  const them = houseSide === "a" ? b : a;
+
   return (
     <section aria-label="Arena" className="card-game-lg overflow-clip">
       {/* HUD */}
@@ -246,6 +265,9 @@ export function Arena({
             </span>
           ) : null}
           {cur ? <Banner key={`banner-${frame}`} step={cur} a={a} b={b} /> : null}
+          {vKey && houseSide ? (
+            <VoiceBubble key={`voice-${frame}`} side={houseSide} name={(houseSide === "a" ? a : b).name} text={t(vKey as Key, { them: them.name })} />
+          ) : null}
           {drama ? <DramaCallout key={`drama-${frame}`} d={drama} a={a} b={b} /> : null}
           {playing && cur ? <ComboFlash key={`combo-${frame}`} step={cur} a={a} b={b} /> : null}
           {showKo ? (
@@ -282,6 +304,19 @@ export function Arena({
       </div>
       {children ? <div className="border-t-[3px] border-ink">{children}</div> : null}
     </section>
+  );
+}
+
+/** A house fighter's line, in a speech bubble over their corner. */
+function VoiceBubble({ side, name, text }: { side: Side; name: string; text: string }) {
+  return (
+    <p
+      role="note"
+      aria-label={`${name}: ${text}`}
+      className={`a-voice absolute top-8 z-20 max-w-[70%] rounded-2xl border-2 border-ink bg-card px-3 py-1.5 text-xs font-bold shadow-[3px_3px_0_#000] sm:text-sm ${side === "a" ? "left-1 rounded-tl-none" : "right-1 rounded-tr-none"}`}
+    >
+      &ldquo;{text}&rdquo;
+    </p>
   );
 }
 

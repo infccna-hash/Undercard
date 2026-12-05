@@ -9,9 +9,10 @@
  * context is created lazily on the first gesture (see unlock()).
  */
 
-export interface SoundSettings { sfx: boolean; music: boolean }
+/** voices: house fighters' lines in the ring (text, not audio, but muted from the same place). */
+export interface SoundSettings { sfx: boolean; music: boolean; voices: boolean }
 const KEY = "uc:sound";
-const DEFAULTS: SoundSettings = { sfx: true, music: false };
+const DEFAULTS: SoundSettings = { sfx: true, music: false, voices: true };
 
 let ctx: AudioContext | null = null;
 let master: GainNode, sfxBus: GainNode, musicBus: GainNode;
