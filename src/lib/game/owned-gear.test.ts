@@ -49,7 +49,8 @@ describe("only the server hands out gear", () => {
     await give(you.id, "stick");
     await expect(h.run({ role: "anon" }, `select * from owned_gear`)).rejects.toThrow();
     const { data } = await h.as(me.id).from("owned_gear").select("*");
-    expect((data ?? []).map((g) => g.gear)).toEqual(["knife"]);
+    const rows = (data ?? []) as Array<{ gear: string }>;
+    expect(rows.map((g) => g.gear)).toEqual(["knife"]);
   });
 
   it("a signed-in player can't give themselves gear, change it, or take it from someone", async () => {
