@@ -81,7 +81,7 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("marseille", 4, "theo_vidal", "Théo \"Le Mur\" Vidal", "clinch_master", { depth: 1, noise: 2, style: { grapple: 2, block: 1 } }),
   f("marseille", 5, "nadia_ferhat", "Nadia Ferhat", "heavy_hands", { depth: 1, noise: 1, style: { grapple: 1, shove: 0.5, throw: 0.5 } }),
 
-  f("lagos", 1, "chidi_okafor", "Chidi Okafor", "clinch_master", { depth: 1, noise: 12, style: { heavy: 6 } }),
+  f("lagos", 1, "chidi_okafor", "Chidi Okafor", "clinch_master", { depth: 1, noise: 18, style: { heavy: 6 } }),
   f("lagos", 2, "bisi_adeyemi", "Bisi Adeyemi", "finisher", { depth: 1, noise: 12, style: { heavy: 4, charge: 3 } }),
   f("lagos", 3, "emeka_nwosu", "Emeka \"Small\" Nwosu", "thick_skin", { depth: 1, noise: 2, style: { heavy: 3, advance: 2 } }),
   f("lagos", 4, "funke_alade", "Funke Alade", "heavy_hands", { depth: 1, noise: 7.5, style: { heavy: 2, rest: 1 } }),
