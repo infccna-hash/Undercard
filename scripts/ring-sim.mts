@@ -107,41 +107,44 @@ const measuredLoadouts = new Set<string>();
 const WATCHED: Record<string, string> = {};
 
 /**
- * A loadout's share, blended (2 x one-turn + two-turn) / 3, judged against a
- * ceiling and the 45% trap floor WITH the measurement's own uncertainty: at
- * 800 / 150 fights one line is good to about +-3.5 points, so a line 1 point
- * over 66% is not a measured violation. Lines within 1.96 standard errors of
- * a limit are measured again at 4,000 / 750 (+-1.6) and pooled. Then:
- *   beyond the limit by more than 1.96 SE  -> FAIL
- *   past the limit but within it           -> watch (printed, not failed)
+ * Loadout caps, judged on the one-turn column: the sim's one-turn player is
+ * { depth: 1, noise: 3 }, the roster's BASELINE and the only opponent in the
+ * game. Caps 63% for one card, 70% for two (Undercard gyms design, "Loadout
+ * ceilings": a deliberate tightening of the old 60 / 66 on the blend, which
+ * with two-turn near 50 allowed about 65 / 74 on one-turn). The two-turn share
+ * is printed as a stress test and decides nothing; so is the old blend.
+ *
+ * Judged with the measurement's own uncertainty: a line within 1.96 standard
+ * errors of its cap or of the 45% trap floor is measured again (4,000 more
+ * one-turn fights, on its own stream, the section's stream put back after),
+ * then FAIL only beyond the limit by more than 1.96 SE; past it but within
+ * the margin is WATCH.
  */
-function loadoutLine(lo: Edge[], ceiling: number) {
-  let n1 = n(800), n2 = n(150);
+const CAP_SINGLE = 0.63, CAP_PAIR = 0.7;
+function loadoutLine(lo: Edge[], cap: number) {
+  let n1 = n(800);
+  const n2 = n(150);
   let s1 = matchup(greedy, greedy, n1, [], lo).share;
-  let s2 = matchup(think2, think2, n2, [], lo).share;
-  const blend = () => (s1 * 2 + s2) / 3;
-  const se = () => { const p = blend(), v = Math.max(p * (1 - p), 1e-4); return Math.hypot((2 / 3) * Math.sqrt(v / n1), (1 / 3) * Math.sqrt(v / n2)); };
+  const s2 = matchup(think2, think2, n2, [], lo).share;
+  const se = () => Math.sqrt(Math.max(s1 * (1 - s1), 1e-4) / n1);
   let extra = "";
-  if (Math.abs(blend() - ceiling) < 1.96 * se() || Math.abs(blend() - 0.45) < 1.96 * se()) {
-    // The extra sample draws from its own stream, and the section's stream is
-    // put back afterwards: re-measuring one line never moves any other line, and
-    // every first pass matches a run without re-measuring.
-    const first = blend(), saved = seed;
+  if (Math.abs(s1 - cap) < 1.96 * se() || Math.abs(s1 - 0.45) < 1.96 * se()) {
+    const first = s1, saved = seed;
     reseed(`remeasure:${lo.join("+")}`);
-    const m1 = n(4000), m2 = n(750);
-    const t1 = matchup(greedy, greedy, m1, [], lo).share, t2 = matchup(think2, think2, m2, [], lo).share;
+    const m1 = n(4000);
+    const t1 = matchup(greedy, greedy, m1, [], lo).share;
     seed = saved;
-    s1 = (s1 * n1 + t1 * m1) / (n1 + m1); s2 = (s2 * n2 + t2 * m2) / (n2 + m2);
-    n1 += m1; n2 += m2;
-    extra = `  [re-measured: first pass ${pct(first)}, now ${n1} / ${n2}]`;
+    s1 = (s1 * n1 + t1 * m1) / (n1 + m1);
+    n1 += m1;
+    extra = `  [re-measured: first pass ${pct(first)}, now ${n1}]`;
   }
-  const share = blend(), tol = 1.96 * se(), name = lo.join(" + ");
+  const tol = 1.96 * se(), name = lo.join(" + ");
   measuredLoadouts.add(name);
-  console.log(`${name.padEnd(28)} ${pct(share)}  (1-turn ${pct(s1)}, 2-turn ${pct(s2)})  \u00b1${(tol * 100).toFixed(1)}${extra}`);
-  if (share > ceiling + tol) failures.push(`${name} is too strong (${pct(share)} > ${pct(ceiling)} by more than ${(tol * 100).toFixed(1)})`);
-  else if (share > ceiling) watches.push({ name, text: `${name} ${pct(share)}: over ${pct(ceiling)} but within its \u00b1${(tol * 100).toFixed(1)}` });
-  if (share < 0.45 - tol) failures.push(`${name} is a trap: it makes you worse (${pct(share)})`);
-  else if (share < 0.45) watches.push({ name, text: `${name} ${pct(share)}: under 45% but within its \u00b1${(tol * 100).toFixed(1)}` });
+  console.log(`${name.padEnd(28)} 1-turn ${pct(s1)} \u00b1${(tol * 100).toFixed(1)}  (2-turn ${pct(s2)}, blend ${pct((s1 * 2 + s2) / 3)})${extra}`);
+  if (s1 > cap + tol) failures.push(`${name} is too strong (1-turn ${pct(s1)} > ${pct(cap)} by more than ${(tol * 100).toFixed(1)})`);
+  else if (s1 > cap) watches.push({ name, text: `${name} 1-turn ${pct(s1)}: over ${pct(cap)} but within its \u00b1${(tol * 100).toFixed(1)}` });
+  if (s1 < 0.45 - tol) failures.push(`${name} is a trap: it makes you worse (1-turn ${pct(s1)})`);
+  else if (s1 < 0.45) watches.push({ name, text: `${name} 1-turn ${pct(s1)}: under 45% but within its \u00b1${(tol * 100).toFixed(1)}` });
 }
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const line = (x: string, y: string, r: ReturnType<typeof matchup>) =>
@@ -208,19 +211,19 @@ if (want("skills")) {
   const singles = SKILLS.map((s) => [s] as Skill[]);
   const pairs: Skill[][] = [];
   for (let i = 0; i < SKILLS.length; i++) for (let j = i + 1; j < SKILLS.length; j++) pairs.push([SKILLS[i], SKILLS[j]]);
-  for (const lo of [...singles, ...pairs]) loadoutLine(lo, lo.length === 1 ? 0.6 : 0.66);
+  for (const lo of [...singles, ...pairs]) loadoutLine(lo, lo.length === 1 ? CAP_SINGLE : CAP_PAIR);
 }
 
 if (want("gear")) {
   reseed("gear");
   // Gear (weapons, dirty tricks) takes a skill slot, so it answers to the same
-  // ceilings: alone at most 60%, with a skill or another piece at most 66%, and
-  // never a trap that makes you worse.
+  // caps as skills (CAP_SINGLE alone, CAP_PAIR with a skill or another piece,
+  // on the one-turn column) and is never a trap that makes you worse.
   console.log("\n== Gear: weapons and tricks against nothing, equal players ==");
   const loadouts: Edge[][] = [...GEAR.map((g) => [g] as Edge[])];
   for (const g of GEAR) for (const s of SKILLS) loadouts.push([g, s]);
   for (let i = 0; i < GEAR.length; i++) for (let j = i + 1; j < GEAR.length; j++) loadouts.push([GEAR[i], GEAR[j]]);
-  for (const lo of loadouts) loadoutLine(lo, lo.length === 1 ? 0.6 : 0.66);
+  for (const lo of loadouts) loadoutLine(lo, lo.length === 1 ? CAP_SINGLE : CAP_PAIR);
 }
 
 console.log(`\n${total} fights in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
