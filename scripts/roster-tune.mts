@@ -2,7 +2,8 @@
  * Finds a wobble that puts each gym fighter in the middle of its band, by
  * bisection: more wobble, weaker fighter. One-turn fighters first; a fighter
  * who is still too weak at no wobble moves to thinking three turns.
- * Suggestions only: copy them into gyms.ts and confirm with the gate.
+ * Suggestions only: copy them into gyms.ts and confirm with the gate, which
+ * measures on its own seeds, never these.
  *
  *   node --experimental-strip-types --no-warnings scripts/roster-tune.mts [fights] [handles|gym]
  */

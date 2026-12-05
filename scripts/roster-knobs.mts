@@ -3,7 +3,8 @@
  * first and in the order the player can see them: wobble, then the skill they
  * carry, then how hard they lean on their habit. Depth is never turned here:
  * a fighter who only reaches the band by thinking further reads as cheating.
- * The gym's fighting style stays: it is the gym.
+ * The gym's fighting style stays: it is the gym. Seeds here are never the
+ * gate's, so a setting found here is checked on a fresh sample.
  *
  *   node --experimental-strip-types --no-warnings scripts/roster-knobs.mts [fights] handle[,handle]
  */

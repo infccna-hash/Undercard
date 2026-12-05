@@ -49,7 +49,11 @@ export interface GymFighter {
 const BANDS: Record<1 | 2 | 3, Record<Rung, [number, number]>> = {
   1: { 1: [0.15, 0.3], 2: [0.25, 0.4], 3: [0.35, 0.5], 4: [0.45, 0.6], 5: [0.55, 0.7] },
   2: { 1: [0.2, 0.35], 2: [0.3, 0.45], 3: [0.4, 0.55], 4: [0.5, 0.65], 5: [0.6, 0.75] },
-  3: { 1: [0.25, 0.4], 2: [0.35, 0.5], 3: [0.45, 0.6], 4: [0.55, 0.7], 5: [0.7, 0.85] },
+  // A one-turn brain peaks around 75% vs BASELINE (measured 5 Dec 2026, 1,000 fights on each of two
+  // seeds: Hadj heavy_hands + { feint: 3 } at wobble 1 = 74.1% / 75.5%; Kenji 73.5% / 73.7%), so the
+  // last heads are 62-78, not the 70-85 first written before any measurement. Without depth or gear
+  // nothing in the roster can sit higher; re-band this pair once, when weapons merge.
+  3: { 1: [0.25, 0.4], 2: [0.35, 0.5], 3: [0.45, 0.6], 4: [0.55, 0.7], 5: [0.62, 0.78] },
 };
 export function bandOf(f: Pick<GymFighter, "gym" | "rung">): [number, number] {
   const order = GYMS.find((g) => g.key === f.gym)!.order;
@@ -103,7 +107,7 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("algiers", 2, "lyna_cherif", "Lyna Cherif", "finisher", { depth: 1, noise: 9.5, style: { parry: 3, block: 2 } }),
   f("algiers", 3, "sofiane_haddad", "Sofiane \"Zizou\" Haddad", "slippery", { depth: 1, noise: 3, style: { parry: 2, feint: 2 } }),
   f("algiers", 4, "rachid_ould_ali", "Rachid Ould Ali", "finisher", { depth: 1, noise: 1, style: { parry: 2, block: 1 } }),
-  f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 1, style: { feint: 5 } }),
+  f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 1, style: { feint: 3 } }),
 ];
 
 /** Everything a gym fighter brings into the ring: their one skill and their gym's style. */
