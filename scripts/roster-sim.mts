@@ -25,7 +25,10 @@
  * the band.
  */
 import { BASELINE, GYMS, GYM_FIGHTERS, HEAD, MIN_NOISE, bandOf, isGymKey, type GymFighter, type GymKey } from "../src/lib/game/gyms.ts";
-import { share } from "./roster-lib.mts";
+import { reseed, share } from "./roster-lib.mts";
+
+/** Each fighter gets its own seed from its handle, so retuning one fighter never shifts another's numbers. */
+const seedOf = (h: string) => [...h].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
 const SELF_TEST = process.argv.includes("--self-test");
 const args = process.argv.slice(2).filter((a) => a !== "--self-test");
@@ -54,7 +57,9 @@ function judge(gym: GymKey, fighters: readonly GymFighter[], twoTurn: number) {
   let prev: { name: string; s: number } | null = null;
   for (const x of fighters.filter((y) => y.gym === gym).sort((p, q) => p.rung - q.rung)) {
     const [lo, hi] = bandOf(x);
+    reseed(seedOf(x.handle));
     const s = share(x, BASELINE, N);
+    reseed(seedOf(x.handle) ^ 0x9e3779b9);
     const s2 = share(x, { depth: 2, noise: 3 }, twoTurn);
     fights += N + Math.max(0, twoTurn);
     measured.set(x.handle, s);
