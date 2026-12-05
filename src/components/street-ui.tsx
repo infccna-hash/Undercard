@@ -1,7 +1,7 @@
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FighterAvatar } from "@/components/game-ui";
 import { offer } from "@/app/actions/street";
-import { SKILL_INFO, type Skill } from "@/lib/game/engine";
+import { GEAR_INFO, SKILL_INFO, type Skill } from "@/lib/game/engine";
 import { name, timeAgo } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 
@@ -111,11 +111,11 @@ export function RumourRow({
 /* ------------------------------------------------------------------ */
 
 /**
- * One place that turns a loadout key into words. Today a slot only holds skills;
- * when gear can be equipped, add its labels here and every screen follows.
- * An unknown key falls back to itself rather than breaking the page.
+ * One place that turns a loadout key into words: skills and gear share the
+ * two slots, so they share the lookup. An unknown key falls back to itself
+ * rather than breaking the page.
  */
-const SLOT_INFO: Record<string, { label: string; blurb: string } | undefined> = SKILL_INFO;
+const SLOT_INFO: Record<string, { label: string; blurb: string } | undefined> = { ...SKILL_INFO, ...GEAR_INFO };
 export const labelFor = (k: string) => SLOT_INFO[k]?.label ?? k;
 export const blurbFor = (k: string) => SLOT_INFO[k]?.blurb ?? "";
 
@@ -142,7 +142,7 @@ export function LoadoutIntel({ who, keys }: { who: string; keys: readonly string
           <p className="mt-2 text-xs font-medium text-muted">It locks in when the fight starts. Until you accept, they can still change it.</p>
         </>
       ) : (
-        <p className="mt-1 text-sm font-bold">{who} is bringing nothing extra: no skills.</p>
+        <p className="mt-1 text-sm font-bold">{who} is bringing nothing extra: no skills, no gear.</p>
       )}
     </div>
   );
