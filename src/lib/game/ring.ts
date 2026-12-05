@@ -70,7 +70,7 @@ export const ACTION_INFO: Record<Action, ActionInfo> = {
   charge: { label: "Charge", cost: 4, reach: 3, damage: 12, guarded: 3, blurb: "Slugger. From two or three squares away: rush in next to them and hit." },
   surge: { label: "Surge", cost: 0, reach: null, damage: 0, guarded: null, blurb: "Spend a full momentum meter: one extra action this turn." },
   stab: { label: "Stab", cost: 2, reach: 1, damage: 5, guarded: 1, blurb: "Knife. Up close. A clean stab makes them bleed 2 at the start of each of their next three turns, until they guard." },
-  swing: { label: "Swing", cost: 3, reach: 3, damage: 9, guarded: 3, blurb: "Stick. Needs room: two or three squares away, never up close, never while tied up." },
+  swing: { label: "Swing", cost: 3, reach: 2, damage: 9, guarded: 3, blurb: "Stick. Needs exactly two squares of room: never up close, never while tied up. Once a turn, and it leaves you open until your next turn." },
   sand: { label: "Sand", cost: 1, reach: 2, damage: 0, guarded: null, blurb: "Dirty trick, once a fight. Through the guard: their next turn has one action instead of two." },
 };
 
@@ -240,7 +240,8 @@ export type Why =
   | "momentum"
   | "too_close"
   | "not_equipped" // a weapon or trick you didn't bring
-  | "used"; // the once-a-fight trick is spent
+  | "used" // the once-a-fight trick is spent
+  | "once_a_turn";
 
 /** Why an action can't be taken right now, or null if it can. */
 export function whyNot(b: Board, action: Action, edges: readonly Edge[] = [], taken: readonly Action[] = []): Why | null {
@@ -268,6 +269,7 @@ export function whyNot(b: Board, action: Action, edges: readonly Edge[] = [], ta
   }
   if (action === "shove" && onRopes(them)) return "pinned";
   if (action === "heavy" && taken.includes("heavy")) return "no_heavy_twice";
+  if (action === "swing" && taken.includes("swing")) return "once_a_turn";
   return null;
 }
 
@@ -461,7 +463,7 @@ export function applyAction(
         me.momentum += 1;
         tags.push({ kind: "momentum" });
       }
-      if (action === "heavy") me.open = true;
+      if (action === "heavy" || action === "swing") me.open = true; // a big swing leaves you open until your next turn
       if (action === "stab" && !guardedHit && d > 0) {
         them.bleed = BLEED.turns; // a fresh cut restarts the clock; cuts don't stack
         tags.push({ kind: "bleeding" });

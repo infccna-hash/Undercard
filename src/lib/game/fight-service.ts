@@ -94,6 +94,7 @@ export const WHY_TEXT = {
   too_close: "You're too close for that.",
   not_equipped: "You didn't bring that into the ring.",
   used: "You've already used that this fight.",
+  once_a_turn: "Only once a turn.",
 } as const;
 
 export function sideOf(f: Fight, userId: string): "a" | "b" | null {

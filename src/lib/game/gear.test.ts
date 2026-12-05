@@ -67,11 +67,17 @@ describe("knife", () => {
 describe("stick", () => {
   const stick: Edge[] = ["stick"];
 
-  it("needs room: two or three squares, never up close, never while tied up", () => {
+  it("needs exactly two squares: never up close, no reach over a jab, never while tied up", () => {
     expect(whyNot(at(1), "swing", stick)).toBe("too_close");
-    expect(whyNot(at(4), "swing", stick)).toBe("reach");
-    expect(whyNot(at(3), "swing", stick)).toBeNull();
+    expect(whyNot(at(3), "swing", stick)).toBe("reach");
+    expect(whyNot(at(2), "swing", stick)).toBeNull();
     expect(whyNot(at(2, (x) => { x.a.tied = true; }), "swing", stick)).toBe("tied");
+  });
+
+  it("once a turn, and it leaves you open until your next turn", () => {
+    const s = applyAction(beginTurn(at(2)), "swing", stick);
+    expect(s.after.a.open).toBe(true);
+    expect(whyNot(s.after, "swing", stick, ["swing"])).toBe("once_a_turn");
   });
 
   it("hits for 9 clean, 3 into a guard", () => {
