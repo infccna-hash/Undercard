@@ -6,10 +6,13 @@
  *
  *   node --experimental-strip-types --no-warnings scripts/ring-sim.mts [scale] [section]
  *
- * section: a weekly rule key (that rule only), or styles | skills | gear.
- * Every section starts from the same seed whichever way it's run alone, so two
- * builds sharded the same way can still be compared fight for fight, shard by
- * shard. With no section, everything runs in one stream, as before.
+ * section: a weekly rule key, or styles | skills | gear, or several joined by
+ * commas. Every section reseeds from its own name when it starts, so a section
+ * gives the same fights whether it runs alone, with others, or in the full
+ * run: a shard IS the full run's section, and a before/after of one section
+ * costs that section, not the whole sim. (Before 5 Dec 2026 the whole run was
+ * one stream from 12345, so a section's numbers depended on everything before
+ * it and a shard could only be compared with the same shard.)
  *
  * scale 1 is about 100k fights. Use 0.1 for a quick look.
  *
@@ -22,18 +25,23 @@ const RULES_HP = 140; // RULES.baseHp (engine.ts)
 import { SCRIPTS, choosePlan, pickTrap, randomPlan, type Brain } from "../src/lib/game/ring-ai.ts";
 
 const SCALE = Number(process.argv[2] ?? 1);
-const only = process.argv[3];
+const only = process.argv[3]?.split(",").filter(Boolean);
 const SECTIONS = ["styles", "skills", "gear"];
-if (only && !(only in WEEKLY_RULES) && !SECTIONS.includes(only)) {
-  console.error(`unknown section "${only}": use a rule (${Object.keys(WEEKLY_RULES).join(", ")}) or ${SECTIONS.join(", ")}`);
-  process.exit(2);
+for (const o of only ?? []) {
+  if (!(o in WEEKLY_RULES) && !SECTIONS.includes(o)) {
+    console.error(`unknown section "${o}": use a rule (${Object.keys(WEEKLY_RULES).join(", ")}) or ${SECTIONS.join(", ")}`);
+    process.exit(2);
+  }
 }
-const onlyRule = only && only in WEEKLY_RULES ? (only as RuleKey) : undefined;
-const want = (section: string) => !only || only === section;
+const want = (section: string) => !only || only.includes(section);
 const n = (x: number) => Math.max(10, Math.round(x * SCALE));
 
 let seed = 12345;
 const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+/** Each section starts its own stream, from its name, so it doesn't depend on what ran before it. */
+const reseed = (section: string) => {
+  seed = [...section].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+};
 
 type Player = { name: string; move: (b: Board, e: Record<Side, readonly Edge[]>) => Action[]; traps?: boolean };
 const brain = (name: string, b: Brain): Player => ({ name, move: (bd, e) => choosePlan(bd, b, e, rng), traps: true });
@@ -90,8 +98,9 @@ const line = (x: string, y: string, r: ReturnType<typeof matchup>) =>
   console.log(`${x.padEnd(16)} vs ${y.padEnd(16)} ${pct(r.share).padStart(6)}   KO ${pct(r.ko).padStart(6)}   ${r.turns.toFixed(1).padStart(4)} turns   first corner wins ${pct(r.firstSeat)}`);
 
 const t0 = Date.now();
-const rules = (only ? (onlyRule ? [onlyRule] : []) : Object.keys(WEEKLY_RULES)) as RuleKey[];
+const rules = (Object.keys(WEEKLY_RULES) as RuleKey[]).filter((r) => want(r));
 for (const rule of rules) {
+  reseed(`rule:${rule}`);
   const re: Edge[] = rule === "standard" ? [] : [rule];
   console.log(`\n== ${WEEKLY_RULES[rule].label} ==`);
   const run = (x: Player, y: Player, count: number) => { const r = matchup(x, y, count, re); line(x.name, y.name, r); return r; };
@@ -115,6 +124,7 @@ for (const rule of rules) {
 }
 
 if (want("styles")) {
+  reseed("styles");
   console.log("\n== Styles: each fighting style against each other (and none), equal players ==");
   const styles: (Style | null)[] = [null, ...STYLE_KEYS];
   for (let i = 0; i < styles.length; i++) {
@@ -143,6 +153,7 @@ if (want("styles")) {
 }
 
 if (want("skills")) {
+  reseed("skills");
   console.log("\n== Skills: the loadout's side against nothing, equal players ==");
   const singles = SKILLS.map((s) => [s] as Skill[]);
   const pairs: Skill[][] = [];
@@ -159,6 +170,7 @@ if (want("skills")) {
 }
 
 if (want("gear")) {
+  reseed("gear");
   // Gear (weapons, dirty tricks) takes a skill slot, so it answers to the same
   // ceilings: alone at most 60%, with a skill or another piece at most 66%, and
   // never a trap that makes you worse.
