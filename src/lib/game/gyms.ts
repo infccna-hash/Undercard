@@ -78,8 +78,8 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("marseille", 1, "karim_belkacem", "Karim Belkacem", "clinch_master", { depth: 1, noise: 19, style: { grapple: 6 } }),
   f("marseille", 2, "lucie_ortega", "Lucie Ortega", "quick_jab", { depth: 1, noise: 6.5, style: { shove: 4, advance: 3 } }),
   f("marseille", 3, "momo_diallo", "Momo Diallo", "clinch_master", { depth: 1, noise: 5.5, style: { grapple: 3, throw: 2 } }),
-  f("marseille", 4, "theo_vidal", "Théo \"Le Mur\" Vidal", "clinch_master", { depth: 1, noise: 1, style: { grapple: 2, block: 1 } }),
-  f("marseille", 5, "nadia_ferhat", "Nadia Ferhat", "heavy_hands", { depth: 1, noise: 2, style: { grapple: 2, shove: 1, throw: 1 } }),
+  f("marseille", 4, "theo_vidal", "Théo \"Le Mur\" Vidal", "clinch_master", { depth: 1, noise: 2, style: { grapple: 2, block: 1 } }),
+  f("marseille", 5, "nadia_ferhat", "Nadia Ferhat", "heavy_hands", { depth: 1, noise: 1, style: { grapple: 1, shove: 0.5, throw: 0.5 } }),
 
   f("lagos", 1, "chidi_okafor", "Chidi Okafor", "finisher", { depth: 1, noise: 24, style: { heavy: 6 } }),
   f("lagos", 2, "bisi_adeyemi", "Bisi Adeyemi", "finisher", { depth: 1, noise: 12, style: { heavy: 4, charge: 3 } }),
@@ -103,7 +103,7 @@ export const GYM_FIGHTERS: readonly GymFighter[] = [
   f("algiers", 2, "lyna_cherif", "Lyna Cherif", "finisher", { depth: 1, noise: 9.5, style: { parry: 3, block: 2 } }),
   f("algiers", 3, "sofiane_haddad", "Sofiane \"Zizou\" Haddad", "slippery", { depth: 1, noise: 3, style: { parry: 2, feint: 2 } }),
   f("algiers", 4, "rachid_ould_ali", "Rachid Ould Ali", "finisher", { depth: 1, noise: 1, style: { parry: 2, block: 1 } }),
-  f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 3, style: { feint: 5 } }),
+  f("algiers", 5, "hadj_mokhtar", "Hadj Mokhtar", "heavy_hands", { depth: 1, noise: 1, style: { feint: 5 } }),
 ];
 
 /** Everything a gym fighter brings into the ring: their one skill and their gym's style. */
