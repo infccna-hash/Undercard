@@ -13,8 +13,9 @@
  *   node --experimental-strip-types --no-warnings scripts/dead-cards.mts [fights-per-opponent] [--self-test]
  *
  * --self-test adds two controls: a made-up card the engine has never heard of
- * (must be flagged dead) and heavy_hands (must be alive). Exit codes: 0 no
- * dead cards · 1 a real card is dead · 2 a control came out wrong.
+ * (must be OFF-RING) and heavy_hands (must be ALIVE). Exit codes: 0 every
+ * card is alive or a KNOWN exception · 1 a new non-alive card, or a KNOWN entry
+ * whose verdict changed · 2 a control came out wrong.
  */
 import { SKILLS, newBoard, outcomeOf, playTurn, type Action, type Board, type Edge, type Side } from "../src/lib/game/ring.ts";
 import { SCRIPTS, choosePlan, pickTrap, type Brain } from "../src/lib/game/ring-ai.ts";
@@ -27,6 +28,12 @@ const DEAD_SHARE = 0.02;
  * scripted reckless ones. One-turn thinkers almost never swing into a guard or
  * a parry (200 fights: 314 parries, 2 parried hits, 0 counters cashed), so a
  * card that pays off on counters only shows against someone who does.
+ *
+ * The scripted ones are censored: they lose regardless, so no card can change
+ * a winner against them and their "winner changed" column stays near zero for
+ * every card. They show whether a hook CAN fire, never how much it is worth.
+ * Measuring worth needs an equal opponent (same brain as the baseline) with a
+ * reckless streak; that opponent is not built yet.
  */
 interface Opp { name: string; edges: Edge[]; script?: (b: Board) => Action[] }
 const OPPONENTS: Opp[] = [
@@ -123,9 +130,21 @@ function judge(card: string): Verdict {
   return verdict;
 }
 
+/**
+ * Cards whose non-ALIVE verdict is understood, each with why and what fixes it.
+ * They exit 0 so the gate stays a signal: only something NEW fails it. An entry
+ * whose verdict changes (fixed, or worse) fails too, so this list never goes stale.
+ */
+const KNOWN: Partial<Record<string, { verdict: Verdict; why: string }>> = {
+  thick_skin: { verdict: "OFF-RING", why: "its only effect is before the fight (engine.ts maxHp on bruises); it should leave the ring slots" },
+  ring_general: { verdict: "UNREACHABLE", why: "counters never happen between one-turn thinkers; needs an equal opponent who sometimes swings into a parry" },
+};
+
 const t0 = Date.now();
 const verdicts = SKILLS.map((s) => [s, judge(s)] as const);
-const dead = verdicts.filter(([, v]) => v !== "ALIVE");
+const known = verdicts.filter(([c, v]) => v !== "ALIVE" && KNOWN[c]?.verdict === v);
+const stale = verdicts.filter(([c, v]) => KNOWN[c] && KNOWN[c]!.verdict !== v);
+const fresh = verdicts.filter(([c, v]) => v !== "ALIVE" && !KNOWN[c]);
 let controlsOk = true;
 if (SELF_TEST) {
   console.log("\n== Self-test controls ==");
@@ -134,8 +153,14 @@ if (SELF_TEST) {
 }
 console.log(`\n${N} fights per pairing, ${CARRIER_STYLES.length * OPPONENTS.length} pairings, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 if (!controlsOk) process.exit(2);
-if (dead.length) {
-  console.log(`FAIL: ${dead.map(([c, v]) => `${c} ${v}`).join(", ")} (none changes the winner in ${pct(DEAD_SHARE).trim()} of fights in any pairing)`);
+for (const [c, v] of known) console.log(`known: ${c} ${v} (${KNOWN[c]!.why})`);
+const failures = [
+  ...fresh.map(([c, v]) => `${c} is ${v}: none changes the winner in ${pct(DEAD_SHARE).trim()} of fights in any pairing`),
+  ...stale.map(([c, v]) => `${c} is now ${v}, not the known ${KNOWN[c]!.verdict}: update or remove its KNOWN entry`),
+];
+if (failures.length) {
+  console.log("FAIL");
+  for (const m of failures) console.log(` - ${m}`);
   process.exit(1);
 }
-console.log("PASS: every card changes fights");
+console.log(`PASS: every card changes fights${known.length ? `, apart from the ${known.length} known above` : ""}`);
