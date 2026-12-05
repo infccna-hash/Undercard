@@ -18,6 +18,7 @@ const ROOMS = [
   { href: "/dashboard", label: "nav.fights" },
   { href: "/fighters", label: "nav.fighters" },
   { href: "/gym", label: "nav.gym" },
+  { href: "/stable", label: "nav.stable" },
   { href: "/puzzle", label: "nav.puzzle" },
   { href: "/leaderboard", label: "nav.rankings" },
 ] as const;

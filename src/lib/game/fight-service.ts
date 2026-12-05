@@ -185,6 +185,10 @@ export async function acceptChallenge(user: Profile, fightId: string): Promise<R
       b_skills: skB,
       a_style: challenger.style,
       b_style: user.style,
+      // The stable: who each side sent in. Neither can switch fighters while
+      // this fight is open (switch_fighter refuses), so these stay true.
+      a_fighter_id: challenger.active_fighter_id ?? null,
+      b_fighter_id: user.active_fighter_id ?? null,
       rule_key: currentRule(),
       current_round: 1,
       // Farming guard: the same two fighters only move respect a few times a day.
@@ -340,6 +344,7 @@ export async function startPracticeFight(
     .insert({
       challenger_id: user.id,
       opponent_id: opponent.id,
+      a_fighter_id: user.active_fighter_id ?? null,
       mode,
       tier,
       a_skills: skA,

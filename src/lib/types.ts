@@ -4,6 +4,8 @@ export interface Profile {
   id: string;
   handle: string;
   display_name: string | null;
+  /** The fighter currently sent in (stable_fighters.id). Null until the stable is set up. */
+  active_fighter_id?: string | null;
   respect: number;
   blitz_rating?: number;
   wins: number;
@@ -112,6 +114,9 @@ export interface Fight {
   blitz_delta_b?: number | null;
   /** The rack piece this fight took off a house fighter (set by settle_turn). */
   claimed_item?: string | null;
+  /** Which stable fighter each side sent in (null for house fighters and older fights). */
+  a_fighter_id?: string | null;
+  b_fighter_id?: string | null;
   rule_key: string | null;
   grudge_id: string | null;
   board: unknown;
@@ -251,4 +256,17 @@ export interface Item {
   fight_id: string | null;
   earned_at: string | null;
   price_cents: number;
+}
+
+/** One fighter in a player's stable (public.stable_fighters). */
+export interface StableFighter {
+  id: string;
+  owner_id: string;
+  name: string;
+  avatar_style: number;
+  style: string | null;
+  bruises: number;
+  bruises_at: string;
+  created_at: string;
+  retired_at: string | null;
 }
