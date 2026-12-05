@@ -14,6 +14,9 @@
  * one stream from 12345, so a section's numbers depended on everything before
  * it and a shard could only be compared with the same shard.)
  *
+ * Exit codes: 0 pass · 1 a balance FAIL · 2 nothing ran or bad arguments ·
+ * 3 balance passed but the WATCHED list is out of date.
+ *
  * scale 1 is about 100k fights. Use 0.1 for a quick look.
  *
  * About "thinks 2 turns": a two-turn search ends every line on the opponent's
@@ -93,7 +96,15 @@ function matchup(x: Player, y: Player, count: number, rule: Edge[], edgesX: Edge
 
 const failures: string[] = [];
 const check = (ok: boolean, msg: string) => { if (!ok) failures.push(msg); };
-const watches: string[] = [];
+const watches: { name: string; text: string }[] = [];
+const measuredLoadouts = new Set<string>();
+/**
+ * Lines known to sit past a limit within their uncertainty, each with when to
+ * look again. A WATCH line not listed here, or a listed one that is no longer
+ * past its limit, exits 3: the list must say what is being watched and why, or
+ * WATCH turns into wallpaper the way an always-red gate does.
+ */
+const WATCHED: Record<string, string> = {};
 
 /**
  * A loadout's share, blended (2 x one-turn + two-turn) / 3, judged against a
@@ -112,18 +123,25 @@ function loadoutLine(lo: Edge[], ceiling: number) {
   const se = () => { const p = blend(), v = Math.max(p * (1 - p), 1e-4); return Math.hypot((2 / 3) * Math.sqrt(v / n1), (1 / 3) * Math.sqrt(v / n2)); };
   let extra = "";
   if (Math.abs(blend() - ceiling) < 1.96 * se() || Math.abs(blend() - 0.45) < 1.96 * se()) {
+    // The extra sample draws from its own stream, and the section's stream is
+    // put back afterwards: re-measuring one line never moves any other line, and
+    // every first pass matches a run without re-measuring.
+    const first = blend(), saved = seed;
+    reseed(`remeasure:${lo.join("+")}`);
     const m1 = n(4000), m2 = n(750);
     const t1 = matchup(greedy, greedy, m1, [], lo).share, t2 = matchup(think2, think2, m2, [], lo).share;
+    seed = saved;
     s1 = (s1 * n1 + t1 * m1) / (n1 + m1); s2 = (s2 * n2 + t2 * m2) / (n2 + m2);
     n1 += m1; n2 += m2;
-    extra = `  [re-measured, ${n1} / ${n2}]`;
+    extra = `  [re-measured: first pass ${pct(first)}, now ${n1} / ${n2}]`;
   }
   const share = blend(), tol = 1.96 * se(), name = lo.join(" + ");
+  measuredLoadouts.add(name);
   console.log(`${name.padEnd(28)} ${pct(share)}  (1-turn ${pct(s1)}, 2-turn ${pct(s2)})  \u00b1${(tol * 100).toFixed(1)}${extra}`);
   if (share > ceiling + tol) failures.push(`${name} is too strong (${pct(share)} > ${pct(ceiling)} by more than ${(tol * 100).toFixed(1)})`);
-  else if (share > ceiling) watches.push(`${name} ${pct(share)}: over ${pct(ceiling)} but within its \u00b1${(tol * 100).toFixed(1)}`);
+  else if (share > ceiling) watches.push({ name, text: `${name} ${pct(share)}: over ${pct(ceiling)} but within its \u00b1${(tol * 100).toFixed(1)}` });
   if (share < 0.45 - tol) failures.push(`${name} is a trap: it makes you worse (${pct(share)})`);
-  else if (share < 0.45) watches.push(`${name} ${pct(share)}: under 45% but within its \u00b1${(tol * 100).toFixed(1)}`);
+  else if (share < 0.45) watches.push({ name, text: `${name} ${pct(share)}: under 45% but within its \u00b1${(tol * 100).toFixed(1)}` });
 }
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const line = (x: string, y: string, r: ReturnType<typeof matchup>) =>
@@ -211,13 +229,20 @@ if (total === 0) {
   console.error("no section ran: nothing was tested");
   process.exit(2);
 }
+const newWatches = watches.filter((w) => !(w.name in WATCHED));
+const staleWatches = Object.keys(WATCHED).filter((k) => measuredLoadouts.has(k) && !watches.some((w) => w.name === k));
 if (watches.length) {
   console.log("\nWATCH (past a limit, but within the measurement's own uncertainty: not failed)");
-  for (const w of watches) console.log(" - " + w);
+  for (const w of watches) console.log(` - ${w.text}${w.name in WATCHED ? `  (re-check: ${WATCHED[w.name]})` : "  NEW: add it to WATCHED with when to re-check it"}`);
 }
+for (const k of staleWatches) console.log(` - ${k} is in WATCHED but no longer past its limit: remove it`);
 if (failures.length) {
   console.log("\nFAIL");
   for (const f of failures) console.log(" - " + f);
   process.exit(1);
+}
+if (newWatches.length || staleWatches.length) {
+  console.log("\nWATCH LIST OUT OF DATE (balance passed; bookkeeping didn't)");
+  process.exit(3);
 }
 console.log("PASS");
