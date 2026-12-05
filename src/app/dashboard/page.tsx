@@ -13,7 +13,7 @@ import { BruiseMeter, HealingTimer } from "@/components/health-bar";
 import { RegularsPanel } from "@/components/regulars-panel";
 import { regularsOf } from "@/lib/game/regulars";
 import { healingTimes } from "@/lib/game/engine";
-import { accept, cancel, challenge, decline } from "@/app/actions/fights";
+import { cancel, challenge, decline } from "@/app/actions/fights";
 import { MorningReport, RivalCard, TonightCard } from "@/components/daily-panels";
 import { LoreCard } from "@/components/cult-ui";
 import { LiveNow, OnlineNow, RuleBanner, SeasonCard } from "@/components/retention-panels";
@@ -208,10 +208,9 @@ export default async function Dashboard() {
                         </span>
                       </span>
                       <span className="flex gap-2">
-                        <ActionForm action={accept}>
-                          <input type="hidden" name="fight_id" value={f.id} />
-                          <SubmitButton pending="…">Accept</SubmitButton>
-                        </ActionForm>
+                        <Link href={`/fights/${f.id}`} className="game rounded-md border-2 border-ink bg-volt px-3 py-1 text-base font-bold hover:bg-volt/80">
+                          {t("button.reviewAccept")}
+                        </Link>
                         <ActionForm action={decline}>
                           <input type="hidden" name="fight_id" value={f.id} />
                           <SubmitButton variant="quiet" pending="…">Decline</SubmitButton>

@@ -110,6 +110,44 @@ export function RumourRow({
 /* Skills                                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * One place that turns a loadout key into words. Today a slot only holds skills;
+ * when gear can be equipped, add its labels here and every screen follows.
+ * An unknown key falls back to itself rather than breaking the page.
+ */
+const SLOT_INFO: Record<string, { label: string; blurb: string } | undefined> = SKILL_INFO;
+export const labelFor = (k: string) => SLOT_INFO[k]?.label ?? k;
+export const blurbFor = (k: string) => SLOT_INFO[k]?.blurb ?? "";
+
+/**
+ * Scouting on the challenge screen: what the challenger would bring if you
+ * accepted right now. Shown only to the fighter being called out, never on a
+ * public list, so it's a read on one opponent and not a catalogue.
+ */
+export function LoadoutIntel({ who, keys }: { who: string; keys: readonly string[] }) {
+  return (
+    <div className="mt-4 rounded-xl border-2 border-dashed border-ink/40 bg-bruise-soft/50 p-3">
+      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Intel</p>
+      {keys.length ? (
+        <>
+          <p className="mt-1 text-sm font-bold">If you accept now, {who} brings:</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {keys.map((k) => (
+              <li key={k} title={blurbFor(k)} className="rounded-md border-2 border-ink bg-card px-2 py-0.5 text-sm font-bold">
+                {labelFor(k)}
+                {blurbFor(k) ? <span className="block text-xs font-medium text-muted">{blurbFor(k)}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs font-medium text-muted">It locks in when the fight starts. Until you accept, they can still change it.</p>
+        </>
+      ) : (
+        <p className="mt-1 text-sm font-bold">{who} is bringing nothing extra: no skills.</p>
+      )}
+    </div>
+  );
+}
+
 export function SkillChip({ skill, muted = false }: { skill: Skill; muted?: boolean }) {
   return (
     <span
