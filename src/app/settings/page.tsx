@@ -1,3 +1,4 @@
+import { MotionSetting } from "@/components/motion-setting";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FighterAvatar } from "@/components/game-ui";
@@ -94,6 +95,7 @@ export default async function Settings() {
         <h2 className="game text-lg">{t("set.device")}</h2>
         <PushToggle />
         <InstallButton />
+        <MotionSetting />
       </section>
     </div>
   );

@@ -1,4 +1,12 @@
 @import "tailwindcss";
+/* Tailwind's motion-reduce: respects the player's "always animate" choice too (html[data-motion="full"]). */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="full"]) & {
+      @slot;
+    }
+  }
+}
 
 /*
   Undercard, arcade edition. Light mode: a bright arena floor with halftone
@@ -142,10 +150,11 @@ body {
   }
 }
 
+/* Reduced motion follows the device unless the player chose "always animate" (Settings, html[data-motion="full"]). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root:not([data-motion="full"]) *,
+  :root:not([data-motion="full"]) *::before,
+  :root:not([data-motion="full"]) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -259,7 +268,7 @@ body {
 /* The end-of-fight stamp covers the ring only briefly, then gets out of the way of the last move. */
 @keyframes ko-clear { 0%, 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .a-ko-clear { animation: ko-clear 2400ms ease-in both; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .a-ko-clear { animation: none; opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .a-ko-clear { animation: none; opacity: 0; visibility: hidden; } }
 
 /* ------------------------------------------------------------------ */
 /* The fighters in the ring (ring-fighter.tsx): hovering, breathing,   */
@@ -368,5 +377,5 @@ body {
 .rf-win .rf-arm-back { transform: rotate(-110deg) translate(-2px, -2px); }
 
 @media (prefers-reduced-motion: reduce) {
-  .rf *, .rf svg { animation: none !important; }
+  :root:not([data-motion="full"]) .rf *, :root:not([data-motion="full"]) .rf svg { animation: none !important; }
 }

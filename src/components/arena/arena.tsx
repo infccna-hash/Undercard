@@ -9,6 +9,7 @@ import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO,
 import { getSettings, onSettings, sfx, type Sfx } from "@/lib/audio/sound";
 import { voiceKey, voiceTrigger } from "@/lib/game/voices";
 import { useT } from "@/lib/i18n/client";
+import { reducedMotion } from "@/lib/motion";
 import type { Key } from "@/lib/i18n/dict";
 import { narrateIn } from "@/lib/i18n/narrate";
 import { stepsFromRows, type ArenaStep } from "@/lib/game/steps";
@@ -48,7 +49,7 @@ function stepSounds(s: ArenaStep) {
 /**
  * The fight as a game screen: HUD on top, then the ring, seven squares wide.
  * The latest turn replays action by action; a turn this browser hasn't seen
- * plays by itself. With reduced motion it jumps straight to the end.
+ * plays by itself. With reduced motion it still steps through, without the bounces.
  */
 export interface ArenaProps {
   fightId: string;
@@ -129,12 +130,10 @@ export function Arena({
     stop();
     const all = stepsRef.current;
     if (!all.length) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Reduced motion still steps through the fight (who moved where, what landed):
+    // only the bounces, lunges and shakes are skipped, by the CSS.
+    const reduce = reducedMotion();
     stageRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
-    if (reduce) {
-      showStep(all.length - 1);
-      return;
-    }
     const first = Math.max(0, Math.min(from, all.length - 1));
     setStart(first);
     playingRef.current = true;
