@@ -5,7 +5,7 @@ import { dramaFor, type Drama } from "@/lib/game/drama";
 import { RingFighter, poseFor } from "./ring-fighter";
 import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
-import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
+import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, turnsLeftFor, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
 import { getSettings, onSettings, sfx, type Sfx } from "@/lib/audio/sound";
 import { voiceKey, voiceTrigger } from "@/lib/game/voices";
 import { useT } from "@/lib/i18n/client";
@@ -271,7 +271,7 @@ export function Arena({
           {drama ? <DramaCallout key={`drama-${frame}`} d={drama} a={a} b={b} /> : null}
           {playing && cur ? <ComboFlash key={`combo-${frame}`} step={cur} a={a} b={b} /> : null}
           {showKo ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-card/70">
+            <div className="a-ko-clear absolute inset-0 flex items-center justify-center bg-card/70">
               <p className="a-ko display-pop text-center text-6xl sm:text-7xl" style={{ color: result!.winner === "a" ? "#1a8cff" : result!.winner === "b" ? "#ff3341" : "#000" }}>
                 {result!.reason === "knockout" ? t("result.ko") : result!.reason === "towel" ? t("result.towel") : result!.reason === "forfeit" ? t("result.forfeit") : result!.winner ? t("result.decision") : t("result.draw")}
               </p>
@@ -302,6 +302,7 @@ export function Arena({
           ) : null}
         </div>
       </div>
+      {status === "active" ? <FinalTurns turn={turn} toMove={toMove} a={a} b={b} board={board} /> : null}
       {children ? <div className="border-t-[3px] border-ink">{children}</div> : null}
     </section>
   );
@@ -316,6 +317,33 @@ function VoiceBubble({ side, name, text }: { side: Side; name: string; text: str
       className={`a-voice absolute top-8 z-20 max-w-[70%] rounded-2xl border-2 border-ink bg-card px-3 py-1.5 text-xs font-bold shadow-[3px_3px_0_#000] sm:text-sm ${side === "a" ? "left-1 rounded-tl-none" : "right-1 rounded-tr-none"}`}
     >
       &ldquo;{text}&rdquo;
+    </p>
+  );
+}
+
+/**
+ * The last few turns: say plainly that no knockout means a decision on health,
+ * who is ahead, and how many turns the viewer has left to change it.
+ */
+export function FinalTurns({ turn, toMove, a, b, board }: { turn: number; toMove: Side; a: ArenaFighter; b: ArenaFighter; board: Board }) {
+  const t = useT();
+  const left = RULES.maxTurns - turn + 1; // turns still to play, this one included
+  if (left > 4 || left < 1) return null;
+  const me: Side | null = a.isYou ? "a" : b.isYou ? "b" : null;
+  const share = (s: Side) => board[s].hp / board[s].maxHp;
+  let line: string;
+  if (me) {
+    const mine = turnsLeftFor(turn, toMove, me);
+    const them: Side = me === "a" ? "b" : "a";
+    const gap = board[me].hp - board[them].hp;
+    const lead = Math.abs(share(me) - share(them)) < 1e-9 ? t("final.level") : share(me) > share(them) ? t("final.up", { n: Math.abs(gap) }) : t("final.down", { n: Math.abs(gap) });
+    line = mine === 0 ? t("final.noneLeft", { lead }) : t(mine === 1 ? "final.yoursOne" : "final.yours", { n: mine, lead });
+  } else {
+    line = t("final.watch", { n: left });
+  }
+  return (
+    <p role="status" className="border-t-[3px] border-ink bg-volt-soft px-3 py-2 text-sm font-bold">
+      {line}
     </p>
   );
 }

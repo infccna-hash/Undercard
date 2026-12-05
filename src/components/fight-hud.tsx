@@ -9,7 +9,17 @@ import type { Fight, FightRound, Profile } from "@/lib/types";
 
 /* Fight screen pieces: the HUD, the last exchange, and the result banner. */
 
-export function Result({ fight, a, b, viewerId }: { fight: Fight; a: Profile; b: Profile; viewerId: string }) {
+/** Why a fight that went the distance ended the way it did, or null. */
+export function decisionWhy(fight: Fight, a: Profile, b: Profile, t: (k: "result.decisionWhy" | "result.drawWhy", v: Record<string, string | number>) => string): string | null {
+  if (fight.status !== "finished" || (fight.end_reason ?? "decision") !== "decision") return null;
+  if (fight.a_hp == null || fight.b_hp == null) return null;
+  const n = RULES.maxTurns / 2;
+  const hp = (v: number, max: number | null) => (max && max !== 140 ? `${v}/${max}` : `${v}`);
+  const ah = hp(fight.a_hp, fight.a_max_hp), bh = hp(fight.b_hp, fight.b_max_hp);
+  return fight.winner_id ? t("result.decisionWhy", { n, a: name(a), ah, b: name(b), bh }) : t("result.drawWhy", { n, ah });
+}
+
+export function Result({ fight, a, b, viewerId, why }: { fight: Fight; a: Profile; b: Profile; viewerId: string; why?: string | null }) {
   const winner = fight.winner_id === a.id ? a : fight.winner_id === b.id ? b : null;
   const banner = {
     knockout: "K.O.!",
@@ -29,6 +39,7 @@ export function Result({ fight, a, b, viewerId }: { fight: Fight; a: Profile; b:
       >
         {banner}
       </p>
+      {why ? <p className="mt-3 max-w-xl text-base font-bold">{why}</p> : null}
       <div className="mt-6 flex flex-wrap items-center gap-4">
         {winner ? (
           <>

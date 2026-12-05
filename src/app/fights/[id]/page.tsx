@@ -8,7 +8,7 @@ import { fightLabels, fightStory } from "@/lib/game/story";
 import { FightCrowd } from "@/components/fight-crowd";
 import { AFTER_BELL_MINUTES, crowdTotals } from "@/lib/game/crowd";
 import { MoveToken } from "@/components/game-ui";
-import { Result } from "@/components/fight-hud";
+import { Result, decisionWhy } from "@/components/fight-hud";
 import { RingGuide } from "@/components/ring-guide";
 import { Arena } from "@/components/arena/arena";
 import { stepsFromRows } from "@/lib/game/steps";
@@ -300,7 +300,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             </ActionForm>
           ) : null}
 
-          {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} /> : null}
+          {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} why={decisionWhy(fight, a, b, t)} /> : null}
           {drop ? (
             <RackDropPanel drop={drop} fighter={name(b)} holder={rackHolder ? { handle: rackHolder.handle, label: name(rackHolder) } : null} t={t} />
           ) : null}
