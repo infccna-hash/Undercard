@@ -7,6 +7,7 @@
  */
 import {
   isStyle,
+  isGear,
   ACTIONS,
   ACTION_INFO,
   NAMED_COMBOS,
@@ -15,6 +16,7 @@ import {
   WEEKLY_RULES,
   type Action,
   type Edge,
+  type Gear,
   type RuleKey,
   type Side,
   type Skill,
@@ -99,9 +101,26 @@ export function isSkill(v: unknown): v is Skill {
   return typeof v === "string" && (SKILLS as readonly string[]).includes(v);
 }
 
-/** Cleans a stored loadout: known skills only, no repeats, at most two. */
-export function loadout(skills: readonly string[] | null | undefined): Skill[] {
-  return [...new Set((skills ?? []).filter(isSkill))].slice(0, MAX_EQUIPPED);
+/** Anything that fills a loadout slot: a skill, or a piece of gear. */
+export type Equip = Skill | Gear;
+export const isEquip = (v: unknown): v is Equip => isSkill(v) || isGear(v);
+
+export const GEAR_INFO: Record<Gear, { label: string; blurb: string }> = {
+  knife: { label: "Knife", blurb: "Unlocks Stab: a short cut up close that bleeds 2 a turn for three turns. Covering up stops it." },
+  stick: { label: "Stick", blurb: "Unlocks Swing: 9 from exactly two squares, once a turn, and it leaves you open." },
+  sand_pocket: { label: "Pocket of sand", blurb: "Unlocks Sand: once a fight, through any guard, their next turn has one action." },
+};
+
+/** Label and blurb for whatever sits in a slot. */
+export const EQUIP_INFO: Record<Equip, { label: string; blurb: string }> = { ...SKILL_INFO, ...GEAR_INFO };
+
+/**
+ * Cleans a stored loadout: known skills and gear only, no repeats, at most two.
+ * One filter before the slice, so gear and skills compete for the same two slots
+ * in the order the player put them.
+ */
+export function loadout(skills: readonly string[] | null | undefined): Equip[] {
+  return [...new Set((skills ?? []).filter(isEquip))].slice(0, MAX_EQUIPPED);
 }
 
 /** A fighter's skills plus the fight's weekly rule, ready for the ring. */

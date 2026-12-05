@@ -5,7 +5,7 @@ import { dramaFor, type Drama } from "@/lib/game/drama";
 import { RingFighter, poseFor } from "./ring-fighter";
 import { FighterAvatar, MoveToken, RankBadge } from "@/components/game-ui";
 import { HealthBar, StaminaBar } from "@/components/health-bar";
-import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, SKILL_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
+import { NAMED_COMBOS, RING, RULES, fillNarration, loadout, onRopes, EQUIP_INFO, type Action, type BeatTag, type Board, type Fighter, type Side } from "@/lib/game/engine";
 import { sfx, type Sfx } from "@/lib/audio/sound";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict";
@@ -438,8 +438,8 @@ function HudSide({ f, side, state, hit, frameKey, active }: { f: ArenaFighter; s
             {active ? <span className="game rounded border-[1.5px] border-ink bg-ink px-1 text-[0.55rem] text-volt">{t("arena.toMove")}</span> : null}
             <span className="hidden sm:inline"><RankBadge respect={f.respect} size="sm" /></span>
             {loadout(f.skills).map((sk) => (
-              <span key={sk} title={SKILL_INFO[sk].blurb} className="hidden rounded border-[1.5px] border-ink bg-bruise-soft px-1 text-[0.6rem] font-bold md:inline">
-                {SKILL_INFO[sk].label}
+              <span key={sk} title={EQUIP_INFO[sk].blurb} className="hidden rounded border-[1.5px] border-ink bg-bruise-soft px-1 text-[0.6rem] font-bold md:inline">
+                {EQUIP_INFO[sk].label}
               </span>
             ))}
           </div>

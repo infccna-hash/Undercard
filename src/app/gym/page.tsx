@@ -4,7 +4,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FighterAvatar, RankBadge } from "@/components/game-ui";
 import { sparHouse } from "@/app/actions/daily";
 import { requireFighter } from "@/lib/auth";
-import { SKILL_INFO, loadout } from "@/lib/game/engine";
+import { SKILL_INFO, isSkill, loadout } from "@/lib/game/engine";
 import { ownedSkills } from "@/lib/game/skills";
 import { name } from "@/lib/format";
 import type { Chapter, Fight, Profile } from "@/lib/types";
@@ -133,7 +133,7 @@ export default async function Gym() {
               </div>
               <div className="flex flex-1 flex-col gap-3 p-3">
                 <p className="flex-1 text-sm font-medium">{h.house_tell}</p>
-                {loadout(h.equipped_skills).map((sk) => (
+                {loadout(h.equipped_skills).filter(isSkill).map((sk) => (
                   <p key={sk} className="rounded-lg border-2 border-dashed border-bruise/60 bg-bruise-soft px-2 py-1.5 text-xs font-bold">
                     Teaches {SKILL_INFO[sk].label}: <span className="font-medium">{SKILL_INFO[sk].blurb}</span>
                     {learned.has(sk) ? <span className="ml-1 text-win">Learned</span> : null}

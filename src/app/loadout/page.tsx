@@ -5,8 +5,8 @@ import { FighterAvatar } from "@/components/game-ui";
 import { OfferForm, type Option } from "@/components/street-ui";
 import { equip } from "@/app/actions/street";
 import { requireFighter } from "@/lib/auth";
-import { MAX_EQUIPPED, SKILLS, SKILL_INFO, loadout } from "@/lib/game/engine";
-import { coolingDown, ownedSkills } from "@/lib/game/skills";
+import { GEAR_INFO, MAX_EQUIPPED, SKILLS, SKILL_INFO, loadout } from "@/lib/game/engine";
+import { coolingDown, ownedGear, ownedSkills } from "@/lib/game/skills";
 import { myFiles } from "@/lib/game/intel";
 import { name, timeAgo } from "@/lib/format";
 import { profilesById } from "@/lib/queries";
@@ -15,13 +15,14 @@ export const metadata: Metadata = { title: "Loadout" };
 
 export default async function LoadoutPage() {
   const { supabase, profile: me } = await requireFighter();
-  const [owned, files, { data: houseData }] = await Promise.all([
+  const [owned, gear, files, { data: houseData }] = await Promise.all([
     ownedSkills(me.id),
+    ownedGear(me.id),
     myFiles(me.id),
     supabase.from("profiles").select("*").eq("is_house", true).eq("house_hidden", false),
   ]);
   const ownedMap = new Map(owned.map((s) => [s.skill, s]));
-  const equipped = new Set(loadout(me.equipped_skills));
+  const equipped = new Set<string>(loadout(me.equipped_skills));
   const houseByHandle = new Map((houseData ?? []).map((p) => [p.handle as string, p]));
   const people = await profilesById(supabase, [...owned.map((s) => s.taught_by ?? ""), ...files.map((f) => f.targetId)]);
 
@@ -82,9 +83,36 @@ export default async function LoadoutPage() {
             );
           })}
         </ul>
+        {gear.length ? (
+          <div>
+            <h2 className="panel">Weapons and dirty tricks</h2>
+            <p className="mb-4 max-w-2xl font-medium">Gear takes a slot like a skill does. Each piece unlocks one move.</p>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {gear.map((g) => (
+                <li key={g.gear}>
+                  <label className="card-game flex h-full cursor-pointer flex-col gap-2 p-4 has-[:checked]:bg-bruise-soft">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="game text-lg leading-tight">{GEAR_INFO[g.gear].label}</span>
+                      <input
+                        type="checkbox"
+                        name="skill"
+                        value={g.gear}
+                        defaultChecked={equipped.has(g.gear)}
+                        className="mt-1 size-5 accent-bruise"
+                        aria-label={`Carry the ${GEAR_INFO[g.gear].label.toLowerCase()}`}
+                      />
+                    </span>
+                    <span className="flex-1 text-sm font-medium">{GEAR_INFO[g.gear].blurb}</span>
+                    <span className="text-xs font-bold text-muted">Yours since {timeAgo(g.acquired_at)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pending="Saving…">Save loadout</SubmitButton>
-          <span className="text-sm font-medium text-muted">Pick up to {MAX_EQUIPPED}. It applies from your next fight.</span>
+          <span className="text-sm font-medium text-muted">Pick up to {MAX_EQUIPPED}, skills and gear together. It applies from your next fight.</span>
           <Link href="/gym" className="btn-link ml-auto">Go learn in The Basement</Link>
         </div>
       </ActionForm>

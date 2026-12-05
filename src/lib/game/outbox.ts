@@ -5,7 +5,7 @@ import { notify } from "@/lib/notify/notify";
 import { name } from "@/lib/format";
 import type { Fight, Profile } from "@/lib/types";
 import { awardScars } from "./scars";
-import { grantHouseSkill } from "./skills";
+import { grantHouseGear, grantHouseSkill } from "./skills";
 import { advanceCard } from "./cards";
 import { afterFight } from "./cult";
 import { settlePredictions } from "./predictions";
@@ -193,7 +193,10 @@ async function handle(ev: EventRow) {
       const pbIn = { ...pb, respect: Number(p.respect_b ?? pb.respect) };
 
       await awardScars(fight, winner, paIn, pbIn);
-      if (fight.mode === "house" && winner === "a") await grantHouseSkill(pa.id, pb);
+      if (fight.mode === "house" && winner === "a") {
+        await grantHouseSkill(pa.id, pb);
+        await grantHouseGear(pa.id, pb);
+      }
       if (fight.card_id) await advanceCard(fight, fight.winner_id);
       await afterFight(fight, winner, paIn, pbIn);
       const lastTurn = Math.max(1, fight.current_round);
