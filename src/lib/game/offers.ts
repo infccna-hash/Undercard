@@ -32,7 +32,8 @@ type Result = { ok: true; settled?: boolean } | { ok: false; error: string };
 
 export const PENDING_OFFER_LIMIT = 10;
 
-async function canGive(giverId: string, receiverId: string, s: Side): Promise<string | null> {
+/** Whether one fighter can hand this to another right now; null if they can. Shared with contracts. */
+export async function canGive(giverId: string, receiverId: string, s: Side): Promise<string | null> {
   if (s.kind === "intel") {
     if (!s.target) return "Pick whose file.";
     if (s.target === receiverId) return "You can't hand someone their own file.";
@@ -48,7 +49,8 @@ async function canGive(giverId: string, receiverId: string, s: Side): Promise<st
   return null;
 }
 
-async function deliver(giverId: string, receiverId: string, s: Side) {
+/** Hands a file or a lesson over. Shared with contracts. */
+export async function deliver(giverId: string, receiverId: string, s: Side) {
   return s.kind === "intel"
     ? shareIntel({ id: giverId }, receiverId, s.target!)
     : teachSkill(giverId, receiverId, s.skill!);

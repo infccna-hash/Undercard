@@ -41,7 +41,7 @@ export const DOOR_ALONE = "door:alone";
 export const roomMark = (key: RoomKey) => `room:${key}`;
 
 export type RoomKey =
-  | "fights" | "fighters" | "gym" | "puzzle" | "settings"
+  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell" | "locker" | "contracts"
   | "intel" | "loadout" | "lore" | "chapters"
   | "stable" | "racks" | "rankings" | "assignments";
 
@@ -70,6 +70,16 @@ export const ROOMS: Room[] = [
   { key: "fights", href: "/dashboard", label: "nav.fights", strip: true, opens: null },
   { key: "fighters", href: "/fighters", label: "nav.fighters", strip: true, opens: null },
   { key: "gym", href: "/gym", label: "nav.gym", strip: true, opens: null },
+  {
+    key: "floor", href: "/floor", label: "nav.floor", strip: true,
+    opens: (d) => d.fought, hint: "rooms.hint.fight",
+    ceremony: { group: "floor", title: "The Floor", line: "Every fight that isn't over yet. Yours, everyone else's to watch and call, and the ones somebody walked out of." },
+  },
+  {
+    key: "stairwell", href: "/stairwell", label: "nav.stairwell", strip: true,
+    opens: (d) => d.won, hint: "rooms.hint.win",
+    ceremony: { group: "stairwell", title: "The Stairwell", line: "Leave a mark. Put one of your turns on the wall, and see who'd have played it better." },
+  },
   { key: "puzzle", href: "/puzzle", label: "nav.puzzle", strip: true, opens: null },
   {
     key: "stable", href: "/stable", label: "nav.stable", strip: true,
@@ -95,6 +105,11 @@ export const ROOMS: Room[] = [
     ceremony: { group: "chapters", title: "Chapters", line: "Nobody lasts down here alone for long. A chapter is a crew with a leader and house rules. Find one, or start your own." },
   },
   {
+    key: "locker", href: "/locker", label: "nav.locker", strip: false,
+    opens: (d) => d.inChapter || d.realFights >= 3, hint: "rooms.hint.locker",
+    ceremony: { group: "locker", title: "The Locker Room", line: "They're talking about you. Your chapter has a room, members only, and it forgets after two weeks." },
+  },
+  {
     key: "loadout", href: "/loadout", label: "nav.loadout", strip: false,
     opens: (d) => d.skilled, hint: "rooms.hint.skill",
     ceremony: { group: "loadout", title: "Loadout", line: "Someone taught you something. Two edges at a time. Choose." },
@@ -106,6 +121,11 @@ export const ROOMS: Room[] = [
   {
     key: "assignments", href: "/assignments", label: "nav.assignment", strip: false,
     opens: (d) => d.realFights >= 3, hint: "rooms.hint.real3", ceremony: THE_REST,
+  },
+  {
+    key: "contracts", href: "/contracts", label: "nav.contracts", strip: false,
+    opens: (d) => d.realFights >= 5, hint: "rooms.hint.real5",
+    ceremony: { group: "contracts", title: "Contracts", line: "People pay for good work down here. Hire a sparring partner, or get hired. Never for a result." },
   },
   { key: "settings", href: "/settings", label: "nav.settings", strip: false, opens: null },
 ];
