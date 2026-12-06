@@ -5,7 +5,7 @@ import { profilesById } from "@/lib/queries";
 import { FighterAvatar } from "@/components/game-ui";
 import { ChronicleList } from "@/components/cult-ui";
 import { name, timeAgo } from "@/lib/format";
-import { markableFights, type Mark, type MarkAnswer } from "@/lib/game/stairwell";
+import { answersFor, markableFights, type Mark } from "@/lib/game/stairwell";
 import { CAPTIONS, FADE_DAYS, GRADE_LABEL, CARVE_AT } from "@/lib/game/stairwell-rules";
 import type { ChronicleEntry } from "@/lib/types";
 
@@ -36,8 +36,7 @@ export default async function Stairwell({ searchParams }: { searchParams: Promis
   const pinned = new Set(carved.map((m) => m.id));
   const marks = [...carved, ...((markRows ?? []) as Mark[]).filter((m) => !pinned.has(m.id))];
   const ids = marks.map((m) => m.id);
-  const { data: answerRows } = ids.length ? await supabase.from("mark_answers").select("*").in("mark_id", ids) : { data: [] };
-  const answers = (answerRows ?? []) as MarkAnswer[];
+  const answers = await answersFor(ids, me, new Map(marks.map((m) => [m.id, m.author_id])));
   const chronicle = (chronRows ?? []) as ChronicleEntry[];
   const people = await profilesById(supabase, [
     ...marks.flatMap((m) => [m.author_id, m.setup.opponent_id]),

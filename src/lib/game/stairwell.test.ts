@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import { playOutAs } from "@/test/ring-helpers";
 import * as svc from "@/lib/game/fight-service";
-import { answerMark, myTurns, postMark, type Mark } from "@/lib/game/stairwell";
+import { answerMark, answersFor, myTurns, postMark, type Mark } from "@/lib/game/stairwell";
 import { CARVE_AT, gradePlan, isFaded, turnSnapshots, type RoundBeat } from "@/lib/game/stairwell-rules";
 import { fightEdges } from "@/lib/game/board";
 import { playTurn } from "@/lib/game/ring";
@@ -113,6 +113,25 @@ describe("marks", () => {
     const [row] = await h.sql<Mark>(`select * from marks where id = $1`, [mark.id]);
     expect(res.error !== null || row.carved_at === null).toBe(true);
     expect(row.carved_at).toBeNull();
+  });
+
+  it("other fighters' answers stay hidden until you answer, in the database too", async () => {
+    const { me, mark } = await marked("hider");
+    const vet = (await makeFighter(h, "early_vet", { wins: 2, losses: 1 })) as Profile;
+    const late = (await makeFighter(h, "late_vet", { wins: 2, losses: 1 })) as Profile;
+    expect((await answerMark(vet, mark.id, mark.played)).ok).toBe(true);
+    const read = async (uid: string) => (await h.as(uid).from("mark_answers").select("fighter_id, plan").eq("mark_id", mark.id)).data ?? [];
+    expect(await read(late.id)).toHaveLength(0);
+    expect(await read(me.id)).toHaveLength(1);
+    expect(await read(vet.id)).toHaveLength(1);
+    const authors = new Map([[mark.id, mark.author_id]]);
+    const before = await answersFor([mark.id], late, authors);
+    expect(before).toHaveLength(1);
+    expect(before[0].plan).toEqual([]);
+    expect(before[0].grade).toBeTruthy();
+    expect((await answerMark(late, mark.id, mark.played)).ok).toBe(true);
+    expect(await read(late.id)).toHaveLength(2);
+    expect((await answersFor([mark.id], late, authors)).every((a) => a.plan.length > 0)).toBe(true);
   });
 });
 

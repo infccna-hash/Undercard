@@ -121,3 +121,17 @@ export async function markableFights(userId: string, limit = 8) {
     .limit(limit * 2);
   return ((data ?? []) as Fight[]).filter((f) => !f.simultaneous && !(f.mode === "ghost" && f.opponent_id === userId)).slice(0, limit);
 }
+
+/**
+ * Every answer to these marks, as a viewer may see them: who answered and how
+ * they were graded, always; the plan itself only on marks the viewer wrote or
+ * has answered. Players can't read other answers from the database directly.
+ */
+export async function answersFor(markIds: string[], viewer: { id: string }, authors: Map<string, string>): Promise<MarkAnswer[]> {
+  if (!markIds.length) return [];
+  const { data } = await createAdminClient().from("mark_answers").select("*").in("mark_id", markIds).order("created_at", { ascending: true });
+  const rows = (data ?? []) as MarkAnswer[];
+  const open = new Set(markIds.filter((id) => authors.get(id) === viewer.id));
+  for (const r of rows) if (r.fighter_id === viewer.id) open.add(r.mark_id);
+  return rows.map((r) => (open.has(r.mark_id) ? r : { ...r, plan: [] }));
+}
