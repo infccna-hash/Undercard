@@ -24,6 +24,7 @@ describe("rooms", () => {
   });
 
   it("each room opens on its own deed", () => {
+    expect(keys({ ...fresh, fought: true })).toContain("floor");
     expect(keys({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["lore", "chapters"]));
     expect(keys({ ...fresh, won: true })).not.toContain("intel");
     expect(keys({ ...fresh, metSomeone: true })).toContain("intel");
@@ -53,10 +54,12 @@ describe("ceremonies", () => {
   it("a room is announced once, then marked", () => {
     const d = { ...fresh, fought: true, won: true };
     const first = nextCeremony(d, []);
-    expect(first?.rooms).toEqual(["lore"]);
-    const second = nextCeremony(d, [roomMark("lore")]);
-    expect(second?.rooms).toEqual(["chapters"]);
-    expect(nextCeremony(d, [roomMark("lore"), roomMark("chapters")])).toBeNull();
+    expect(first?.rooms).toEqual(["floor"]);
+    const second = nextCeremony(d, [roomMark("floor")]);
+    expect(second?.rooms).toEqual(["lore"]);
+    const third = nextCeremony(d, [roomMark("floor"), roomMark("lore")]);
+    expect(third?.rooms).toEqual(["chapters"]);
+    expect(nextCeremony(d, [roomMark("floor"), roomMark("lore"), roomMark("chapters")])).toBeNull();
   });
 
   it("rooms that open together are announced together", () => {

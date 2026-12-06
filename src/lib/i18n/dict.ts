@@ -11,6 +11,7 @@ export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (L
 export const dirOf = (l: Locale) => (l === "ar" ? "rtl" : "ltr");
 
 const en = {
+  "nav.floor": "Floor", "rooms.hint.fight": "Opens after your first fight",
   "rooms.hint.win": "Opens when you win a fight", "rooms.hint.met": "Opens after you fight a real fighter or a ghost",
   "rooms.hint.skill": "Opens when you learn a skill", "rooms.hint.real3": "Opens after 3 real fights",
   // nav
@@ -329,6 +330,7 @@ export type Key = keyof typeof en;
 type Dict = Record<Key, string>;
 
 const fr: Dict = {
+  "nav.floor": "Le Parquet", "rooms.hint.fight": "S'ouvre après ton premier combat",
   "rooms.hint.win": "S'ouvre quand tu gagnes un combat", "rooms.hint.met": "S'ouvre après un combat contre un vrai combattant ou un fantôme",
   "rooms.hint.skill": "S'ouvre quand tu apprends une compétence", "rooms.hint.real3": "S'ouvre après 3 vrais combats",
   "nav.fighters": "Combattants", "nav.fights": "Combats", "nav.gym": "Le Sous-sol", "nav.intel": "Renseignements", "nav.lore": "Légende",
@@ -633,6 +635,7 @@ const fr: Dict = {
 };
 
 const ar: Dict = {
+  "nav.floor": "الحلبة", "rooms.hint.fight": "يُفتح بعد نزالك الأول",
   "rooms.hint.win": "يُفتح عندما تفوز بنزال", "rooms.hint.met": "يُفتح بعد نزال ضد مقاتل حقيقي أو شبح",
   "rooms.hint.skill": "يُفتح عندما تتعلم مهارة", "rooms.hint.real3": "يُفتح بعد 3 نزالات حقيقية",
   "nav.fighters": "المقاتلون", "nav.fights": "النزالات", "nav.gym": "القبو", "nav.intel": "المعلومات", "nav.lore": "الحكاية",
