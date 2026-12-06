@@ -22,12 +22,25 @@ export function isHouseStyle(s: unknown): s is HouseStyle {
 
 /**
  * How each house fighter thinks, one brain per star. Depth is what a star
- * means and is never a tuning knob: one star is the fighter as they have
- * always been (Counterpunch, Old Timer and the Keeper already look three
- * turns ahead), two and three stars look three turns ahead. Wobble and habit
- * are tuned per rung so the whole ladder climbs: scripts/basement-gate.mts
- * measures every rung against BASELINE and fails a rung outside its band
+ * means and is never a tuning knob: one star keeps each fighter's old depth
+ * (Counterpunch, Old Timer and the Keeper look three turns ahead, the rest
+ * one), two and three stars look three turns ahead. Wobble and habit are tuned
+ * per rung so the whole ladder climbs: scripts/basement-gate.mts measures
+ * every rung against BASELINE and fails a rung outside its band
  * (houseBandOf), or clearly weaker than the rung below it.
+ *
+ * One star is NOT the fighter as before: its wobble and habit changed too.
+ * Before 6 Dec 2026 (wobble, habit) were: Coin Flip 30; Wall 8, block 14;
+ * Haymaker 6, heavy 16 advance 3; Liar 6, feint 9 retreat 5; Clinch King 5,
+ * grapple 10 shove 6 advance 3; Mirror Man 3; Counterpunch 7, block 4;
+ * Old Timer 3; Keeper 0.5. Every house fight without a tier is a one-star
+ * fight (opponents.ts), so this reaches more than the Basement page: the
+ * welcome fight against the Wall, the dashboard's nightly fight against the
+ * next house fighter you haven't beaten, Spar on a house fighter's profile,
+ * Run it back after any house fight (always one star, whatever the star of
+ * the fight before), and the Keeper in the Hour (the Hour page starts him at
+ * one star, outside the campaign). The Keeper in the Hour is the biggest
+ * change: wobble 0.5 -> 15.
  *
  * First tuned 6 Dec 2026 on tuning seeds, 40 fights a three-turn rung and
  * 300 a one-turn rung (three-turn fights cost ~2-6 s each): a first pass for
