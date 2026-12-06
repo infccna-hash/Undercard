@@ -6,7 +6,11 @@ import { FightRow } from "@/components/fight-row";
 import { FighterAvatar } from "@/components/game-ui";
 import { HealthBar } from "@/components/health-bar";
 import { name, timeAgo } from "@/lib/format";
-import { isWalkout, ringsideOrder, walkerOf } from "@/lib/game/floor";
+import { BUSINESS_DAYS, CLOSER_DEFICIT, cornerBoard, deficitOf, isWalkout, ringsideOrder, walkerOf } from "@/lib/game/floor";
+import { businessFor } from "@/lib/game/business";
+import { boardOf } from "@/lib/game/board";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { finishIt } from "@/app/actions/floor";
 import type { Fight, Profile } from "@/lib/types";
 
 export const metadata: Metadata = { title: "The Floor" };
@@ -18,7 +22,7 @@ export const metadata: Metadata = { title: "The Floor" };
  */
 export default async function Floor() {
   const { supabase, profile: me } = await requireFighter();
-  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const weekAgo = new Date(Date.now() - BUSINESS_DAYS * 86_400_000).toISOString();
 
   const mineAll = (await fightsFor(supabase, me.id)).filter((f) => !(f.mode === "ghost" && f.opponent_id === me.id));
   const [locked, { data: liveData }, { data: walkData }] = await Promise.all([
@@ -50,9 +54,13 @@ export default async function Floor() {
   const ringside = ringsideOrder(((liveData ?? []) as Fight[]).filter((f) => f.challenger_id !== me.id && f.opponent_id !== me.id));
   const walkouts = ((walkData ?? []) as Fight[]).filter(isWalkout);
 
+  const business = await businessFor(walkouts.map((f) => f.id), me.id);
   const people = await profilesById(
     supabase,
-    [...mineAll, ...ringside, ...walkouts].flatMap((f) => [f.challenger_id, f.opponent_id]),
+    [
+      ...[...mineAll, ...ringside, ...walkouts].flatMap((f) => [f.challenger_id, f.opponent_id]),
+      ...[...business.values()].flatMap((b) => b.winners),
+    ],
   );
 
   return (
@@ -102,29 +110,73 @@ export default async function Floor() {
         )}
       </Section>
 
-      <Section id="floor-walked" title="Walked out this week" count={walkouts.length}>
+      <Section id="floor-walked" title="Unfinished business" count={walkouts.length}>
+        <p className="mb-3 max-w-2xl text-sm font-medium text-muted">
+          Somebody walked out of these real fights. Step into their corner and finish it against the winner&apos;s ghost, from the turn they left.
+          The result already stands; win from {CLOSER_DEFICIT} or more health down and you earn the Closer scar.
+        </p>
         {walkouts.length ? (
-          <ul className="space-y-2">
-            {walkouts.map((f) => {
-              const walker = people.get(walkerOf(f) ?? "");
-              return (
-                <li key={f.id}>
-                  <Link href={`/r/${f.id}`} className="card-game flex flex-wrap items-center gap-x-3 gap-y-1 p-3 hover:bg-volt-soft">
-                    <FighterAvatar handle={walker?.handle ?? "?"} face={walker?.avatar_style} size={30} />
-                    <span className="min-w-0 flex-1 font-medium">
-                      <span className="font-bold">{name(walker)}</span> walked out on {name(people.get(f.winner_id ?? ""))} on turn {f.current_round}.
-                    </span>
-                    <span className="text-xs font-bold text-muted">{f.finished_at ? timeAgo(f.finished_at) : ""}</span>
-                  </Link>
-                </li>
-              );
-            })}
+          <ul className="space-y-3">
+            {walkouts.map((f) => (
+              <WalkoutCard key={f.id} fight={f} people={people} viewerId={me.id} run={business.get(f.id)!} />
+            ))}
           </ul>
         ) : (
           <Empty>Nobody walked out this week.</Empty>
         )}
       </Section>
     </div>
+  );
+}
+
+function WalkoutCard({
+  fight: f,
+  people,
+  viewerId,
+  run,
+}: {
+  fight: Fight;
+  people: Map<string, Profile>;
+  viewerId: string;
+  run: { winners: string[]; mine: { practice_fight_id: string; finished_at: string | null; won: boolean | null } | null; tries: number };
+}) {
+  const walkerId = walkerOf(f) ?? "";
+  const walker = people.get(walkerId);
+  const winner = people.get(f.winner_id ?? "");
+  const board = cornerBoard(boardOf(f), f.winner_id === f.challenger_id ? "b" : "a");
+  const behind = deficitOf(board);
+  const going = run.mine && run.mine.finished_at === null ? run.mine : null;
+  return (
+    <li className="card-game space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <FighterAvatar handle={walker?.handle ?? "?"} face={walker?.avatar_style} size={34} />
+        <p className="min-w-0 flex-1 font-medium">
+          <span className="font-bold">{name(walker)}</span> walked out on <span className="font-bold">{name(winner)}</span> on turn {f.current_round},{" "}
+          {behind > 0 ? `${behind} health down.` : behind < 0 ? `${-behind} health ahead.` : "dead level."}
+        </p>
+        <span className="text-xs font-bold text-muted">{f.finished_at ? timeAgo(f.finished_at) : ""}</span>
+      </div>
+      {run.winners.length ? (
+        <p className="text-sm font-medium">
+          Finished by {run.winners.map((id) => name(people.get(id))).join(", ")}.
+        </p>
+      ) : run.tries ? (
+        <p className="text-sm font-medium text-muted">{run.tries} {run.tries === 1 ? "try" : "tries"}, nobody has finished it yet.</p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {going ? (
+          <Link href={`/fights/${going.practice_fight_id}`} className="btn px-4 py-2 text-sm">Back to it</Link>
+        ) : f.winner_id !== viewerId ? (
+          <ActionForm action={finishIt}>
+            <input type="hidden" name="fight_id" value={f.id} />
+            <SubmitButton pending="Stepping in…" className="px-4 py-2 text-sm">{walkerId === viewerId ? "Finish your own fight" : "Finish it"}</SubmitButton>
+          </ActionForm>
+        ) : (
+          <span className="text-sm font-medium text-muted">You won this one. Someone else has to finish it.</span>
+        )}
+        <Link href={`/r/${f.id}`} className="btn-link text-sm text-ink">Replay</Link>
+      </div>
+    </li>
   );
 }
 

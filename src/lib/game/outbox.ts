@@ -201,6 +201,8 @@ async function handle(ev: EventRow) {
       await afterGrudgeFight(fight);
       await scoreWarFight(fight);
       await checkMentee(fight);
+      // A run at a walkout (Unfinished Business). Loaded late: business.ts imports fight-service, which imports this file.
+      if (fight.mode === "ghost") await (await import("./business")).afterBusinessRun(fight);
       await notifyResult(fight, pa, pb, winner);
       return;
     }

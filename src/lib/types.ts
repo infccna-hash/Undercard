@@ -50,7 +50,8 @@ export type ScarKind =
   | "sponsor"
   | "vouched_for"
   | "grudge_settled"
-  | "war_hero";
+  | "war_hero"
+  | "closer";
 
 export interface Scar {
   user_id: string;
@@ -187,7 +188,7 @@ export interface ChronicleEntry {
   key: string;
   kind:
     | "comeback" | "giant_slayer" | "named_finish" | "first_name" | "house_cleaner" | "card_champion"
-    | "keeper" | "hall" | "legend" | "season" | "grudge" | "war" | "mentor";
+    | "keeper" | "hall" | "legend" | "season" | "grudge" | "war" | "mentor" | "closer";
   subject_id: string;
   other_id: string | null;
   chapter_id: string | null;
