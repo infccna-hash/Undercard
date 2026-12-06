@@ -122,6 +122,7 @@ const KIND_STYLE: Record<ChronicleEntry["kind"], { label: string; bg: string; fg
   grudge: { label: "Grudge", bg: "#ff3341", fg: "#fff" },
   war: { label: "War", bg: "#000", fg: "#fff" },
   mentor: { label: "Vouched", bg: "#12a150", fg: "#fff" },
+  closer: { label: "Closer", bg: "#ff3341", fg: "#fff" },
 };
 
 export function ChronicleList({ entries, people, now = Date.now() }: { entries: ChronicleEntry[]; people: Map<string, Profile>; now?: number }) {

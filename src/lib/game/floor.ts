@@ -3,6 +3,7 @@
  * page and its tests.
  */
 import type { Fight } from "@/lib/types";
+import { RING, type Board, type Fighter, type Side } from "./ring";
 
 type Bars = Pick<Fight, "a_hp" | "a_max_hp" | "b_hp" | "b_max_hp">;
 
@@ -35,4 +36,37 @@ export function isWalkout(f: Pick<Fight, "status" | "end_reason" | "mode">) {
 export function walkerOf(f: Pick<Fight, "winner_id" | "challenger_id" | "opponent_id">) {
   if (!f.winner_id) return null;
   return f.winner_id === f.challenger_id ? f.opponent_id : f.challenger_id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Unfinished Business: a walkout's board, handed to whoever steps in. */
+/* ------------------------------------------------------------------ */
+
+
+/** How long a walkout stays open to be finished. */
+export const BUSINESS_DAYS = 7;
+/** A win from this many health behind (or more) is a comeback worth the Closer scar. */
+export const CLOSER_DEFICIT = 15;
+/** The first this-many winners of a walkout are named on the Floor. */
+export const BUSINESS_CREDITS = 3;
+
+/**
+ * The walker's board, turned so the walker's corner is side a (the side a
+ * practice fight's player always takes). A swap also mirrors the squares, so
+ * the player still starts on the left. Armed traps are dropped: they were the
+ * old fighters' secrets, and the new fight has none on file.
+ */
+export function cornerBoard<B extends Board>(board: B, walker: Side): B {
+  const clean = (f: Fighter, mirror: boolean): Fighter => ({
+    ...f,
+    pos: mirror ? RING.squares - 1 - f.pos : f.pos,
+    trap: false,
+  });
+  if (walker === "a") return { ...board, a: clean(board.a, false), b: clean(board.b, false) };
+  return { ...board, a: clean(board.b, true), b: clean(board.a, true), toMove: board.toMove === "a" ? "b" : "a" };
+}
+
+/** How far behind the walker's corner was when they left: opponent health minus theirs (negative when ahead). */
+export function deficitOf(board: Pick<Board, "a" | "b">) {
+  return board.b.hp - board.a.hp;
 }
