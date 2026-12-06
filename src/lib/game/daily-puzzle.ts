@@ -62,7 +62,8 @@ const fix = (b: Board): Board => ({ ...b, a: normalizeFighter(b.a), b: normalize
 
 /** Play a turn of today's puzzle. Right first turn: the other fighter answers. Knockout on the second: solved. */
 export async function playPuzzle(me: Profile, plan: unknown, day = today()): Promise<PuzzleResult> {
-  if (!isPlan(plan) || plan.length > 3) return { ok: false, error: "Pick your actions first." };
+  // isPlan allows up to four actions: two, plus a surge and the extra one it buys.
+  if (!isPlan(plan)) return { ok: false, error: "Pick your actions first." };
   const puzzle = await getPuzzle(day);
   if (!puzzle) return { ok: false, error: "There's no puzzle today. Come back tomorrow." };
   const row = await solveRow(me.id, day);

@@ -125,26 +125,29 @@ describe("the daily puzzle", () => {
 
   it("solve it in two turns for a streak; a wrong turn resets and counts a try", async () => {
     const me = await makeFighter(h, "puzzler");
-    const day = today();
+    // A fixed day, so the same puzzle every run. On this day the first knockout
+    // the engine lists for the second turn is a surge plan (four actions).
+    const day = "2026-12-06";
     const p = (await getPuzzle(day))!;
     // A wrong first turn: one that doesn't force it.
     const { turnResults } = await import("@/lib/game/ring");
     const wrong = turnResults(p.board).find((k) => !forcesWin(p.board, k.plan))!.plan;
-    expect((await playPuzzle(me, wrong)).ok).toBe(false);
-    expect((await solveRow(me.id))?.attempts).toBe(1);
+    expect((await playPuzzle(me, wrong, day)).ok).toBe(false);
+    expect((await solveRow(me.id, day))?.attempts).toBe(1);
 
-    const first = await playPuzzle(me, p.solution);
+    const first = await playPuzzle(me, p.solution, day);
     expect(first).toMatchObject({ ok: true, stage: "replied" });
-    const row = (await solveRow(me.id))!;
+    const row = (await solveRow(me.id, day))!;
     // Now find the knockout from where their reply left us.
     const ko = turnResults(row.progress!.board).find((k) => {
       const t = playTurn(row.progress!.board, k.plan);
       return t.outcome.over && t.outcome.winner === p.side;
     })!.plan;
-    expect(await playPuzzle(me, ko)).toEqual({ ok: true, stage: "solved" });
-    expect((await solveRow(me.id))?.solved_at).toBeTruthy();
-    expect(await streakOf(me.id)).toBe(1);
-    expect((await playPuzzle(me, ko)).ok).toBe(false); // once a day
+    expect(ko).toContain("surge");
+    expect(await playPuzzle(me, ko, day)).toEqual({ ok: true, stage: "solved" });
+    expect((await solveRow(me.id, day))?.solved_at).toBeTruthy();
+    expect(await streakOf(me.id, new Date(`${day}T12:00:00Z`))).toBe(1);
+    expect((await playPuzzle(me, ko, day)).ok).toBe(false); // once a day
   }, 30_000);
 
   it("streaks count back from today (or yesterday) over solved days only", async () => {
