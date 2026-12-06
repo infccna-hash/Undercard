@@ -35,6 +35,7 @@ import { useT } from "@/lib/i18n/client";
 import { narrateIn } from "@/lib/i18n/narrate";
 import type { Key } from "@/lib/i18n/dict";
 import { coachTip } from "@/lib/game/coach";
+import { threatText } from "@/lib/game/explain-text";
 
 type T = ReturnType<typeof useT>;
 const whyKey = (w: Why) => `why.${w}` as Key;
@@ -127,11 +128,11 @@ function TurnPlanner({
   const threat = useMemo(() => {
     if (!plan.length || cur[other].hp <= 0) return null;
     const after = playTurn(board, plan, edgesMe, edgesThem).after;
-    let best = { dmg: 0, plan: [] as Action[] };
+    let best = { dmg: 0, plan: [] as Action[], steps: [] as Step[] };
     for (const p of legalPlans(after, edgesThem, edgesMe)) {
       const t = playTurn(after, p, edgesThem, edgesMe);
       const dmg = t.steps.reduce((s, x) => s + x.damage, 0);
-      if (dmg > best.dmg) best = { dmg, plan: p };
+      if (dmg > best.dmg) best = { dmg, plan: p, steps: t.steps };
     }
     return best;
   }, [board, plan, edgesMe, edgesThem, cur, other]);
@@ -246,6 +247,7 @@ function TurnPlanner({
               {threat.dmg
                 ? t("plan.threat", { name: them.name, n: threat.dmg, plan: threat.plan.map((x) => label(t, x).toLowerCase()).join(" + ") })
                 : t("plan.noThreat", { name: them.name })}
+              {threat.dmg && threatText(t, threat.steps, threat.plan) ? <span className="block font-semibold">{threatText(t, threat.steps, threat.plan)}</span> : null}
             </p>
           ) : null}
           {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{state.error}</p> : null}

@@ -70,6 +70,8 @@ const en = {
   "bit.leavesOpen": "leaves you open", "bit.tied": "they can't step back next turn", "bit.drained": "they lose 2 stamina",
   "plan.pick": "Pick an action. Faded fighters in the ring show where you'll both end up.",
   "plan.threat": "Then the most {name} can hit you for is {n} ({plan}).", "plan.noThreat": "Then {name} can't hit you next turn.",
+  "hit.base": "{action} {n}", "hit.baseOnly": "{action}", "hit.guarded": "into a guard {n}", "hit.guardedOnly": "into a guard", "hit.ropes": "ropes +{n}", "hit.open": "open +{n}", "hit.flow": "second hit +{n}", "hit.combo": "combo +{n}", "hit.finisher": "finisher +{n}", "hit.counter": "counter",
+  "threat.because": "Because: {list}.", "threat.open": "you'd be open (+6)", "threat.ropes": "you'd be on the ropes (+4 a hit)", "threat.surge": "their meter is full (one extra action)", "threat.counter": "they'd have a counter", "threat.combo": "it would finish a combo (+6)", "threat.flow": "every hit after the first lands +3",
   "plan.undo": "Undo", "plan.moving": "Moving…", "plan.pickFirst": "Pick an action", "plan.commit": "Make your move", "plan.endHere": "End turn here",
   "plan.secret": "+6: something about that sequence. Land it to find out.",
 
@@ -379,6 +381,8 @@ const fr: Dict = {
   "bit.leavesOpen": "te laisse ouvert", "bit.tied": "il ne pourra pas reculer", "bit.drained": "il perd 2 d'endurance",
   "plan.pick": "Choisis une action. Les combattants estompés montrent où vous serez tous les deux.",
   "plan.threat": "Ensuite, {name} peut te frapper pour {n} au maximum ({plan}).", "plan.noThreat": "Ensuite, {name} ne pourra pas te toucher.",
+  "hit.base": "{action} {n}", "hit.baseOnly": "{action}", "hit.guarded": "dans la garde {n}", "hit.guardedOnly": "dans la garde", "hit.ropes": "cordes +{n}", "hit.open": "ouvert +{n}", "hit.flow": "deuxième coup +{n}", "hit.combo": "combo +{n}", "hit.finisher": "finisseur +{n}", "hit.counter": "contre",
+  "threat.because": "Parce que : {list}.", "threat.open": "tu serais ouvert (+6)", "threat.ropes": "tu serais dans les cordes (+4 par coup)", "threat.surge": "sa jauge est pleine (une action de plus)", "threat.counter": "il aurait un contre", "threat.combo": "ça finirait un combo (+6)", "threat.flow": "chaque coup après le premier fait +3",
   "plan.undo": "Annuler", "plan.moving": "Envoi…", "plan.pickFirst": "Choisis une action", "plan.commit": "Jouer ce coup", "plan.endHere": "Finir le tour ici",
   "plan.secret": "+6 : cet enchaînement a quelque chose de spécial. Place-le pour le découvrir.",
 
@@ -679,6 +683,8 @@ const ar: Dict = {
   "bit.leavesOpen": "يتركك مكشوفًا", "bit.tied": "لن يستطيع التراجع", "bit.drained": "يخسر 2 من الطاقة",
   "plan.pick": "اختر حركة. المقاتلون الباهتون في الحلبة يبيّنون أين ستكونان.",
   "plan.threat": "بعدها أقصى ما يستطيع {name} إصابتك به هو {n} ({plan}).", "plan.noThreat": "بعدها لن يستطيع {name} إصابتك.",
+  "hit.base": "{action} {n}", "hit.baseOnly": "{action}", "hit.guarded": "في الحراسة {n}", "hit.guardedOnly": "في الحراسة", "hit.ropes": "الحبال +{n}", "hit.open": "مكشوف +{n}", "hit.flow": "ضربة ثانية +{n}", "hit.combo": "كومبو +{n}", "hit.finisher": "الحسم +{n}", "hit.counter": "ضربة مضادة",
+  "threat.because": "لأن: {list}.", "threat.open": "ستكون مكشوفاً (+6)", "threat.ropes": "ستكون على الحبال (+4 لكل ضربة)", "threat.surge": "عدّاده ممتلئ (حركة إضافية)", "threat.counter": "ستكون لديه ضربة مضادة", "threat.combo": "ستكمل له كومبو (+6)", "threat.flow": "كل ضربة بعد الأولى +3",
   "plan.undo": "تراجع", "plan.moving": "جارٍ الإرسال…", "plan.pickFirst": "اختر حركة", "plan.commit": "نفّذ حركتك", "plan.endHere": "أنهِ الدور هنا",
   "plan.secret": "+6: في هذا التسلسل شيء مميز. نفّذه لتكتشفه.",
 
