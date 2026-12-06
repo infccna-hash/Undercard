@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FightLive } from "@/components/fight-live";
 import { FightStoryPanel } from "@/components/fight-story";
+import { hitPartsText } from "@/lib/game/explain-text";
 import { fightLabels, fightStory } from "@/lib/game/story";
 import { FightCrowd } from "@/components/fight-crowd";
 import { AFTER_BELL_MINUTES, crowdTotals } from "@/lib/game/crowd";
@@ -432,16 +433,21 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             <section aria-labelledby="log">
               <h2 id="log" className="panel">Combat feed</h2>
               <div className="space-y-3">
-                {[...turnsByNumber.entries()].reverse().map(([t, rs]) => (
-                  <div key={t} className="card-game overflow-hidden">
-                    <p className="game border-b-2 border-ink/10 bg-paper px-3 py-1 text-xs text-muted">Turn {t}</p>
+                {[...turnsByNumber.entries()].reverse().map(([turnNo, rs]) => (
+                  <div key={turnNo} className="card-game overflow-hidden">
+                    <p className="game border-b-2 border-ink/10 bg-paper px-3 py-1 text-xs text-muted">Turn {turnNo}</p>
                     <ol className="divide-y-2 divide-ink/5">
                       {rs.map((st) => (
                         <li key={st.round} className="flex items-center gap-2 px-3 py-2">
                           <span className={`size-2.5 shrink-0 rounded-full border-[1.5px] border-ink ${st.actor === "a" ? "bg-p1" : "bg-p2"}`} aria-hidden />
                           <MoveToken move={st.action} size={24} />
                           <span className="min-w-0 flex-1 truncate text-xs font-bold">{st.actor === "a" ? name(a) : name(b)}: {ACTION_INFO[st.action].label.toLowerCase()}</span>
-                          {st.damage ? <span className={`text-xs font-bold tabular-nums ${st.actor === "a" ? "text-p2" : "text-p1"}`}>−{st.damage}</span> : null}
+                          {st.damage ? (
+                            <span className="flex shrink-0 flex-col items-end">
+                              <span className={`text-xs font-bold tabular-nums ${st.actor === "a" ? "text-p2" : "text-p1"}`}>−{st.damage}</span>
+                              <span className="text-[11px] font-semibold text-muted">{hitPartsText(t, st, fight.rule_key === "ropes_week")}</span>
+                            </span>
+                          ) : null}
                         </li>
                       ))}
                     </ol>
