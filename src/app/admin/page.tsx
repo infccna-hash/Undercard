@@ -9,6 +9,8 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { closeReportAction } from "@/app/actions/moderation";
 import { isModerator, openCountsBySubject, recentActions, reportsFor } from "@/lib/game/moderation";
 import { REPORT_KINDS, type ReportKind } from "@/lib/game/safety";
+import { hiddenMessages } from "@/lib/game/locker";
+import { messageAction } from "@/app/actions/locker";
 
 export const metadata: Metadata = { title: "Moderation" };
 
@@ -21,9 +23,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   if (!isModerator(me)) notFound();
   const { show } = await searchParams;
   const status = show === "reviewed" || show === "dismissed" ? show : "open";
-  const [reports, actions] = await Promise.all([reportsFor(me, status), recentActions(me)]);
+  const [reports, actions, hidden] = await Promise.all([reportsFor(me, status), recentActions(me), hiddenMessages(me)]);
   const counts = await openCountsBySubject(me, reports.map((r) => r.subject_id));
-  const people = await profilesById(supabase, [...reports.map((r) => r.subject_id), ...actions.map((a) => a.moderator_id)]);
+  const people = await profilesById(supabase, [...reports.map((r) => r.subject_id), ...actions.map((a) => a.moderator_id), ...hidden.map((m) => m.author_id)]);
 
   return (
     <div className="space-y-10">
@@ -69,6 +71,31 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </ul>
         ) : (
           <p className="card-game p-4 font-medium text-muted">Nothing here.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="hidden">
+        <h2 id="hidden" className="panel">Hidden messages <span className="rounded-md bg-line px-1.5 text-sm">{hidden.length}</span></h2>
+        {hidden.length ? (
+          <ul className="space-y-2">
+            {hidden.map((m) => (
+              <li key={m.id} className="card-game flex flex-wrap items-start gap-3 p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold">
+                    {name(people.get(m.author_id))} <span className="text-xs text-muted">· {timeAgo(m.created_at)} · hidden {m.hidden_by ? "by a leader or moderator" : "by reports"}</span>
+                  </p>
+                  <p className="whitespace-pre-wrap break-words font-medium">{m.body}</p>
+                </div>
+                <ActionForm action={messageAction}>
+                  <input type="hidden" name="message_id" value={m.id} />
+                  <input type="hidden" name="what" value="restore" />
+                  <SubmitButton variant="quiet" pending="…" className="py-1.5 text-sm">Restore</SubmitButton>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="card-game p-4 font-medium text-muted">Nothing hidden.</p>
         )}
       </section>
 
