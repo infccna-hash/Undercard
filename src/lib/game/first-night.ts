@@ -41,7 +41,7 @@ export const DOOR_ALONE = "door:alone";
 export const roomMark = (key: RoomKey) => `room:${key}`;
 
 export type RoomKey =
-  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell"
+  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell" | "locker"
   | "intel" | "loadout" | "lore" | "chapters"
   | "stable" | "racks" | "rankings" | "assignments";
 
@@ -103,6 +103,11 @@ export const ROOMS: Room[] = [
     key: "chapters", href: "/chapters", label: "nav.chapter", strip: false,
     opens: (d) => d.won || d.inChapter, hint: "rooms.hint.win",
     ceremony: { group: "chapters", title: "Chapters", line: "Nobody lasts down here alone for long. A chapter is a crew with a leader and house rules. Find one, or start your own." },
+  },
+  {
+    key: "locker", href: "/locker", label: "nav.locker", strip: false,
+    opens: (d) => d.inChapter || d.realFights >= 3, hint: "rooms.hint.locker",
+    ceremony: { group: "locker", title: "The Locker Room", line: "They're talking about you. Your chapter has a room, members only, and it forgets after two weeks." },
   },
   {
     key: "loadout", href: "/loadout", label: "nav.loadout", strip: false,

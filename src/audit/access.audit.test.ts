@@ -69,11 +69,11 @@ describe("VERIFIED information: the board is open, raw move rows stay private", 
     expect((seenByA.data as unknown[]).length).toBe(1);
   });
 
-  it("realtime publishes fights, fight_rounds, the crowd and the (RLS-scoped) inbox, never fight_moves or traps", async () => {
+  it("realtime publishes fights, fight_rounds, the crowd, the (RLS-scoped) inbox and locker rooms, never fight_moves or traps", async () => {
     const rows = await h.sql<{ tablename: string }>(
       `select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by 1`,
     );
-    expect(rows.map((r) => r.tablename)).toEqual(["fight_reactions", "fight_rounds", "fights", "notifications"]);
+    expect(rows.map((r) => r.tablename)).toEqual(["fight_reactions", "fight_rounds", "fights", "messages", "notifications"]);
   });
 
   it("each fighter's inbox is private", async () => {
