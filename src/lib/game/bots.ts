@@ -20,18 +20,75 @@ export function isHouseStyle(s: unknown): s is HouseStyle {
   return typeof s === "string" && (HOUSE_STYLES as readonly string[]).includes(s);
 }
 
-/** How each house fighter thinks. Earlier rungs of the ladder think less and wobble more. */
-export const HOUSE_BRAINS: Record<HouseStyle, Brain> = {
-  random: { depth: 1, noise: 30 },
-  wall: { depth: 1, noise: 8, style: { block: 14 } },
-  haymaker: { depth: 1, noise: 6, style: { heavy: 16, advance: 3 } },
-  liar: { depth: 1, noise: 6, style: { feint: 9, retreat: 5 } },
-  clinch: { depth: 1, noise: 5, style: { grapple: 10, shove: 6, advance: 3 } },
-  mirror: { depth: 1, noise: 3 },
-  counter: { depth: 3, noise: 7, style: { block: 4 } },
-  adaptive: { depth: 3, noise: 3 },
-  keeper: { depth: 3, noise: 0.5 },
+/**
+ * How each house fighter thinks, one brain per star. Depth is what a star
+ * means and is never a tuning knob: one star is the fighter as they have
+ * always been (Counterpunch, Old Timer and the Keeper already look three
+ * turns ahead), two and three stars look three turns ahead. Wobble and habit
+ * are tuned per rung so the whole ladder climbs: scripts/basement-gate.mts
+ * measures every rung against BASELINE and fails a rung outside its band
+ * (houseBandOf), or clearly weaker than the rung below it.
+ *
+ * First tuned 6 Dec 2026 on tuning seeds, 40 fights a three-turn rung and
+ * 300 a one-turn rung (three-turn fights cost ~2-6 s each): a first pass for
+ * the full gate run to confirm, not a measurement. Haymaker at two and three
+ * stars is a known miss (KNOWN in the gate).
+ */
+export const HOUSE_LADDER: Record<HouseStyle, readonly [Brain, Brain, Brain]> = {
+  random: [{ depth: 1, noise: 30 }, { depth: 3, noise: 21 }, { depth: 3, noise: 12 }],
+  wall: [{ depth: 1, noise: 8, style: { block: 5 } }, { depth: 3, noise: 30, style: { block: 5 } }, { depth: 3, noise: 17, style: { block: 5 } }],
+  haymaker: [{ depth: 1, noise: 45, style: { heavy: 5, advance: 3 } }, { depth: 3, noise: 45, style: { heavy: 5, advance: 3 } }, { depth: 3, noise: 35, style: { heavy: 5, advance: 3 } }],
+  liar: [{ depth: 1, noise: 9, style: { feint: 5, retreat: 3 } }, { depth: 3, noise: 12, style: { feint: 5, retreat: 3 } }, { depth: 3, noise: 6, style: { feint: 5, retreat: 3 } }],
+  clinch: [{ depth: 1, noise: 5, style: { grapple: 4, shove: 2, advance: 1 } }, { depth: 3, noise: 23, style: { grapple: 4, shove: 2, advance: 1 } }, { depth: 3, noise: 12, style: { grapple: 4, shove: 2, advance: 1 } }],
+  mirror: [{ depth: 1, noise: 6 }, { depth: 3, noise: 21 }, { depth: 3, noise: 9 }],
+  counter: [{ depth: 3, noise: 31, style: { block: 4 } }, { depth: 3, noise: 20, style: { block: 4 } }, { depth: 3, noise: 12, style: { block: 4 } }],
+  adaptive: [{ depth: 3, noise: 25 }, { depth: 3, noise: 18 }, { depth: 3, noise: 7 }],
+  keeper: [{ depth: 3, noise: 15 }, { depth: 3, noise: 10 }, { depth: 3, noise: 5 }],
 };
+
+/**
+ * The share of points each rung must take from BASELINE (house wins + half the
+ * draws, the player moving first), by stage and star. One star climbs from
+ * Coin Flip to Old Timer so a newcomer wins most of it; each star moves the
+ * whole ladder up 15 points; the Keeper sits above the stages, and the
+ * championship above him.
+ *
+ * Written 6 Dec 2026 from a 30-fight look at the old ladder (one star 3-60%,
+ * two and three stars 83-97%: a three-turn brain at wobble 1-3 wins ~90%),
+ * not from a full run. Re-derive once from the first full gate run, and
+ * write that measurement here.
+ */
+const STAGE_BANDS: readonly [number, number][] = [
+  [0.0, 0.15], [0.1, 0.25], [0.2, 0.35], [0.25, 0.4], [0.3, 0.45], [0.35, 0.5], [0.4, 0.55], [0.45, 0.6],
+];
+const KEEPER_BANDS: readonly [number, number][] = [[0.55, 0.7], [0.65, 0.8], [0.75, 0.9], [0.8, 0.95]];
+const STAR_STEP = 0.15;
+export function houseBandOf(style: HouseStyle, tier: number): [number, number] {
+  const t = Math.max(1, Math.min(CHAMPION_TIER, Math.floor(tier) || 1));
+  if (style === "keeper") return [...KEEPER_BANDS[t - 1]] as [number, number];
+  const [lo, hi] = STAGE_BANDS[HOUSE_STYLES.indexOf(style)];
+  const up = STAR_STEP * (Math.min(t, MAX_TIER) - 1);
+  return [Math.round((lo + up) * 100) / 100, Math.round((hi + up) * 100) / 100];
+}
+
+/** The championship: the Keeper at his sharpest. */
+export const CHAMPION_BRAIN: Brain = { depth: 3, noise: 4 };
+
+/** Each fighter at one star. */
+export const HOUSE_BRAINS: Record<HouseStyle, Brain> = Object.fromEntries(HOUSE_STYLES.map((s) => [s, HOUSE_LADDER[s][0]])) as Record<HouseStyle, Brain>;
+
+/** Who every rung is measured against: a fresh fighter who thinks one turn (the gyms' baseline too). */
+export const BASELINE: Brain = { depth: 1, noise: 3 };
+
+/**
+ * Every house fighter wobbles at least this much, the champion too. With no
+ * wobble a fighter plays the same fight every time: a player solves it once
+ * and replays the answer.
+ */
+export const MIN_NOISE = 1;
+
+/** No habit weighs more than this on one action: past 5 a brain stops weighing the fight and repeats the move (measured on the gyms roster, 5 Dec 2026). */
+export const MAX_HABIT = 5;
 
 /** The fighting style each house fighter brings. Coin Flip and Mirror Man fight without one. */
 export const HOUSE_FIGHTING_STYLE: Partial<Record<HouseStyle, Style_>> = {
@@ -44,24 +101,38 @@ export const HOUSE_FIGHTING_STYLE: Partial<Record<HouseStyle, Style_>> = {
   keeper: "counterpuncher",
 };
 
+/**
+ * The skills each house fighter carries. The game reads them from the
+ * database (profiles.equipped_skills, set in migrations 20261202020000 and
+ * 20261202040000); this copy is what the Basement gate measures with, and
+ * bots.test.ts keeps the two from drifting by reading those migrations.
+ */
+export const HOUSE_SKILLS: Record<HouseStyle, readonly string[]> = {
+  random: ["quick_jab"],
+  wall: ["iron_guard"],
+  haymaker: ["heavy_hands"],
+  liar: ["slippery"],
+  clinch: ["clinch_master"],
+  mirror: ["thick_skin"],
+  counter: ["finisher"],
+  adaptive: ["ring_general"],
+  keeper: ["ring_general", "iron_guard"],
+};
+
 export function houseStyleOf(p: { house_style?: string | null }): Style_ | null {
   return isHouseStyle(p.house_style) ? (HOUSE_FIGHTING_STYLE[p.house_style] ?? null) : null;
 }
 
 /**
  * The Basement campaign: every house fighter at three difficulties, plus the
- * championship. One star is the fighter as they've always been; two stars
- * look three turns ahead with their habit; three stars barely wobble; the
- * championship doesn't wobble at all.
+ * championship. Each star is harder than the one before, measured
+ * (scripts/basement-gate.mts), not assumed.
  */
 export const MAX_TIER = 3;
 export const CHAMPION_TIER = 4;
 export function houseBrain(style: HouseStyle, tier = 1): Brain {
-  const base = HOUSE_BRAINS[style];
-  if (tier <= 1) return base;
-  if (tier === 2) return { ...base, depth: 3, noise: Math.max(base.noise, 3) };
-  if (tier === 3) return { ...base, depth: 3, noise: Math.min(base.noise, 1) };
-  return { depth: 3, noise: 0 };
+  if (tier >= CHAMPION_TIER) return CHAMPION_BRAIN;
+  return HOUSE_LADDER[style][Math.max(1, Math.min(MAX_TIER, Math.floor(tier) || 1)) - 1];
 }
 
 export function housePlan(style: HouseStyle, b: Board, edges: Record<Side, readonly Edge[]>, rng: Rng, tier = 1): Action[] {

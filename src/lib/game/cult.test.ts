@@ -55,7 +55,9 @@ describe("pure rules", () => {
 
   it("the Keeper is the deepest thinker in the house", () => {
     expect(HOUSE_BRAINS.keeper.depth).toBeGreaterThanOrEqual(Math.max(...Object.values(HOUSE_BRAINS).map((b) => b.depth)));
-    expect(HOUSE_BRAINS.keeper.noise).toBe(Math.min(...Object.values(HOUSE_BRAINS).map((b) => b.noise)));
+    // Among the fighters who think as deep, he wobbles least (the Basement gate measures that it shows).
+    const deep = Object.values(HOUSE_BRAINS).filter((b) => b.depth === HOUSE_BRAINS.keeper.depth);
+    expect(HOUSE_BRAINS.keeper.noise).toBe(Math.min(...deep.map((b) => b.noise)));
   });
 });
 

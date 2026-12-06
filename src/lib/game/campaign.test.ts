@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { campaignProgress, tierProblem } from "./campaign";
-import { houseBrain } from "./bots";
+import { CHAMPION_BRAIN, houseBrain } from "./bots";
 
 const house = ["wall", "hay", "liar"].map((h) => ({ id: h, handle: h }));
 
@@ -38,7 +38,7 @@ describe("the Basement campaign", () => {
   it("harder tiers think further and wobble less", () => {
     expect(houseBrain("haymaker", 1).depth).toBe(1);
     expect(houseBrain("haymaker", 2).depth).toBe(3);
-    expect(houseBrain("haymaker", 3).noise).toBeLessThanOrEqual(1);
-    expect(houseBrain("haymaker", 4)).toEqual({ depth: 3, noise: 0 });
+    expect(houseBrain("haymaker", 3).noise).toBeLessThan(houseBrain("haymaker", 2).noise);
+    expect(houseBrain("haymaker", 4)).toEqual(CHAMPION_BRAIN);
   });
 });

@@ -207,9 +207,9 @@ export default async function Gym() {
             <h2 className="game text-2xl">The championship</h2>
             <p className="max-w-prose font-medium">
               {campaign.champion
-                ? "You've taken the belt. Defend it any time: the Keeper at his best, no wobble, three turns deep."
+                ? "You've taken the belt. Defend it any time: the Keeper at his sharpest, three turns deep, the hardest fight in the house."
                 : campaign.championOpen
-                  ? "The Keeper at his best: no wobble, three turns deep. Win it and you're the Underground champion."
+                  ? "The Keeper at his sharpest, three turns deep: the hardest fight in the house. Win it and you're the Underground champion."
                   : `Two stars on every house fighter opens it. You have ${campaign.stages.filter((st) => st.stars >= 2).length} of ${campaign.stages.length}.`}
             </p>
           </div>

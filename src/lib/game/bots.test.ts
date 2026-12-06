@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { legalPlans, newBoard, outcomeOf, playTurn, type Action, type Board, type Side } from "./ring";
 import { choosePlan, randomPlan } from "./ring-ai";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  CHAMPION_BRAIN,
+  CHAMPION_TIER,
   GHOST_MIN_SAMPLES,
+  HOUSE_LADDER,
+  HOUSE_SKILLS,
+  MAX_HABIT,
+  MAX_TIER,
+  MIN_NOISE,
+  houseBandOf,
+  houseBrain,
   HOUSE_BRAINS,
   HOUSE_STYLES,
   buildGhostModel,
@@ -62,7 +73,7 @@ describe("house fighters", () => {
     expect(share("clinch", "grapple") + share("clinch", "shove")).toBeGreaterThan(0.12);
   });
 
-  it("the ladder gets harder: the Old Timer beats Coin Flip nearly every time", () => {
+  it("the ladder gets harder: the Old Timer beats Coin Flip most of the time (scripts/basement-gate.mts measures by how much)", () => {
     let oldTimer = 0;
     for (let i = 0; i < 10; i++) {
       const rng = seededRng(`ladder${i}`);
@@ -72,7 +83,9 @@ describe("house fighters", () => {
       const r = first ? playOut(ot, cf) : playOut(cf, ot);
       if (r.winner === (first ? "a" : "b")) oldTimer++;
     }
-    expect(oldTimer).toBeGreaterThanOrEqual(9);
+    // One-star Old Timer wobbles 25 three turns deep so a newcomer can beat him about half the time;
+    // Coin Flip still loses to him most of the time.
+    expect(oldTimer).toBeGreaterThanOrEqual(7);
   });
 
   it("is beatable: thinking further than a one-turn fighter wins more often than not", () => {
@@ -101,6 +114,69 @@ describe("house fighters", () => {
   it("the Keeper thinks deepest and wobbles least", () => {
     expect(HOUSE_BRAINS.keeper.depth).toBe(3);
     expect(HOUSE_BRAINS.keeper.noise).toBeLessThan(HOUSE_BRAINS.adaptive.noise);
+  });
+});
+
+describe("the Basement ladder", () => {
+  it("no star is easier than the one below it by construction: same habit, depth never drops, wobble always drops", () => {
+    for (const style of HOUSE_STYLES) {
+      const [one, two, three] = HOUSE_LADDER[style];
+      expect(two.depth).toBe(3);
+      expect(three.depth).toBe(3);
+      expect(two.depth).toBeGreaterThanOrEqual(one.depth);
+      expect(three.noise).toBeLessThan(two.noise);
+      if (one.depth === two.depth) expect(two.noise).toBeLessThan(one.noise);
+      expect(two.style).toEqual(one.style);
+      expect(three.style).toEqual(one.style);
+    }
+    expect(CHAMPION_BRAIN.depth).toBe(3);
+    expect(CHAMPION_BRAIN.noise).toBeLessThan(HOUSE_LADDER.keeper[2].noise);
+  });
+
+  it("every rung wobbles at least MIN_NOISE and no habit passes MAX_HABIT", () => {
+    for (const brain of [...HOUSE_STYLES.flatMap((s) => HOUSE_LADDER[s]), CHAMPION_BRAIN]) {
+      expect(brain.noise).toBeGreaterThanOrEqual(MIN_NOISE);
+      for (const w of Object.values(brain.style ?? {})) expect(Math.abs(w ?? 0)).toBeLessThanOrEqual(MAX_HABIT);
+    }
+  });
+
+  it("houseBrain reads the ladder, and anything past three stars is the championship", () => {
+    expect(houseBrain("wall", 1)).toBe(HOUSE_LADDER.wall[0]);
+    expect(houseBrain("wall", 3)).toBe(HOUSE_LADDER.wall[2]);
+    expect(houseBrain("wall", 0)).toBe(HOUSE_LADDER.wall[0]);
+    expect(houseBrain("keeper", CHAMPION_TIER)).toBe(CHAMPION_BRAIN);
+  });
+
+  it("bands climb: stage by stage within a star, star by star for each fighter, the Keeper on top", () => {
+    const stages = HOUSE_STYLES.filter((s) => s !== "keeper");
+    for (let t = 1; t <= MAX_TIER; t++) {
+      for (let i = 1; i < stages.length; i++) expect(houseBandOf(stages[i], t)[0]).toBeGreaterThan(houseBandOf(stages[i - 1], t)[0]);
+    }
+    for (const s of HOUSE_STYLES) {
+      for (let t = 2; t <= (s === "keeper" ? CHAMPION_TIER : MAX_TIER); t++) expect(houseBandOf(s, t)[0]).toBeGreaterThan(houseBandOf(s, t - 1)[0]);
+      for (let t = 1; t <= MAX_TIER; t++) {
+        const [lo, hi] = houseBandOf(s, t);
+        expect(lo).toBeGreaterThanOrEqual(0);
+        expect(hi).toBeLessThanOrEqual(1);
+        expect(hi).toBeGreaterThan(lo);
+      }
+    }
+    expect(houseBandOf("keeper", 1)[0]).toBeGreaterThan(houseBandOf("adaptive", 1)[0]);
+  });
+
+  it("the gate measures house fighters with the skills the database gives them", () => {
+    const dir = join(__dirname, "../../../supabase/migrations");
+    const sql = readFileSync(join(dir, "20261202020000_intel_skills.sql"), "utf8") + readFileSync(join(dir, "20261202040000_cult.sql"), "utf8");
+    const handles: Record<HouseStyle, string> = {
+      random: "coin_flip", wall: "the_wall", haymaker: "haymaker", liar: "the_liar", clinch: "clinch_king",
+      mirror: "mirror_man", counter: "counterpunch", adaptive: "old_timer", keeper: "the_keeper",
+    };
+    for (const s of HOUSE_STYLES.filter((x) => x !== "keeper")) {
+      const m = sql.match(new RegExp(`equipped_skills = array\\[([^\\]]*)\\]\\s+where handle = '${handles[s]}'`));
+      expect(m, handles[s]).not.toBeNull();
+      expect(m![1].split(",").map((x) => x.trim().replace(/'/g, ""))).toEqual([...HOUSE_SKILLS[s]]);
+    }
+    expect(sql).toContain(`array[${HOUSE_SKILLS.keeper.map((x) => `'${x}'`).join(", ")}]`);
   });
 });
 
