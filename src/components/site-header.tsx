@@ -5,6 +5,7 @@ import { FighterAvatar, RankBadge } from "@/components/game-ui";
 import { SoundControls } from "@/components/sound-controls";
 import { InboxBell } from "@/components/inbox-bell";
 import { PresencePing } from "@/components/presence-ping";
+import { MoreMenu } from "@/components/more-menu";
 import { getT } from "@/lib/i18n/server";
 
 /**
@@ -92,7 +93,7 @@ export async function SiteHeader() {
                 </Link>
               ))}
             </div>
-            <details className="relative shrink-0">
+            <MoreMenu className="relative shrink-0">
               <summary className={`${roomLink} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{t("nav.more")}</summary>
               <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border-2 border-ink bg-card p-1 shadow-[3px_3px_0_#000]">
                 {MORE.map((n) => (
@@ -101,7 +102,7 @@ export async function SiteHeader() {
                   </Link>
                 ))}
               </div>
-            </details>
+            </MoreMenu>
           </nav>
         ) : user ? (
           <form action={signOut}>
