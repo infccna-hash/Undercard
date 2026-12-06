@@ -8,7 +8,10 @@
 -- carves them (carved_at) onto the author's profile for good.
 --
 -- Everything is written by the server (service role). Signed-in players read
--- marks and answers, as they read fights; anon reads nothing.
+-- marks, as they read fights; anon reads nothing. An answer's row is readable
+-- only by the fighter who gave it, the mark's author, and fighters who have
+-- answered the same mark: nobody can look up the others' moves first. Counts
+-- and grades for everyone else come from the server, without plans.
 
 create table public.marks (
   id          uuid primary key default gen_random_uuid(),
@@ -43,7 +46,24 @@ create index mark_answers_fighter_idx on public.mark_answers (fighter_id, create
 alter table public.marks enable row level security;
 alter table public.mark_answers enable row level security;
 create policy "marks are visible to fighters" on public.marks for select to authenticated using (true);
-create policy "mark answers are visible to fighters" on public.mark_answers for select to authenticated using (true);
+
+-- True when the signed-in fighter wrote this mark or has answered it. Security
+-- definer so the policy below can look at mark_answers without recursing.
+create function public.can_see_mark_answers(p_mark uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.marks m where m.id = p_mark and m.author_id = auth.uid())
+      or exists (select 1 from public.mark_answers a where a.mark_id = p_mark and a.fighter_id = auth.uid());
+$$;
+revoke all on function public.can_see_mark_answers(uuid) from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    grant execute on function public.can_see_mark_answers(uuid) to authenticated;
+  end if;
+end $$;
+
+create policy "mark answers are visible once you have answered" on public.mark_answers for select to authenticated
+  using (fighter_id = auth.uid() or public.can_see_mark_answers(mark_id));
 
 do $$
 begin
@@ -70,5 +90,8 @@ begin
   if exists (select 1 from pg_roles where rolname = 'anon')
      and has_table_privilege('anon', 'public.marks', 'select') then
     raise exception 'anon can still read marks';
+  end if;
+  if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'mark_answers' and qual = 'true') then
+    raise exception 'mark answers are still open to every fighter';
   end if;
 end $$;
