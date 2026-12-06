@@ -91,6 +91,9 @@ export async function SiteHeader() {
                     {t(n.label)}
                   </Link>
                 ))}
+                {profile.moderator ? (
+                  <Link href="/admin" className="block rounded-lg px-2 py-1.5 hover:bg-volt">Moderation</Link>
+                ) : null}
                 {locked.length ? (
                   <div className="mt-1 border-t-2 border-ink/20 pt-1">
                     {locked.map((n) => (
