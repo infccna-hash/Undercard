@@ -8,7 +8,7 @@ import { FightStage } from "@/components/arena/turn-planner";
 import { Arena, type ArenaFighter } from "@/components/arena/arena";
 import { FighterAvatar } from "@/components/game-ui";
 import { answerMarkMove } from "@/app/actions/stairwell";
-import { markEdges, type Mark, type MarkAnswer } from "@/lib/game/stairwell";
+import { answersFor, markEdges, type Mark } from "@/lib/game/stairwell";
 import { CAPTIONS, GRADE_LABEL, gradePlan, isFaded } from "@/lib/game/stairwell-rules";
 import { playTurn, type Action, type Board } from "@/lib/game/ring";
 import type { ArenaStep } from "@/lib/game/steps";
@@ -33,8 +33,7 @@ export default async function MarkPage({ params }: { params: Promise<{ id: strin
   const { data: row } = await supabase.from("marks").select("*").eq("id", id).maybeSingle();
   if (!row) notFound();
   const mark = row as Mark;
-  const { data: answerRows } = await supabase.from("mark_answers").select("*").eq("mark_id", mark.id).order("created_at", { ascending: true });
-  const answers = (answerRows ?? []) as MarkAnswer[];
+  const answers = await answersFor([mark.id], me, new Map([[mark.id, mark.author_id]]));
   const people = await profilesById(supabase, [mark.author_id, mark.setup.opponent_id, ...answers.map((a) => a.fighter_id)]);
   const author = people.get(mark.author_id);
   const opponent = people.get(mark.setup.opponent_id);
