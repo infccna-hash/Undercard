@@ -32,6 +32,10 @@ export interface Profile {
   vow_at: string | null;
   legend_at: string | null;
   house_hidden: boolean;
+  /** First Night marks: ceremonies seen and choices made (see lib/game/first-night.ts). */
+  first_night?: string[];
+  /** Can read reports and act on them at /admin (set by hand in the database). */
+  moderator?: boolean;
 }
 
 export type FightMode = "live" | "house" | "ghost" | "card";
@@ -48,7 +52,8 @@ export type ScarKind =
   | "sponsor"
   | "vouched_for"
   | "grudge_settled"
-  | "war_hero";
+  | "war_hero"
+  | "closer";
 
 export interface Scar {
   user_id: string;
@@ -185,7 +190,7 @@ export interface ChronicleEntry {
   key: string;
   kind:
     | "comeback" | "giant_slayer" | "named_finish" | "first_name" | "house_cleaner" | "card_champion"
-    | "keeper" | "hall" | "legend" | "season" | "grudge" | "war" | "mentor";
+    | "keeper" | "hall" | "legend" | "season" | "grudge" | "war" | "mentor" | "closer";
   subject_id: string;
   other_id: string | null;
   chapter_id: string | null;

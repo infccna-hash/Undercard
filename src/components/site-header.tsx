@@ -7,6 +7,8 @@ import { InboxBell } from "@/components/inbox-bell";
 import { PresencePing } from "@/components/presence-ping";
 import { MoreMenu } from "@/components/more-menu";
 import { getT } from "@/lib/i18n/server";
+import { isOpen, ROOMS } from "@/lib/game/first-night";
+import { loadDeeds } from "@/lib/game/first-night-load";
 
 /**
  * Two strips on purpose. The top one carries identity and the account (bell,
@@ -14,26 +16,10 @@ import { getT } from "@/lib/i18n/server";
  * off-screen. The second strip carries the club's rooms: it may slide sideways
  * on a phone, and the rarer rooms live behind "More" so the strip stays short.
  * Nothing here is allowed to widen the page.
+ *
+ * A new fighter sees the rooms open one at a time (lib/game/first-night.ts);
+ * the ones still locked sit at the bottom of More with what opens them.
  */
-const ROOMS = [
-  { href: "/dashboard", label: "nav.fights" },
-  { href: "/fighters", label: "nav.fighters" },
-  { href: "/gym", label: "nav.gym" },
-  { href: "/stable", label: "nav.stable" },
-  { href: "/puzzle", label: "nav.puzzle" },
-  { href: "/leaderboard", label: "nav.rankings" },
-] as const;
-
-const MORE = [
-  { href: "/intel", label: "nav.intel" },
-  { href: "/lore", label: "nav.lore" },
-  { href: "/loadout", label: "nav.loadout" },
-  { href: "/racks", label: "nav.racks" },
-  { href: "/chapters", label: "nav.chapter" },
-  { href: "/assignments", label: "nav.assignment" },
-  { href: "/settings", label: "nav.settings" },
-] as const;
-
 const roomLink =
   "shrink-0 rounded-lg border-2 border-transparent px-2 py-0.5 hover:border-ink hover:bg-volt sm:px-2.5 sm:py-1";
 
@@ -43,6 +29,11 @@ export async function SiteHeader() {
   const { count: unread } = profile
     ? await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", profile.id).is("read_at", null)
     : { count: 0 };
+  const night = profile ? await loadDeeds(profile) : null;
+  const open = night ? ROOMS.filter((r) => isOpen(r, night.deeds, night.marks)) : [];
+  const locked = night ? ROOMS.filter((r) => !isOpen(r, night.deeds, night.marks)) : [];
+  const strip = open.filter((r) => r.strip);
+  const more = open.filter((r) => !r.strip);
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
       <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-2 sm:px-6 sm:py-2.5">
@@ -87,7 +78,7 @@ export async function SiteHeader() {
                 <span className="hidden tabular-nums sm:inline">{profile.respect}</span>
                 <RankBadge respect={profile.respect} size="sm" />
               </Link>
-              {ROOMS.map((n) => (
+              {strip.map((n) => (
                 <Link key={n.href} href={n.href} className={roomLink}>
                   {t(n.label)}
                 </Link>
@@ -96,11 +87,25 @@ export async function SiteHeader() {
             <MoreMenu className="relative shrink-0">
               <summary className={`${roomLink} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{t("nav.more")}</summary>
               <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border-2 border-ink bg-card p-1 shadow-[3px_3px_0_#000]">
-                {MORE.map((n) => (
+                {more.map((n) => (
                   <Link key={n.href} href={n.href} className="block rounded-lg px-2 py-1.5 hover:bg-volt">
                     {t(n.label)}
                   </Link>
                 ))}
+                {profile.moderator ? (
+                  <Link href="/admin" className="block rounded-lg px-2 py-1.5 hover:bg-volt">Moderation</Link>
+                ) : null}
+                {locked.length ? (
+                  <div className="mt-1 border-t-2 border-ink/20 pt-1">
+                    {locked.map((n) => (
+                      <p key={n.href} className="px-2 py-1 text-muted" title={n.hint ? t(n.hint) : undefined}>
+                        <span aria-hidden>🔒 </span>
+                        {t(n.label)}
+                        {n.hint ? <span className="block text-xs font-medium">{t(n.hint)}</span> : null}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </MoreMenu>
           </nav>

@@ -1,0 +1,226 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { requireFighter } from "@/lib/auth";
+import { fightsFor, lockedInFightIds, profilesById } from "@/lib/queries";
+import { FightRow } from "@/components/fight-row";
+import { FighterAvatar } from "@/components/game-ui";
+import { HealthBar } from "@/components/health-bar";
+import { name, timeAgo } from "@/lib/format";
+import { BUSINESS_DAYS, CLOSER_DEFICIT, cornerBoard, deficitOf, isWalkout, ringsideOrder, walkerOf } from "@/lib/game/floor";
+import { businessFor } from "@/lib/game/business";
+import { boardOf } from "@/lib/game/board";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { finishIt } from "@/app/actions/floor";
+import type { Fight, Profile } from "@/lib/types";
+
+export const metadata: Metadata = { title: "The Floor" };
+
+/**
+ * The Floor: every fight that isn't over yet. Yours first (who's waiting on
+ * whom), then everyone else's live fights to watch and call, then the real
+ * fights someone walked out of this week.
+ */
+export default async function Floor() {
+  const { supabase, profile: me } = await requireFighter();
+  const weekAgo = new Date(Date.now() - BUSINESS_DAYS * 86_400_000).toISOString();
+
+  const mineAll = (await fightsFor(supabase, me.id)).filter((f) => !(f.mode === "ghost" && f.opponent_id === me.id));
+  const [locked, { data: liveData }, { data: walkData }] = await Promise.all([
+    lockedInFightIds(supabase, mineAll, me.id),
+    supabase
+      .from("fights")
+      .select("*")
+      .eq("status", "active")
+      .in("mode", ["live", "card"])
+      .gt("last_action_at", new Date(Date.now() - 6 * 3_600_000).toISOString())
+      .order("last_action_at", { ascending: false })
+      .limit(40),
+    supabase
+      .from("fights")
+      .select("*")
+      .eq("status", "finished")
+      .eq("end_reason", "forfeit")
+      .in("mode", ["live", "card"])
+      .gt("finished_at", weekAgo)
+      .order("finished_at", { ascending: false })
+      .limit(20),
+  ]);
+
+  const active = mineAll.filter((f) => f.status === "active");
+  const yourMove = active.filter((f) => !locked.has(f.id));
+  const theirMove = active.filter((f) => locked.has(f.id));
+  const incoming = mineAll.filter((f) => f.status === "pending" && f.opponent_id === me.id);
+  const outgoing = mineAll.filter((f) => f.status === "pending" && f.challenger_id === me.id);
+  const ringside = ringsideOrder(((liveData ?? []) as Fight[]).filter((f) => f.challenger_id !== me.id && f.opponent_id !== me.id));
+  const walkouts = ((walkData ?? []) as Fight[]).filter(isWalkout);
+
+  const business = await businessFor(walkouts.map((f) => f.id), me.id);
+  const people = await profilesById(
+    supabase,
+    [
+      ...[...mineAll, ...ringside, ...walkouts].flatMap((f) => [f.challenger_id, f.opponent_id]),
+      ...[...business.values()].flatMap((b) => b.winners),
+    ],
+  );
+
+  return (
+    <div className="space-y-10">
+      <header>
+        <h1 className="display-pop text-5xl sm:text-6xl">The Floor</h1>
+        <p className="mt-3 max-w-2xl font-medium text-muted">
+          Every fight that isn&apos;t over yet. Yours first, then everyone else&apos;s to watch and call, then the ones somebody walked out of.
+        </p>
+      </header>
+
+      <Section id="floor-yours" title="Your move" count={yourMove.length} hot>
+        {yourMove.length ? (
+          <ul className="space-y-3">{yourMove.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}</ul>
+        ) : (
+          <Empty>
+            Nobody is waiting on you. <Link href="/fighters" className="btn-link text-ink">Call someone out</Link>.
+          </Empty>
+        )}
+      </Section>
+
+      {incoming.length ? (
+        <Section id="floor-called" title="Called out" count={incoming.length} hot>
+          <ul className="space-y-3">
+            {incoming.map((f) => (
+              <FightRow key={f.id} fight={f} viewerId={me.id} people={people} note={<Link href="/dashboard" className="btn-link text-ink">Answer it</Link>} />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      {theirMove.length || outgoing.length ? (
+        <Section id="floor-waiting" title="Waiting on them" count={theirMove.length + outgoing.length}>
+          <ul className="space-y-3">
+            {[...theirMove, ...outgoing].map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}
+          </ul>
+        </Section>
+      ) : null}
+
+      <Section id="floor-ringside" title="Ringside" count={ringside.length}>
+        {ringside.length ? (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {ringside.map((f) => <RingsideCard key={f.id} fight={f} people={people} />)}
+          </ul>
+        ) : (
+          <Empty>No real fights going right now. The Basement is always open.</Empty>
+        )}
+      </Section>
+
+      <Section id="floor-walked" title="Unfinished business" count={walkouts.length}>
+        <p className="mb-3 max-w-2xl text-sm font-medium text-muted">
+          Somebody walked out of these real fights. Step into their corner and finish it against the winner&apos;s ghost, from the turn they left.
+          The result already stands; win from {CLOSER_DEFICIT} or more health down and you earn the Closer scar.
+        </p>
+        {walkouts.length ? (
+          <ul className="space-y-3">
+            {walkouts.map((f) => (
+              <WalkoutCard key={f.id} fight={f} people={people} viewerId={me.id} run={business.get(f.id)!} />
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nobody walked out this week.</Empty>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+function WalkoutCard({
+  fight: f,
+  people,
+  viewerId,
+  run,
+}: {
+  fight: Fight;
+  people: Map<string, Profile>;
+  viewerId: string;
+  run: { winners: string[]; mine: { practice_fight_id: string; finished_at: string | null; won: boolean | null } | null; tries: number };
+}) {
+  const walkerId = walkerOf(f) ?? "";
+  const walker = people.get(walkerId);
+  const winner = people.get(f.winner_id ?? "");
+  const board = cornerBoard(boardOf(f), f.winner_id === f.challenger_id ? "b" : "a");
+  const behind = deficitOf(board);
+  const going = run.mine && run.mine.finished_at === null ? run.mine : null;
+  return (
+    <li className="card-game space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <FighterAvatar handle={walker?.handle ?? "?"} face={walker?.avatar_style} size={34} />
+        <p className="min-w-0 flex-1 font-medium">
+          <span className="font-bold">{name(walker)}</span> walked out on <span className="font-bold">{name(winner)}</span> on turn {f.current_round},{" "}
+          {behind > 0 ? `${behind} health down.` : behind < 0 ? `${-behind} health ahead.` : "dead level."}
+        </p>
+        <span className="text-xs font-bold text-muted">{f.finished_at ? timeAgo(f.finished_at) : ""}</span>
+      </div>
+      {run.winners.length ? (
+        <p className="text-sm font-medium">
+          Finished by {run.winners.map((id) => name(people.get(id))).join(", ")}.
+        </p>
+      ) : run.tries ? (
+        <p className="text-sm font-medium text-muted">{run.tries} {run.tries === 1 ? "try" : "tries"}, nobody has finished it yet.</p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {going ? (
+          <Link href={`/fights/${going.practice_fight_id}`} className="btn px-4 py-2 text-sm">Back to it</Link>
+        ) : f.winner_id !== viewerId ? (
+          <ActionForm action={finishIt}>
+            <input type="hidden" name="fight_id" value={f.id} />
+            <SubmitButton pending="Stepping in…" className="px-4 py-2 text-sm">{walkerId === viewerId ? "Finish your own fight" : "Finish it"}</SubmitButton>
+          </ActionForm>
+        ) : (
+          <span className="text-sm font-medium text-muted">You won this one. Someone else has to finish it.</span>
+        )}
+        <Link href={`/r/${f.id}`} className="btn-link text-sm text-ink">Replay</Link>
+      </div>
+    </li>
+  );
+}
+
+function RingsideCard({ fight: f, people }: { fight: Fight; people: Map<string, Profile> }) {
+  const a = people.get(f.challenger_id);
+  const b = people.get(f.opponent_id);
+  return (
+    <li>
+      <Link href={`/fights/${f.id}`} className="card-game block space-y-2 p-3 hover:bg-volt-soft">
+        <div className="flex items-center gap-2">
+          <FighterAvatar handle={a?.handle ?? "?"} face={a?.avatar_style} size={30} side="p1" />
+          <span className="min-w-0 flex-1 truncate font-bold">{name(a)}</span>
+          <span className="game shrink-0 text-xs">vs</span>
+          <span className="min-w-0 flex-1 truncate text-right font-bold">{name(b)}</span>
+          <FighterAvatar handle={b?.handle ?? "?"} face={b?.avatar_style} size={30} side="p2" />
+        </div>
+        {f.a_hp !== null && f.a_max_hp && f.b_hp !== null && f.b_max_hp ? (
+          <div className="grid grid-cols-2 gap-3">
+            <HealthBar hp={f.a_hp} maxHp={f.a_max_hp} side="p1" label={`${name(a)} health`} />
+            <HealthBar hp={f.b_hp} maxHp={f.b_max_hp} side="p2" label={`${name(b)} health`} />
+          </div>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <span className="chip bg-volt text-xs">Turn {f.current_round}: call it</span>
+          {f.quick ? <span className="chip bg-p2 text-xs text-white">Quick</span> : null}
+          {f.mode === "card" ? <span className="chip text-xs">Fight card</span> : null}
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function Section({ id, title, count, hot, children }: { id: string; title: string; count: number; hot?: boolean; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="panel">
+        {title}
+        {count ? <span className={`rounded-md px-1.5 text-sm ${hot ? "bg-p2 text-white" : "bg-line"}`}>{count}</span> : null}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="card-game p-4 font-medium text-muted">{children}</p>;
+}

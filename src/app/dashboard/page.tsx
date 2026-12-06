@@ -23,6 +23,9 @@ import { currentRule } from "@/lib/game/fight-service";
 import type { Fight as LiveFight } from "@/lib/types";
 import { LORE_PAGES, orderRank } from "@/lib/cult";
 import { WelcomeModal } from "@/components/welcome-modal";
+import { CeremonyModal, FirstNightPanel } from "@/components/first-night-ui";
+import { beats, nextCeremony, showChecklist } from "@/lib/game/first-night";
+import { loadDeeds } from "@/lib/game/first-night-load";
 import { fightNight, getRival, morningReport } from "@/lib/daily";
 import { requireFighter } from "@/lib/auth";
 import { maxHpFor, healBruises } from "@/lib/game/engine";
@@ -109,11 +112,15 @@ export default async function Dashboard() {
   const outgoing = fights.filter((f) => f.status === "pending" && f.challenger_id === me.id);
   const recent = fights.filter((f) => f.status === "finished").slice(0, 8);
 
+  const firstNight = await loadDeeds(me);
+  const ceremony = me.welcomed_at ? nextCeremony(firstNight.deeds, firstNight.marks) : null;
+  const checklist = showChecklist(firstNight.deeds, firstNight.marks) ? beats(firstNight.deeds, firstNight.marks) : null;
+
   const bruises = healBruises(me.bruises, (Date.now() - new Date(me.bruises_at).getTime()) / 3_600_000);
 
   return (
     <div className="space-y-10">
-      {!me.welcomed_at ? <WelcomeModal handle={me.handle} /> : null}
+      {!me.welcomed_at ? <WelcomeModal handle={me.handle} /> : ceremony ? <CeremonyModal ceremony={ceremony} /> : null}
       {/* Player card */}
       <header className="card-game-lg grid gap-6 overflow-hidden p-5 sm:grid-cols-[auto_1fr] sm:p-6 lg:grid-cols-[auto_1fr_17rem]">
         <div className="relative w-fit">
@@ -144,6 +151,8 @@ export default async function Dashboard() {
           </div>
         </div>
       </header>
+
+      {checklist ? <FirstNightPanel beats={checklist} /> : null}
 
       {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
 

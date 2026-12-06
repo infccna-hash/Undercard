@@ -332,6 +332,11 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                   <SubmitButton className="w-full" pending="Stepping in…">Run it back</SubmitButton>
                 </ActionForm>
               ) : null}
+              {!(fight.mode === "ghost" && mySide === "b") && !fight.simultaneous ? (
+                <Link href={`/stairwell/new?fight=${fight.id}`} className="btn-quiet block w-full px-4 py-2.5 text-center">
+                  Put a turn on the Stairwell
+                </Link>
+              ) : null}
               <ShareFight
                 path={`/r/${fight.id}?from=${me.handle}`}
                 text={iWon ? `I just beat ${name(opponent)} on Undercard.` : `${name(opponent)} got me on Undercard. Watch it.`}
