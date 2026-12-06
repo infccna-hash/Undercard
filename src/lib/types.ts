@@ -34,6 +34,8 @@ export interface Profile {
   house_hidden: boolean;
   /** First Night marks: ceremonies seen and choices made (see lib/game/first-night.ts). */
   first_night?: string[];
+  /** Can read reports and act on them at /admin (set by hand in the database). */
+  moderator?: boolean;
 }
 
 export type FightMode = "live" | "house" | "ghost" | "card";
