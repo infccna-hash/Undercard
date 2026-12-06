@@ -15,6 +15,7 @@ import {
   TRAPPABLE,
   ACTION_INFO,
   NAMED_COMBOS,
+  RING,
   actionsThisTurn,
   applyAction,
   beginTurn,
@@ -22,6 +23,7 @@ import {
   fillNarration,
   legalPlans,
   playTurn,
+  ropesBonusOf,
   whyNot,
   type Action,
   type Board,
@@ -181,7 +183,7 @@ function TurnPlanner({
               disabled={!!why}
               onClick={() => add(a)}
               title={t(`blurb.${a}` as Key)}
-              aria-label={`${label(t, a)}: ${cost}⚡. ${preview ? effectText(t, preview) : t(whyKey(why!))}. ${t(`blurb.${a}` as Key)}`}
+              aria-label={`${label(t, a)}: ${cost}⚡. ${preview ? effectText(t, preview, edgesMe) : t(whyKey(why!))}. ${t(`blurb.${a}` as Key)}`}
               className="flex flex-col items-center rounded-xl border-[2.5px] border-ink px-0.5 pb-1 pt-1.5 text-center transition-transform enabled:hover:-translate-y-0.5 disabled:opacity-35"
               style={{ background: MOVE_COLOR[a], boxShadow: why ? "none" : "2px 2px 0 #000" }}
             >
@@ -233,7 +235,7 @@ function TurnPlanner({
                 <li key={i} className="flex items-start gap-1.5 text-xs font-semibold sm:text-sm">
                   <span className="game mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border-2 border-ink bg-volt text-[0.6rem]">{i + 1}</span>
                   <span>
-                    {narrateIn(t, s, me.name, them.name)} <span className="text-muted">{effectText(t, s)}</span>
+                    {narrateIn(t, s, me.name, them.name)} <span className="text-muted">{effectText(t, s, edgesMe)}</span>
                     {comboNote(t, s, discovered)}
                   </span>
                 </li>
@@ -247,7 +249,7 @@ function TurnPlanner({
               {threat.dmg
                 ? t("plan.threat", { name: them.name, n: threat.dmg, plan: threat.plan.map((x) => label(t, x).toLowerCase()).join(" + ") })
                 : t("plan.noThreat", { name: them.name })}
-              {threat.dmg && threatText(t, threat.steps, threat.plan) ? <span className="block font-semibold">{threatText(t, threat.steps, threat.plan)}</span> : null}
+              {threat.dmg && threatText(t, threat.steps, threat.plan, edgesThem) ? <span className="block font-semibold">{threatText(t, threat.steps, threat.plan, edgesThem)}</span> : null}
             </p>
           ) : null}
           {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{state.error}</p> : null}
@@ -281,15 +283,16 @@ function shortEffect(t: T, s: Step): string {
   return has("guarded") ? t("eff.dmg", { n: 0 }) : "";
 }
 
-function effectText(t: T, s: Step): string {
+/** Your own step, so your edges: in ropes week the ropes say +8. */
+function effectText(t: T, s: Step, edgesMe: readonly Edge[]): string {
   const has = (k: string) => s.tags.some((x) => x.kind === k);
   const bits: string[] = [];
   if (s.damage || ["strike", "heavy", "grapple", "long_jab", "throw", "charge"].includes(s.action)) bits.push(t("bit.damage", { n: s.damage }));
   if (has("trapped")) return `(${t("bit.trapped")})`;
   if (has("parried")) bits.push(t("bit.parried"));
   if (has("guarded")) bits.push(t("bit.guard"));
-  if (has("ropes")) bits.push(t("bit.ropes"));
-  if (has("open")) bits.push(t("bit.open"));
+  if (has("ropes")) bits.push(t("bit.ropes", { n: ropesBonusOf(edgesMe) }));
+  if (has("open")) bits.push(t("bit.open", { n: RING.openBonus }));
   if (has("flow")) bits.push(t("bit.flow"));
   if (has("counter")) bits.push(t("bit.counter"));
   if (has("finisher")) bits.push(t("bit.finisher"));
@@ -308,7 +311,7 @@ function comboNote(t: T, s: Step, discovered: string[]) {
   return discovered.includes(c.combo) ? (
     <span className="ms-1 rounded border-2 border-ink bg-bruise px-1 text-xs text-white">{NAMED_COMBOS[c.combo as NamedCombo].label}</span>
   ) : (
-    <span className="ms-1 text-xs font-bold text-bruise">{t("plan.secret")}</span>
+    <span className="ms-1 text-xs font-bold text-bruise">{t("plan.secret", { n: RING.comboBonus })}</span>
   );
 }
 

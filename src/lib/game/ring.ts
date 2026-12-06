@@ -33,9 +33,11 @@ export const RING = {
   regen: 2, // at the start of your turn
   maxTurns: 30, // fifteen each, then a decision
   ropesBonus: 4,
+  ropesWeekFactor: 2, // ropes week doubles the ropes
   openBonus: 6,
   flowBonus: 3, // second landed hit in one turn
   comboBonus: 6,
+  finisherBonus: 3, // the finisher skill, on a fighter at a quarter of their health or less
   counterShare: 0.5,
   maxMomentum: 3,
   momentumHit: 12, // a landed hit at least this big builds a point of momentum
@@ -93,7 +95,7 @@ export type Skill = (typeof SKILLS)[number];
 export const WEEKLY_RULES = {
   standard: { label: "Standard rules", blurb: "No twist this week. Back to basics." },
   cheap_grapple: { label: "Clinch week", blurb: "Grapple costs 1 stamina instead of 2." },
-  ropes_week: { label: "Ropes week", blurb: "Hits on the ropes land +8 instead of +4." },
+  ropes_week: { label: "Ropes week", blurb: `Hits on the ropes land +${RING.ropesBonus * RING.ropesWeekFactor} instead of +${RING.ropesBonus}.` },
   counter_week: { label: "Counter week", blurb: "Counters hit twice as hard: +100% instead of +50%." },
   footwork_week: { label: "Footwork week", blurb: "Stepping back costs nothing." },
   iron_week: { label: "Iron week", blurb: "A guard takes 2 off every heavy and strike that hits it." },
@@ -115,6 +117,11 @@ export function costOf(action: Action, edges: readonly Edge[] = []): number {
 
 export function regenOf(edges: readonly Edge[] = []): number {
   return edges.includes("second_wind") ? 3 : RING.regen;
+}
+
+/** What a hit on the ropes adds for the attacker: doubled in ropes week. */
+export function ropesBonusOf(edges: readonly Edge[] = []): number {
+  return RING.ropesBonus * (edges.includes("ropes_week") ? RING.ropesWeekFactor : 1);
 }
 
 export function counterShareOf(edges: readonly Edge[] = []): number {
@@ -404,14 +411,14 @@ export function applyAction(
         tags.push({ kind: "counter_ready" });
       }
       if (d > 0) {
-        if (onRopes(them)) { d += RING.ropesBonus * (edgesMe.includes("ropes_week") ? 2 : 1); tags.push({ kind: "ropes" }); }
+        if (onRopes(them)) { d += ropesBonusOf(edgesMe); tags.push({ kind: "ropes" }); }
         if (them.open) { d += RING.openBonus; them.open = false; tags.push({ kind: "open" }); }
         if (taken.some((t) => t === "strike" || t === "heavy" || t === "grapple")) {
           d += RING.flowBonus;
           tags.push({ kind: "flow" });
         }
         if (edgesMe.includes("finisher")) {
-          if (them.hp <= them.maxHp * 0.25) { d += 3; tags.push({ kind: "finisher" }); }
+          if (them.hp <= them.maxHp * 0.25) { d += RING.finisherBonus; tags.push({ kind: "finisher" }); }
         }
         const combo = namedComboFor(me.chain);
         if (combo && !guardedHit) { d += RING.comboBonus; tags.push({ kind: "combo", combo }); }

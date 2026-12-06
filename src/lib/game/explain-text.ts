@@ -1,7 +1,7 @@
 /** Words for explain.ts, through whichever translator the caller has (server getT or client useT). */
 import type { Key } from "@/lib/i18n/dict";
-import { hitParts, threatReasons, type ExplainStep } from "./explain.ts";
-import type { Action } from "./ring.ts";
+import { hitParts, threatBonus, threatReasons, type ExplainStep } from "./explain.ts";
+import type { Action, Edge } from "./ring.ts";
 
 type T = (k: Key, v?: Record<string, string | number>) => string;
 
@@ -18,8 +18,14 @@ export function hitPartsText(t: T, step: ExplainStep, ropesWeek = false): string
     .join(" · ");
 }
 
-/** "Because: you'd be open (+6), you'd be on the ropes (+4 a hit)." or "" when nothing helped them. */
-export function threatText(t: T, steps: readonly ExplainStep[], plan: readonly Action[]): string {
+/**
+ * "Because: you'd be open (+6), you'd be on the ropes (+4 a hit)." or "" when
+ * nothing helped them. attackerEdges are the replying fighter's: in ropes
+ * week the ropes say +8.
+ */
+export function threatText(t: T, steps: readonly ExplainStep[], plan: readonly Action[], attackerEdges: readonly Edge[] = []): string {
   const reasons = threatReasons(steps, plan);
-  return reasons.length ? t("threat.because", { list: reasons.map((r) => t(`threat.${r}` as Key)).join(", ") }) : "";
+  return reasons.length
+    ? t("threat.because", { list: reasons.map((r) => t(`threat.${r}` as Key, { n: threatBonus(r, attackerEdges) ?? "" })).join(", ") })
+    : "";
 }
