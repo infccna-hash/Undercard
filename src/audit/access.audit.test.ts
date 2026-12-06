@@ -29,6 +29,9 @@ const TABLES = [
   "fight_moves", "fight_rounds", "assignments", "assignment_completions",
   "events", "notifications", "push_subscriptions", "fight_taunts", "grudges", "chapter_wars",
   "war_points", "predictions", "mentorships", "season_awards", "lore_unlocks", "chronicle",
+  // social layer
+  "business_runs", "marks", "mark_answers", "mod_actions", "messages", "message_reports", "chapter_mutes",
+  "contracts", "contract_events",
 ];
 
 describe("VERIFIED RLS blocks every direct write, even with Supabase's table grants", () => {
@@ -39,7 +42,8 @@ describe("VERIFIED RLS blocks every direct write, even with Supabase's table gra
     const me = h.as(a.id);
     for (const t of TABLES) {
       const before = await h.sql(`select count(*)::int as n from ${t}`);
-      const del = await h.run({ role: "authenticated", uid: a.id }, `delete from ${t}`);
+      // a revoked grant ("permission denied") blocks the write as surely as RLS does
+      const del = await h.run({ role: "authenticated", uid: a.id }, `delete from ${t}`).catch(() => ({ affectedRows: 0 }));
       expect(del.affectedRows ?? 0).toBe(0);
       const upd = await h.run({ role: "authenticated", uid: a.id }, `update ${t} set ${t === "profiles" ? "respect = 99999" : "ctid = ctid"}`).catch(() => ({ affectedRows: 0 }));
       expect(upd.affectedRows ?? 0).toBe(0);

@@ -229,12 +229,34 @@ class Query implements PromiseLike<Result> {
     return this;
   }
   or(expr: string) {
-    // supports "a.eq.x,b.eq.y"
-    const parts = expr.split(",").map((p) => p.split("."));
-    return this.push(
-      (n) => "(" + parts.map(([c], i) => `"${c}"::text = $${n + i}`).join(" or ") + ")",
-      ...parts.map((p) => p.slice(2).join(".")),
-    );
+    // supports PostgREST's "a.eq.x,b.eq.y" and nested "and(a.eq.x,b.eq.y),and(...)"
+    const split = (e: string) => {
+      const out: string[] = [];
+      let depth = 0;
+      let cur = "";
+      for (const ch of e) {
+        if (ch === "," && depth === 0) { out.push(cur); cur = ""; continue; }
+        if (ch === "(") depth++;
+        if (ch === ")") depth--;
+        cur += ch;
+      }
+      out.push(cur);
+      return out;
+    };
+    const values: string[] = [];
+    const render = (e: string, joiner: "or" | "and"): ((n: number) => string) => {
+      const parts = split(e).map((p): ((n: number) => string) => {
+        const group = /^(and|or)\((.*)\)$/.exec(p);
+        if (group) return render(group[2], group[1] as "and" | "or");
+        const [c, op, ...rest] = p.split(".");
+        if (op !== "eq") throw new Error(`pg-supabase: or() supports only eq, got ${p}`);
+        const i = values.push(rest.join(".")) - 1;
+        return (n) => `"${c}"::text = $${n + i}`;
+      });
+      return (n) => "(" + parts.map((f) => f(n)).join(` ${joiner} `) + ")";
+    };
+    const make = render(expr, "or");
+    return this.push(make, ...values);
   }
   order(c: string, o?: { ascending?: boolean }) {
     this.orderBy.push(`"${c}" ${o?.ascending === false ? "desc" : "asc"}`);

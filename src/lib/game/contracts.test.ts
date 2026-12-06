@@ -49,6 +49,7 @@ describe("a sparring contract", () => {
     await fightBetween(client, hand, "live", client); // the hand lost: still counts
     await fightBetween(hand, client, "live", null); // a draw: still counts
     await fightBetween(hand, await seasoned("someone_else")); // not with the client
+    await fightBetween(client, await seasoned("third_wheel")); // the client with someone else
     expect(await progressOf(await contract(id))).toBe(2);
     expect((await deliverContract(hand, id)).ok).toBe(true);
     expect((await contract(id)).status).toBe("paid");

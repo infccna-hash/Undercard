@@ -163,8 +163,8 @@ export async function progressOf(c: Contract): Promise<number> {
       .select("id", { count: "exact", head: true })
       .eq("status", "finished")
       .in("mode", ["live", "card"])
-      .or(`challenger_id.eq.${c.client_id},opponent_id.eq.${c.client_id}`)
-      .or(`challenger_id.eq.${c.hand_id},opponent_id.eq.${c.hand_id}`)
+      // One filter, both orders: (client vs hand) or (hand vs client).
+      .or(`and(challenger_id.eq.${c.client_id},opponent_id.eq.${c.hand_id}),and(challenger_id.eq.${c.hand_id},opponent_id.eq.${c.client_id})`)
       .gt("finished_at", c.taken_at)
       .lte("finished_at", until);
     return count ?? 0;
