@@ -41,7 +41,7 @@ export const DOOR_ALONE = "door:alone";
 export const roomMark = (key: RoomKey) => `room:${key}`;
 
 export type RoomKey =
-  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell" | "locker"
+  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell" | "locker" | "contracts"
   | "intel" | "loadout" | "lore" | "chapters"
   | "stable" | "racks" | "rankings" | "assignments";
 
@@ -121,6 +121,11 @@ export const ROOMS: Room[] = [
   {
     key: "assignments", href: "/assignments", label: "nav.assignment", strip: false,
     opens: (d) => d.realFights >= 3, hint: "rooms.hint.real3", ceremony: THE_REST,
+  },
+  {
+    key: "contracts", href: "/contracts", label: "nav.contracts", strip: false,
+    opens: (d) => d.realFights >= 5, hint: "rooms.hint.real5",
+    ceremony: { group: "contracts", title: "Contracts", line: "People pay for good work down here. Hire a sparring partner, or get hired. Never for a result." },
   },
   { key: "settings", href: "/settings", label: "nav.settings", strip: false, opens: null },
 ];
