@@ -25,7 +25,7 @@ describe("rooms", () => {
 
   it("each room opens on its own deed", () => {
     expect(keys({ ...fresh, fought: true })).toContain("floor");
-    expect(keys({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["lore", "chapters"]));
+    expect(keys({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["lore", "chapters", "stairwell"]));
     expect(keys({ ...fresh, won: true })).not.toContain("intel");
     expect(keys({ ...fresh, metSomeone: true })).toContain("intel");
     expect(keys({ ...fresh, skilled: true })).toContain("loadout");
@@ -54,12 +54,13 @@ describe("ceremonies", () => {
   it("a room is announced once, then marked", () => {
     const d = { ...fresh, fought: true, won: true };
     const first = nextCeremony(d, []);
-    expect(first?.rooms).toEqual(["floor"]);
-    const second = nextCeremony(d, [roomMark("floor")]);
-    expect(second?.rooms).toEqual(["lore"]);
-    const third = nextCeremony(d, [roomMark("floor"), roomMark("lore")]);
-    expect(third?.rooms).toEqual(["chapters"]);
-    expect(nextCeremony(d, [roomMark("floor"), roomMark("lore"), roomMark("chapters")])).toBeNull();
+    const seen: string[] = [];
+    const order: string[] = [];
+    for (let c = nextCeremony(d, seen); c; c = nextCeremony(d, seen)) {
+      order.push(...c.rooms);
+      seen.push(...c.rooms.map((k) => roomMark(k as never)));
+    }
+    expect(order).toEqual(["floor", "stairwell", "lore", "chapters"]);
   });
 
   it("rooms that open together are announced together", () => {

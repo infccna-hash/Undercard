@@ -22,6 +22,8 @@ export const LIMITS = {
   report: [86_400, 10],
   block: [3600, 30],
   reaction: [60, 20],
+  mark: [86_400, 5],
+  mark_answer: [86_400, 30],
 } as const satisfies Record<string, readonly [number, number]>;
 export type LimitKey = keyof typeof LIMITS;
 
@@ -48,6 +50,8 @@ export async function allow(what: LimitKey, userId: string): Promise<boolean> {
 }
 
 export const SLOW_DOWN: Record<LimitKey, string> = {
+  mark: "Five marks a day. The wall can wait until tomorrow.",
+  mark_answer: "That's plenty of answers for today. Come back tomorrow.",
   challenge: "That's a lot of challenges. Give it an hour.",
   quick: "Easy. Wait a few minutes before sending more blitz fights.",
   invite_code: "Too many wrong codes. Try again in an hour.",

@@ -41,7 +41,7 @@ export const DOOR_ALONE = "door:alone";
 export const roomMark = (key: RoomKey) => `room:${key}`;
 
 export type RoomKey =
-  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor"
+  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell"
   | "intel" | "loadout" | "lore" | "chapters"
   | "stable" | "racks" | "rankings" | "assignments";
 
@@ -74,6 +74,11 @@ export const ROOMS: Room[] = [
     key: "floor", href: "/floor", label: "nav.floor", strip: true,
     opens: (d) => d.fought, hint: "rooms.hint.fight",
     ceremony: { group: "floor", title: "The Floor", line: "Every fight that isn't over yet. Yours, everyone else's to watch and call, and the ones somebody walked out of." },
+  },
+  {
+    key: "stairwell", href: "/stairwell", label: "nav.stairwell", strip: true,
+    opens: (d) => d.won, hint: "rooms.hint.win",
+    ceremony: { group: "stairwell", title: "The Stairwell", line: "Leave a mark. Put one of your turns on the wall, and see who'd have played it better." },
   },
   { key: "puzzle", href: "/puzzle", label: "nav.puzzle", strip: true, opens: null },
   {
