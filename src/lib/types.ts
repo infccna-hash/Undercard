@@ -32,6 +32,8 @@ export interface Profile {
   vow_at: string | null;
   legend_at: string | null;
   house_hidden: boolean;
+  /** First Night marks: ceremonies seen and choices made (see lib/game/first-night.ts). */
+  first_night?: string[];
 }
 
 export type FightMode = "live" | "house" | "ghost" | "card";
