@@ -5,10 +5,7 @@ import { name, timeAgo } from "@/lib/format";
 import { FighterAvatar } from "@/components/game-ui";
 import { OrbitPost } from "@/components/orbit-post";
 import { WallComposer } from "@/components/wall-composer";
-import { FirstNightPanel } from "@/components/first-night-ui";
-import { WelcomeModal } from "@/components/welcome-modal";
-import { beats, showChecklist } from "@/lib/game/first-night";
-import { loadDeeds } from "@/lib/game/first-night-load";
+import { FirstNightTop } from "@/components/first-night-ui";
 import { isModerator } from "@/lib/game/moderation";
 import { markableFights } from "@/lib/game/stairwell";
 import { CAPTIONS, GRADE_LABEL } from "@/lib/game/stairwell-rules";
@@ -27,12 +24,10 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
   const chapterView = view === "chapter" && !!chapterId;
   const validBefore = before && !Number.isNaN(Date.parse(before)) ? before : null;
 
-  const [{ posts, older }, fights, night] = await Promise.all([
+  const [{ posts, older }, fights] = await Promise.all([
     wallFor(me, { chapterId: chapterView ? chapterId : null, before: validBefore }),
     markableFights(me.id, 6),
-    loadDeeds(me),
   ]);
-  const checklist = showChecklist(night.deeds, night.marks) ? beats(night.deeds, night.marks) : null;
   const people = await profilesById(supabase, [
     ...posts.flatMap((p) => [p.post.author_id, p.mark?.setup.opponent_id ?? "", ...p.comments.map((c) => c.author_id)]),
     ...fights.flatMap((f) => [f.challenger_id, f.opponent_id]),
@@ -47,8 +42,7 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
 
   return (
     <div className="space-y-6">
-      {!me.welcomed_at ? <WelcomeModal handle={me.handle} /> : null}
-      {checklist ? <FirstNightPanel beats={checklist} /> : null}
+      <FirstNightTop me={me} />
 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>

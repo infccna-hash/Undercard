@@ -31,7 +31,10 @@ export async function SiteHeader() {
     : { count: 0 };
   const night = profile ? await loadDeeds(profile) : null;
   const open = night ? ROOMS.filter((r) => isOpen(r, night.deeds, night.marks)) : [];
-  const locked = night ? ROOMS.filter((r) => !isOpen(r, night.deeds, night.marks)) : [];
+  // Locked rooms, soonest first (by what opens them), so More can name the next one.
+  const SOON = ["rooms.hint.fight", "rooms.hint.win", "rooms.hint.met", "rooms.hint.skill", "rooms.hint.locker", "rooms.hint.real3", "rooms.hint.real5"];
+  const soon = (hint?: string) => (hint && SOON.includes(hint) ? SOON.indexOf(hint) : SOON.length);
+  const locked = night ? ROOMS.filter((r) => !isOpen(r, night.deeds, night.marks)).sort((x, y) => soon(x.hint) - soon(y.hint)) : [];
   // The Stairwell is the club's home, so it leads the strip in its own box.
   const home = open.find((r) => r.key === "stairwell");
   const strip = open.filter((r) => r.strip && r !== home);
@@ -106,14 +109,10 @@ export async function SiteHeader() {
                   <Link href="/admin" className="block rounded-lg px-2 py-1.5 hover:bg-volt">Moderation</Link>
                 ) : null}
                 {locked.length ? (
-                  <div className="mt-1 border-t-2 border-ink/20 pt-1">
-                    {locked.map((n) => (
-                      <p key={n.href} className="px-2 py-1 text-muted" title={n.hint ? t(n.hint) : undefined}>
-                        <span aria-hidden>🔒 </span>
-                        {t(n.label)}
-                        {n.hint ? <span className="block text-xs font-medium">{t(n.hint)}</span> : null}
-                      </p>
-                    ))}
+                  /* Not a list of everything you can't do yet: just how many, and the next one. */
+                  <div className="mt-1 border-t-2 border-ink/20 px-2 pb-1 pt-1.5 text-xs font-medium text-muted">
+                    <p>{t("rooms.more", { n: locked.length })}</p>
+                    {locked[0].hint ? <p className="mt-0.5">{t("rooms.next", { room: t(locked[0].label), hint: t(locked[0].hint) })}</p> : null}
                   </div>
                 ) : null}
               </div>

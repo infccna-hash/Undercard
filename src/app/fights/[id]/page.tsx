@@ -42,6 +42,7 @@ import { PagesFound } from "@/components/cult-ui";
 import type { Fight, FightRound, Item, Profile } from "@/lib/types";
 import { isRackTier, rackDrop } from "@/lib/game/racks";
 import { RackDropPanel } from "@/components/rack-ui";
+import { LEARNER_FIGHTS } from "@/lib/game/first-night";
 
 export const metadata: Metadata = { title: "Fight" };
 
@@ -148,11 +149,14 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const { data: rackHolder } = drop?.kind === "taken" && drop.holderId
     ? await supabase.from("profiles").select("*").eq("id", drop.holderId).maybeSingle<Profile>()
     : { data: null };
-  // The coach rides along in your first few Basement fights.
-  const { count: myFinished } = fight.mode === "house" && myMove
-    ? await supabase.from("fights").select("id", { count: "exact", head: true }).eq("challenger_id", me.id).eq("status", "finished")
+  // The coach rides along in your first few Basement fights. In the first two
+  // (this one not counted) the fight is kept small: basic moves only, no Surge,
+  // no trap, a short sidebar and a short result.
+  const { count: myFinished } = fight.mode === "house" && mySide === "a"
+    ? await supabase.from("fights").select("id", { count: "exact", head: true }).eq("challenger_id", me.id).eq("status", "finished").neq("id", fight.id)
     : { count: 99 };
-  const coach = fight.mode === "house" && (myFinished ?? 99) < 5;
+  const coach = fight.mode === "house" && myMove && (myFinished ?? 99) < 5;
+  const learner = fight.mode === "house" && (myFinished ?? 99) < LEARNER_FIGHTS;
   // Your armed trap: only you can read what it's for (RLS on fight_traps).
   const { data: myTrap } = fight.status === "active" && mySide && board[mySide].trap
     ? await supabase.from("fight_traps").select("action").eq("fight_id", fight.id).eq("side", mySide).maybeSingle<{ action: string }>()
@@ -252,6 +256,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             me: mySide === "a" ? fighterA : fighterB,
             them: mySide === "a" ? fighterB : fighterA,
             discovered,
+            learner,
           }}
         />
       ) : (
@@ -313,10 +318,11 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           ) : null}
 
           {fight.status === "finished" ? <Result fight={fight} a={a} b={b} viewerId={me.id} why={decisionWhy(fight, a, b, t)} /> : null}
-          {drop ? (
+          {drop && (!learner || drop.kind === "won") ? (
             <RackDropPanel drop={drop} fighter={name(b)} holder={rackHolder ? { handle: rackHolder.handle, label: name(rackHolder) } : null} t={t} />
           ) : null}
-          {story ? (
+          {fight.status === "finished" && learner && mySide ? <LearnerNext won={iWon} them={name(b)} /> : null}
+          {story && !learner ? (
             <FightStoryPanel
               story={story}
               side={storySide}
@@ -326,7 +332,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
               labels={labels}
             />
           ) : null}
-          {review ? <FightReviewPanel review={review} t={t} /> : null}
+          {review && !learner ? <FightReviewPanel review={review} t={t} /> : null}
           {foundHere.length ? <PagesFound pages={foundHere} /> : null}
 
           {fight.status === "finished" && mySide ? (
@@ -473,6 +479,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             </section>
           ) : null}
 
+          {learner ? null : (
           <section aria-labelledby="your-combos">
             <h2 id="your-combos" className="panel">Secret combos</h2>
             <ul className="card-game divide-y-2 divide-ink/5 overflow-hidden">
@@ -495,14 +502,34 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
               span turns. Nobody can tell you which they are, except someone who already knows.
             </p>
           </section>
+          )}
 
+          {learner ? (
+            <details className="card-game overflow-hidden">
+              <summary className="game cursor-pointer px-4 py-2.5 text-base">How the ring works</summary>
+              <RingGuide compact />
+            </details>
+          ) : (
           <section aria-labelledby="how">
             <h2 id="how" className="panel">How the ring works</h2>
             <RingGuide compact />
             {twist ? <p className="mt-2 text-sm font-bold">This fight: {twist.blurb}</p> : null}
           </section>
+          )}
         </aside>
       </div>
     </div>
+  );
+}
+
+/** After a learner fight: one way on, instead of the full post-fight report. */
+function LearnerNext({ won, them }: { won: boolean; them: string }) {
+  return (
+    <section className="card-game flex flex-wrap items-center gap-3 p-4" style={{ background: "#fff4c2" }}>
+      <p className="min-w-0 flex-1 font-bold">
+        {won ? "That's one. Back upstairs: the Doorman has your next step." : `Everyone loses to ${them} once. Read the coach's tip and go again.`}
+      </p>
+      <Link href="/" className="btn px-4 py-2 text-sm">{won ? "What's next" : "Back to the club"}</Link>
+    </section>
   );
 }

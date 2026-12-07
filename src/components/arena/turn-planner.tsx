@@ -81,6 +81,8 @@ interface PlannerProps {
   traps?: boolean;
   /** Mind games: you're picking blind. `first` says whether you have the initiative this exchange. */
   blind?: { first: boolean };
+  /** A new fighter's first Basement fights: the basic moves only, no Surge and no trap. */
+  learner?: boolean;
 }
 
 /**
@@ -103,6 +105,7 @@ function TurnPlanner({
   submit = lockIn,
   traps = true,
   blind,
+  learner = false,
 }: PlannerProps & { plan: Action[]; setPlan: (f: (p: Action[]) => Action[]) => void; coach: boolean }) {
   const t = useT();
   const [state, action] = useActionState(submit, null);
@@ -125,9 +128,9 @@ function TurnPlanner({
   const surged = plan.includes("surge");
   const done = used >= max + (surged ? 1 : 0) || plan.some((p) => ACTION_INFO[p].endsTurn) || cur[other].hp <= 0;
   const myStyle = STYLE_KEYS.find((k) => edgesMe.includes(k)) ?? null;
-  const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), ...(blind ? [] : (["surge"] as Action[]))];
+  const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), ...(blind || learner ? [] : (["surge"] as Action[]))];
   const [trap, setTrap] = useState<string>("");
-  const canTrap = traps && !blind && !board[side].trapUsed;
+  const canTrap = traps && !blind && !learner && !board[side].trapUsed;
   const trapOptions = TRAPPABLE.filter((a) => !(SIGNATURES as readonly string[]).includes(a) || edgesThem.includes(STYLE_KEYS.find((k) => STYLES[k].signature === a)!));
 
   // The most they could hit you for on their next turn, from where your plan leaves you.
@@ -169,7 +172,7 @@ function TurnPlanner({
       {coach ? (
         <p className="flex items-start gap-2 border-b-2 border-ink/10 bg-volt-soft px-3 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm">
           <span className="game shrink-0 rounded bg-ink px-1.5 text-[0.6rem] leading-5 text-volt">{t("coach.title")}</span>
-          <span>{t(coachTip(cur, side))}</span>
+          <span>{t(coachTip(cur, side, learner))}</span>
         </p>
       ) : null}
 

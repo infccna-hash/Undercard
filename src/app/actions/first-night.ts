@@ -23,5 +23,5 @@ export async function chooseFirstNight(form: FormData): Promise<void> {
   if (!me) redirect("/login");
   const mark = String(form.get("mark") ?? "");
   await addFirstNightMarks(me.id, [mark]);
-  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
 }

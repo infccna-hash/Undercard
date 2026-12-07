@@ -21,6 +21,9 @@ describe("the coach", () => {
     expect(coachTip(at(0, 1), "a")).toBe("coach.meRopes");
     expect(coachTip(at(2, 4, { stamina: 1 }), "a")).toBe("coach.tired");
     expect(coachTip(at(2, 3), "a")).toBe("coach.close");
+    // A learner has no Surge button yet, so the coach never points at it.
+    expect(coachTip(at(2, 3, { momentum: 99 }), "a")).toBe("coach.surge");
+    expect(coachTip(at(2, 3, { momentum: 99 }), "a", true)).not.toBe("coach.surge");
   });
 });
 
