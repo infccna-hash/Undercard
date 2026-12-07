@@ -239,9 +239,33 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
             on: true,
           };
 
+  // The trap lives in the top row, beside the slots: the sticky commit bar on a
+  // phone can't cover it there.
+  const trapButton = trap ? (
+    trap.value && !trapMode ? (
+      <button type="button" onClick={() => trap.set("")} className="h-9 shrink-0 rounded-lg border-2 border-ink bg-p2-soft px-2 text-xs font-bold" aria-label={t("dial.trapClear")}>
+        {t("dial.trapOn", { move: labelOf(trap.value as Action) })} ✕
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setTrapMode(!trapMode)}
+        aria-pressed={trapMode}
+        className={`h-9 shrink-0 rounded-lg border-2 border-ink px-2.5 text-xs font-bold ${trapMode ? "bg-p2" : "bg-card"}`}
+        style={trapMode ? undefined : { boxShadow: "2px 2px 0 #000" }}
+      >
+        {trapMode ? t("dial.trapCancel") : t("dial.trap")}
+      </button>
+    )
+  ) : null;
+
   return (
     <div className="flex flex-col items-center gap-2 px-2 pb-2 pt-2 sm:px-3">
-      <ol className="flex w-full max-w-md gap-1.5" aria-label={t("plan.count", { n: queue.length, max: slots })}>
+      <div className="flex w-full max-w-md items-center gap-1.5">
+        {trapMode ? (
+          <p className="min-w-0 flex-1 text-xs font-semibold leading-snug">{t("dial.trapHint")}</p>
+        ) : (
+      <ol className="flex min-w-0 flex-1 gap-1.5" aria-label={t("plan.count", { n: queue.length, max: slots })}>
         {Array.from({ length: Math.max(slots, queue.length) }, (_, i) => {
           const a = queue[i];
           return (
@@ -256,7 +280,11 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
           );
         })}
       </ol>
-      <div className="relative aspect-square w-full max-w-[300px] sm:max-w-[280px]">
+        )}
+        {trapButton}
+      </div>
+      {/* Small enough that the slots, the dial and the commit bar fit one phone screen. */}
+      <div className="relative aspect-square w-full max-w-[min(280px,34svh)] sm:max-w-[280px]">
         <svg
           ref={svgRef}
           viewBox="0 0 320 320"
@@ -277,6 +305,7 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
           }}
           onKeyDown={onKey}
         >
+          <title>{t("dial.hint")}</title>
           <circle cx={C + 4} cy={C + 5} r={152} fill="#000" />
           <circle cx={C} cy={C} r={152} fill={trapMode ? "var(--color-p2)" : "var(--color-card)"} stroke="#000" strokeWidth={3} />
           <g transform={`rotate(${rot.toFixed(2)} ${C} ${C})`}>
@@ -286,7 +315,7 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
               const live = trapMode || (!m.why && !full);
               const fill = trapMode ? "var(--color-p2-soft)" : live ? MOVE_COLOR[m.action] : "var(--color-line)";
               const ink = live && !trapMode && DARK_TEXT[m.action] ? "#fff" : "#000";
-              const fs = Math.min(9.5, 64 / Math.max(1, m.label.length * 0.68));
+              const fs = Math.min(11, 66 / Math.max(1, m.label.length * 0.68));
               return (
                 <g key={`${trapMode ? "trap" : "move"}-${m.action}`}>
                   <path d={arc(a - step / 2 + 1, a + step / 2 - 1)} fill={fill} stroke="#000" strokeWidth={i === sel ? 4 : 2.5} strokeLinejoin="round" />
@@ -295,7 +324,7 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
                       {m.label}
                     </text>
                     {trapMode ? null : (
-                      <text x={lx} y={ly + 11} textAnchor="middle" fontSize={10} fontWeight={800} fill={ink}>
+                      <text x={lx} y={ly + 12} textAnchor="middle" fontSize={11} fontWeight={800} fill={ink}>
                         {m.action === "surge" ? t("dial.free") : `${m.cost}⚡`}
                       </text>
                     )}
@@ -320,25 +349,6 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
         </button>
       </div>
 
-      <div className="flex w-full flex-wrap items-center justify-center gap-2 text-xs font-semibold sm:text-sm">
-        {trap ? (
-          trap.value && !trapMode ? (
-            <button type="button" onClick={() => trap.set("")} className="rounded-lg border-2 border-ink bg-p2-soft px-2.5 py-1.5 font-bold" aria-label={t("dial.trapClear")}>
-              {t("dial.trapOn", { move: labelOf(trap.value as Action) })} ✕
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setTrapMode(!trapMode)}
-              aria-pressed={trapMode}
-              className={`rounded-lg border-2 border-ink px-2.5 py-1.5 font-bold ${trapMode ? "bg-p2" : "bg-card"}`}
-            >
-              {trapMode ? t("dial.trapCancel") : t("dial.trap")}
-            </button>
-          )
-        ) : null}
-        <span className="text-muted">{trapMode ? t("dial.trapHint") : t("dial.hint")}</span>
-      </div>
     </div>
   );
 }
