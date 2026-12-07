@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Pick a handle" };
 export default async function Onboarding() {
   const { user, profile } = await getViewer();
   if (!user) redirect("/login");
-  if (profile) redirect("/dashboard");
+  if (profile) redirect("/");
   return (
     <div className="mx-auto max-w-md pt-6">
       <h1 className="display-pop text-5xl sm:text-6xl">Pick a handle</h1>

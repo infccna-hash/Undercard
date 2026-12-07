@@ -41,9 +41,9 @@ export const DOOR_ALONE = "door:alone";
 export const roomMark = (key: RoomKey) => `room:${key}`;
 
 export type RoomKey =
-  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "floor" | "stairwell" | "locker" | "contracts"
+  | "fights" | "fighters" | "gym" | "puzzle" | "settings" | "stairwell" | "locker" | "contracts"
   | "intel" | "loadout" | "lore" | "chapters"
-  | "stable" | "racks" | "rankings" | "assignments";
+  | "stable" | "racks" | "rankings";
 
 export interface Room {
   key: RoomKey;
@@ -63,18 +63,14 @@ export interface Room {
 const THE_REST = {
   group: "the-rest",
   title: "The rest of the club",
-  line: "Three real fights. People know your name now. The rankings, the racks, the stable and the weekly assignment are open to you.",
+  line: "Three real fights. People know your name now. The rankings, the racks and the stable are open to you.",
 };
 
 export const ROOMS: Room[] = [
-  { key: "fights", href: "/dashboard", label: "nav.fights", strip: true, opens: null },
+  // The Floor holds every fight of yours (the old dashboard was split between it and the wall).
+  { key: "fights", href: "/floor", label: "nav.fights", strip: true, opens: null },
   { key: "fighters", href: "/fighters", label: "nav.fighters", strip: true, opens: null },
   { key: "gym", href: "/gym", label: "nav.gym", strip: true, opens: null },
-  {
-    key: "floor", href: "/floor", label: "nav.floor", strip: true,
-    opens: (d) => d.fought, hint: "rooms.hint.fight",
-    ceremony: { group: "floor", title: "The Floor", line: "Every fight that isn't over yet. Yours, everyone else's to watch and call, and the ones somebody walked out of." },
-  },
   {
     // The wall is the home page now, so it's open from the first night.
     key: "stairwell", href: "/", label: "nav.stairwell", strip: true,
@@ -116,10 +112,6 @@ export const ROOMS: Room[] = [
   },
   {
     key: "racks", href: "/racks", label: "nav.racks", strip: false,
-    opens: (d) => d.realFights >= 3, hint: "rooms.hint.real3", ceremony: THE_REST,
-  },
-  {
-    key: "assignments", href: "/assignments", label: "nav.assignment", strip: false,
     opens: (d) => d.realFights >= 3, hint: "rooms.hint.real3", ceremony: THE_REST,
   },
   {
@@ -247,32 +239,20 @@ export function showChecklist(deeds: Deeds, marks: readonly string[]) {
 export const LEARNER_FIGHTS = 2;
 
 /**
- * Dashboard panels follow the same idea as the rooms: a new fighter sees only
+ * Home-page panels follow the same idea as the rooms: a new fighter sees only
  * what they can use yet. Each panel opens on a deed; veterans see them all.
- * When a panel moves to another page, its guard moves with it.
+ * The old dashboard was split: the Today box on the wall (puzzle, style,
+ * tonight, rival) and the Floor (blitz, call-out). A panel's guard moves with it.
  */
-export type PanelKey =
-  | "record" | "style" | "puzzle" | "blitz" | "rule" | "regulars" | "tonight" | "live" | "online"
-  | "rival" | "season" | "lore" | "callout" | "mindgames" | "chapter" | "assignment";
+export type PanelKey = "puzzle" | "style" | "blitz" | "tonight" | "callout" | "rival";
 
 export const PANELS: Record<PanelKey, (d: Deeds) => boolean> = {
-  /** Respect, rank and bruises on the player card. */
-  record: (d) => d.fought,
   puzzle: (d) => d.fought,
-  live: (d) => d.fought,
-  online: (d) => d.fought,
   style: (d) => d.won,
   blitz: (d) => d.won,
   tonight: (d) => d.won,
   callout: (d) => d.won,
-  lore: (d) => d.won,
-  chapter: (d) => d.won || d.inChapter,
-  regulars: (d) => d.metSomeone,
   rival: (d) => d.metSomeone,
-  rule: (d) => d.realFights >= 1,
-  season: (d) => d.realFights >= 3,
-  assignment: (d) => d.realFights >= 3,
-  mindgames: (d) => d.realFights >= 3,
 };
 
 export function panelOpen(key: PanelKey, deeds: Deeds, marks: readonly string[]) {

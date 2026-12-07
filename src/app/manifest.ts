@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Undercard",
     short_name: "Undercard",
     description: "An invite-only fight club you play with friends. Turn-based, nothing hidden, the better plan wins.",
-    start_url: "/dashboard",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#eef3fb",

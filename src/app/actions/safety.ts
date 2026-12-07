@@ -36,7 +36,7 @@ export async function regularAction(_: ActionState, form: FormData): Promise<Act
   const on = form.get("on") === "1";
   const res = await setRegular(me, String(form.get("user_id") ?? ""), on);
   if (!res.ok) return { error: res.error };
-  revalidatePath("/dashboard");
+  revalidatePath("/floor");
   revalidatePath("/fighters");
   return { ok: on ? "Added to your regulars." : "Taken off your regulars." };
 }

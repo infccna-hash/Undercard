@@ -21,28 +21,30 @@ const keys = (d: Deeds, marks: string[] = []) => openRooms(d, marks).map((r) => 
 
 describe("rooms", () => {
   it("a brand-new fighter sees only the first rooms", () => {
-    // The wall is the home page, so it is open from the start.
+    // The wall is the home page and the Floor holds your fights, so both are open from the start.
     expect(keys(fresh)).toEqual(["fighters", "fights", "gym", "puzzle", "settings", "stairwell"]);
+    expect(ROOMS.find((r) => r.key === "fights")!.href).toBe("/floor");
   });
 
   it("each room opens on its own deed", () => {
-    expect(keys({ ...fresh, fought: true })).toContain("floor");
     expect(keys({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["lore", "chapters"]));
     expect(keys({ ...fresh, won: true })).not.toContain("intel");
     expect(keys({ ...fresh, metSomeone: true })).toContain("intel");
     expect(keys({ ...fresh, skilled: true })).toContain("loadout");
     expect(keys({ ...fresh, inChapter: true })).toContain("chapters");
     expect(keys({ ...fresh, realFights: 2 })).not.toContain("racks");
-    expect(keys({ ...fresh, realFights: 3 })).toEqual(expect.arrayContaining(["racks", "stable", "rankings", "assignments"]));
+    expect(keys({ ...fresh, realFights: 3 })).toEqual(expect.arrayContaining(["racks", "stable", "rankings"]));
   });
 
   it("veterans keep every room", () => {
     expect(keys(fresh, [VETERAN])).toHaveLength(ROOMS.length);
   });
 
-  it("every href in the old menu is still a room", () => {
+  it("every href in the old menu is still a room (the dashboard became the Floor; assignments are retired)", () => {
     const hrefs = ROOMS.map((r) => r.href);
-    for (const h of ["/dashboard", "/fighters", "/gym", "/stable", "/puzzle", "/leaderboard", "/intel", "/lore", "/loadout", "/racks", "/chapters", "/assignments", "/settings"]) {
+    expect(hrefs).not.toContain("/dashboard");
+    expect(hrefs).not.toContain("/assignments");
+    for (const h of ["/floor", "/fighters", "/gym", "/stable", "/puzzle", "/leaderboard", "/intel", "/lore", "/loadout", "/racks", "/chapters", "/settings"]) {
       expect(hrefs).toContain(h);
     }
   });
@@ -56,30 +58,31 @@ describe("ceremonies", () => {
   it("a first win is one screen for every door it opens, then nothing more", () => {
     const d = { ...fresh, fought: true, won: true };
     const c = nextCeremony(d, [])!;
-    expect(c.title).toBe("Three doors open");
-    expect(c.rooms).toEqual(["floor", "lore", "chapters"]);
-    expect(c.doors.map((x) => x.title)).toEqual(["The Floor", "Lore", "Chapters"]);
+    expect(c.title).toBe("Two doors open");
+    expect(c.rooms).toEqual(["lore", "chapters"]);
+    expect(c.doors.map((x) => x.title)).toEqual(["Lore", "Chapters"]);
     expect(nextCeremony(d, c.rooms.map(roomMark))).toBeNull();
   });
 
   it("one door alone keeps its own title and line", () => {
-    const c = nextCeremony({ ...fresh, fought: true }, [])!;
-    expect(c.title).toBe("The Floor");
-    expect(c.rooms).toEqual(["floor"]);
+    expect(nextCeremony({ ...fresh, fought: true }, [])).toBeNull(); // nothing new opens on a first fight now
+    const c = nextCeremony({ ...fresh, metSomeone: true }, [])!;
+    expect(c.title).toBe("Intel");
+    expect(c.rooms).toEqual(["intel"]);
     expect(c.doors).toEqual([]);
   });
 
   it("rooms that share a group read as one door", () => {
     const c = nextCeremony({ ...fresh, realFights: 3 }, [roomMark("locker")])!;
     expect(c.title).toBe("The rest of the club");
-    expect(c.rooms.sort()).toEqual(["assignments", "racks", "rankings", "stable"]);
+    expect(c.rooms.sort()).toEqual(["racks", "rankings", "stable"]);
   });
 
   it("only rooms not yet announced are counted", () => {
     const d = { ...fresh, fought: true, won: true };
-    const c = nextCeremony(d, [roomMark("floor")])!;
-    expect(c.title).toBe("Two doors open");
-    expect(c.rooms).toEqual(["lore", "chapters"]);
+    const c = nextCeremony(d, [roomMark("lore")])!;
+    expect(c.title).toBe("Chapters");
+    expect(c.rooms).toEqual(["chapters"]);
   });
 
   it("veterans never get one", () => {
@@ -124,11 +127,10 @@ describe("panels", () => {
   });
 
   it("they open as the fighter goes", () => {
-    expect(open({ ...fresh, fought: true })).toEqual(expect.arrayContaining(["record", "puzzle"]));
-    expect(open({ ...fresh, fought: true })).not.toContain("blitz");
-    expect(open({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["blitz", "callout", "lore", "chapter", "style"]));
-    expect(open({ ...fresh, fought: true, won: true })).not.toContain("season");
-    expect(open({ ...fresh, realFights: 3, metSomeone: true })).toEqual(expect.arrayContaining(["season", "assignment", "rival"]));
+    expect(open({ ...fresh, fought: true })).toEqual(["puzzle"]);
+    expect(open({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["blitz", "callout", "tonight", "style"]));
+    expect(open({ ...fresh, fought: true, won: true })).not.toContain("rival");
+    expect(open({ ...fresh, metSomeone: true })).toContain("rival");
   });
 
   it("veterans see every panel", () => {

@@ -10,7 +10,7 @@ export async function puzzleMove(_: ActionState, form: FormData): Promise<Action
   if (!me) return { error: "Sign in first." };
   const res = await playPuzzle(me, form.getAll("beat").map(String));
   revalidatePath("/puzzle");
-  revalidatePath("/dashboard");
+  revalidatePath("/");
   if (!res.ok) return { error: res.error };
   return { ok: res.stage === "solved" ? "Solved." : "Your move." };
 }

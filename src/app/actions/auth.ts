@@ -9,7 +9,7 @@ import type { ActionState } from "@/lib/types";
 
 function safeNext(raw: FormDataEntryValue | null) {
   const next = typeof raw === "string" ? raw : "";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
 /** Constant-time comparison, so a wrong code costs the same as a right one. */

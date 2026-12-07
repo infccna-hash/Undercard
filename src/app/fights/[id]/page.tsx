@@ -214,7 +214,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
       <FightLive fightId={fight.id} round={fight.current_round} status={fight.status} />
       {focus ? <span data-fight-focus hidden /> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/dashboard" className="chip hover:bg-volt-soft">
+        <Link href="/floor" className="chip hover:bg-volt-soft">
           <span aria-hidden>←</span> Your fights
         </Link>
         <span className="chip bg-ink text-paper">{modeLabel}</span>
@@ -395,7 +395,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                     ))}
                   </div>
                 )}
-                <p className="mt-2 text-xs font-medium text-muted">Whoever has more of their health left once {board.toMove === "a" ? name(a) : name(b)} has moved. Right calls count as reads on your profile.</p>
+                <p className="mt-2 text-xs font-medium text-muted">Whoever has more of their health left once {board.toMove === "a" ? name(a) : name(b)} has moved.</p>
               </div>
             </section>
           ) : null}
