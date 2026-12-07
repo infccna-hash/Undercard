@@ -32,7 +32,9 @@ export async function SiteHeader() {
   const night = profile ? await loadDeeds(profile) : null;
   const open = night ? ROOMS.filter((r) => isOpen(r, night.deeds, night.marks)) : [];
   const locked = night ? ROOMS.filter((r) => !isOpen(r, night.deeds, night.marks)) : [];
-  const strip = open.filter((r) => r.strip);
+  // The Stairwell is the club's home, so it leads the strip in its own box.
+  const home = open.find((r) => r.key === "stairwell");
+  const strip = open.filter((r) => r.strip && r !== home);
   const more = open.filter((r) => !r.strip);
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
@@ -78,6 +80,14 @@ export async function SiteHeader() {
                 <span className="hidden tabular-nums sm:inline">{profile.respect}</span>
                 <RankBadge respect={profile.respect} size="sm" />
               </Link>
+              {home ? (
+                <Link
+                  href={home.href}
+                  className="mr-1 shrink-0 rounded-lg border-2 border-ink bg-volt px-2 py-0.5 shadow-[2px_2px_0_#000] hover:bg-p2 hover:text-white sm:px-2.5 sm:py-1"
+                >
+                  {t(home.label)}
+                </Link>
+              ) : null}
               {strip.map((n) => (
                 <Link key={n.href} href={n.href} className={roomLink}>
                   {t(n.label)}
