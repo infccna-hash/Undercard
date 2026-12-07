@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { lockIn } from "@/app/actions/fights";
 import type { ActionState } from "@/lib/types";
@@ -8,7 +8,6 @@ import { sfx } from "@/lib/audio/sound";
 import { Bolt, MOVE_COLOR, MoveIcon } from "@/components/game-ui";
 import { Arena, type ArenaFighter, type ArenaProps } from "@/components/arena/arena";
 import { MoveDial, type DialMove } from "@/components/arena/move-dial";
-import { getController, type Controller } from "@/lib/controller";
 import {
   BASIC_ACTIONS,
   SIGNATURES,
@@ -129,9 +128,6 @@ function TurnPlanner({
   const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), ...(blind ? [] : (["surge"] as Action[]))];
   const [trap, setTrap] = useState<string>("");
   const canTrap = traps && !blind && !board[side].trapUsed;
-  const [controller, setController] = useState<Controller>("dial");
-  useEffect(() => setController(getController()), []);
-  const dial = controller === "dial";
   const trapOptions = TRAPPABLE.filter((a) => !(SIGNATURES as readonly string[]).includes(a) || edgesThem.includes(STYLE_KEYS.find((k) => STYLES[k].signature === a)!));
 
   // The most they could hit you for on their next turn, from where your plan leaves you.
@@ -178,7 +174,7 @@ function TurnPlanner({
       ) : null}
 
       {/* actions: the dial, or the button grid (Settings) */}
-      {dial ? (
+      <div className="controller-dial">
         <MoveDial
           moves={DIAL_ORDER.filter((a) => shown.includes(a)).map((a): DialMove => {
             const why = whyNot(cur, a, edgesMe, plan);
@@ -193,7 +189,8 @@ function TurnPlanner({
           queue={plan.filter((p) => p !== "surge")}
           slots={plan.some((p) => ACTION_INFO[p].endsTurn) ? used : max + (surged ? 1 : 0)}
         />
-      ) : (
+      </div>
+      <div className="controller-grid">
         <div className={`grid grid-cols-4 gap-1.5 p-2 sm:grid-cols-6 sm:gap-2 sm:p-3 ${shown.length > 10 ? "lg:grid-cols-11" : "lg:grid-cols-10"}`}>
           {shown.map((a) => {
             const why = done ? "turn_over" : whyNot(cur, a, edgesMe, plan);
@@ -222,7 +219,7 @@ function TurnPlanner({
             );
           })}
         </div>
-      )}
+      </div>
 
       {blind ? (
         <p className="border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm" role="note">
@@ -231,13 +228,13 @@ function TurnPlanner({
       ) : null}
 
       {/* the trap: secret, once per fight; the warning when theirs is armed */}
-      {board[other].trap || (canTrap && !dial) ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+      {board[other].trap || canTrap ? (
+        <div className={`flex-wrap items-center gap-x-3 gap-y-1.5 border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm ${board[other].trap ? "flex" : "controller-grid flex"}`}>
           {board[other].trap ? (
             <span className="rounded-md border-2 border-ink bg-p2-soft px-2 py-0.5 font-bold">{t("trap.theirs", { name: them.name })}</span>
           ) : null}
-          {canTrap && !dial ? (
-            <label className="flex flex-wrap items-center gap-2">
+          {canTrap ? (
+            <label className="controller-grid flex flex-wrap items-center gap-2">
               <span>{t("trap.set")}</span>
               <select value={trap} onChange={(e) => setTrap(e.target.value)} className="field w-auto py-1 text-xs sm:text-sm">
                 <option value="">{t("trap.none")}</option>

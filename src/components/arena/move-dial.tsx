@@ -72,11 +72,14 @@ const mod = (a: number, n: number) => ((a % n) + n) % n;
 export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slots }: Props) {
   const t = useT();
   const { pending } = useFormStatus();
-  const n = moves.length;
-  const step = 360 / n;
   const [rot, setRotState] = useState(0);
   const [bump, setBump] = useState(false);
-  const [trapMode, setTrapMode] = useState(false);
+  const [trapMode, setTrapModeState] = useState(false);
+  // A trap is set on a move THEY might make, so in trap mode the ring holds the
+  // trap options (their signature included), not your own moves.
+  const ring: DialMove[] = trapMode && trap ? trap.options.map((a) => ({ action: a, label: labelOf(a), cost: 0, why: null, effect: "" })) : moves;
+  const n = ring.length;
+  const step = 360 / n;
   const rotRef = useRef(0);
   const raf = useRef(0);
   const bumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -86,7 +89,7 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
 
   const selOf = (r: number) => mod(Math.round(-r / step), n);
   const sel = selOf(rot);
-  const cur = moves[sel];
+  const cur = ring[sel];
 
   const tick = () => {
     sfx("tick");
@@ -138,9 +141,16 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
   }, []);
   useEffect(() => () => { cancelAnimationFrame(raf.current); clearTimeout(bumpTimer.current); }, []);
 
+  // The ring changes size between modes: start each mode on its first move.
+  const setTrapMode = (on: boolean) => {
+    cancelAnimationFrame(raf.current);
+    rotRef.current = 0;
+    setRotState(0);
+    setTrapModeState(on);
+  };
   // A used trap, or a trap no longer offered, ends trap mode.
   useEffect(() => {
-    if (!trap) setTrapMode(false);
+    if (!trap) setTrapModeState(false);
   }, [trap]);
 
   const angleOf = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -185,8 +195,8 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
     tween(Math.round(rotRef.current / step) * step);
   };
 
-  const trappable = (a: Action) => !!trap && trap.options.includes(a);
-  const trapOk = trapMode && trappable(cur.action);
+  const trapOk = trapMode && !!trap;
+  const commit = !trapMode && full && ready;
 
   const press = () => {
     if (trapMode) {
@@ -206,16 +216,16 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
       e.preventDefault();
       spin(-1);
     } else if (e.key === "Enter" || e.key === " ") {
-      if (!trapMode && full) return; // let Enter submit the form
       e.preventDefault();
-      press();
+      if (commit) {
+        if (!pending) e.currentTarget.closest("form")?.requestSubmit();
+      } else press();
     }
   };
 
   // The centre: lock in, set the trap, add the move, or say why not.
-  const commit = !trapMode && full && ready;
   const centre = trapMode
-    ? { top: t("dial.trapSet"), main: cur.label, sub: trapOk ? "" : t("dial.trapNo"), bg: trapOk ? "var(--color-p2)" : "var(--color-line)", ink: "#000", on: trapOk }
+    ? { top: t("dial.trapSet"), main: cur.label, sub: "", bg: "var(--color-p2)", ink: "#000", on: trapOk }
     : commit
       ? { top: t("dial.full"), main: pending ? t("plan.moving") : t("plan.commit"), sub: "", bg: "var(--color-volt)", ink: "#000", on: !pending }
       : cur.why || full
@@ -270,23 +280,25 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
           <circle cx={C + 4} cy={C + 5} r={152} fill="#000" />
           <circle cx={C} cy={C} r={152} fill={trapMode ? "var(--color-p2)" : "var(--color-card)"} stroke="#000" strokeWidth={3} />
           <g transform={`rotate(${rot.toFixed(2)} ${C} ${C})`}>
-            {moves.map((m, i) => {
+            {ring.map((m, i) => {
               const a = i * step;
               const [lx, ly] = pol(112, a);
-              const live = trapMode ? trappable(m.action) : !m.why && !full;
-              const fill = trapMode ? (live ? "var(--color-p2-soft)" : "var(--color-line)") : live ? MOVE_COLOR[m.action] : "var(--color-line)";
+              const live = trapMode || (!m.why && !full);
+              const fill = trapMode ? "var(--color-p2-soft)" : live ? MOVE_COLOR[m.action] : "var(--color-line)";
               const ink = live && !trapMode && DARK_TEXT[m.action] ? "#fff" : "#000";
               const fs = Math.min(9.5, 64 / Math.max(1, m.label.length * 0.68));
               return (
-                <g key={m.action}>
+                <g key={`${trapMode ? "trap" : "move"}-${m.action}`}>
                   <path d={arc(a - step / 2 + 1, a + step / 2 - 1)} fill={fill} stroke="#000" strokeWidth={i === sel ? 4 : 2.5} strokeLinejoin="round" />
                   <g transform={`rotate(${(-rot).toFixed(2)} ${lx.toFixed(1)} ${ly.toFixed(1)})`} opacity={live ? 1 : 0.5} aria-hidden>
-                    <text x={lx} y={ly - 2} textAnchor="middle" fontSize={fs} fill={ink} style={{ fontFamily: "var(--font-game)" }}>
+                    <text x={lx} y={trapMode ? ly + 3 : ly - 2} textAnchor="middle" fontSize={fs} fill={ink} style={{ fontFamily: "var(--font-game)" }}>
                       {m.label}
                     </text>
-                    <text x={lx} y={ly + 11} textAnchor="middle" fontSize={10} fontWeight={800} fill={ink}>
-                      {m.action === "surge" ? t("dial.free") : `${m.cost}⚡`}
-                    </text>
+                    {trapMode ? null : (
+                      <text x={lx} y={ly + 11} textAnchor="middle" fontSize={10} fontWeight={800} fill={ink}>
+                        {m.action === "surge" ? t("dial.free") : `${m.cost}⚡`}
+                      </text>
+                    )}
                   </g>
                 </g>
               );
@@ -317,7 +329,7 @@ export function MoveDial({ moves, onPick, full, ready, trap, labelOf, queue, slo
           ) : (
             <button
               type="button"
-              onClick={() => setTrapMode((v) => !v)}
+              onClick={() => setTrapMode(!trapMode)}
               aria-pressed={trapMode}
               className={`rounded-lg border-2 border-ink px-2.5 py-1.5 font-bold ${trapMode ? "bg-p2" : "bg-card"}`}
             >

@@ -150,6 +150,12 @@ body {
   }
 }
 
+/* Fight controller (Settings): the page renders both, <html data-controller> shows one. */
+:root[data-controller="grid"] .controller-dial,
+:root:not([data-controller="grid"]) .controller-grid {
+  display: none;
+}
+
 /* Reduced motion follows the device unless the player chose "always animate" (Settings, html[data-motion="full"]). */
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]) *,
