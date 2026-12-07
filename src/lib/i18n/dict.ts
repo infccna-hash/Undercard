@@ -14,6 +14,7 @@ const en = {
   "nav.floor": "Floor", "nav.stairwell": "Stairwell", "nav.locker": "Locker Room", "nav.contracts": "Contracts", "rooms.hint.real5": "Opens after 5 real fights", "rooms.hint.locker": "Opens when you join a chapter", "rooms.hint.fight": "Opens after your first fight",
   "rooms.hint.win": "Opens when you win a fight", "rooms.hint.met": "Opens after you fight a real fighter or a ghost",
   "rooms.hint.skill": "Opens when you learn a skill", "rooms.hint.real3": "Opens after 3 real fights",
+  "rooms.more": "{n} more rooms open as you fight.", "rooms.next": "Next: {room}. {hint}.",
   // nav
   "nav.fighters": "Fighters", "nav.fights": "Fights", "nav.gym": "Basement", "nav.intel": "Intel", "nav.lore": "Lore",
   "nav.loadout": "Loadout", "nav.racks": "Racks", "nav.chapter": "Chapter", "nav.assignment": "Assignment", "nav.rankings": "Rankings",
@@ -338,6 +339,7 @@ const fr: Dict = {
   "nav.floor": "Le Parquet", "nav.stairwell": "L'Escalier", "nav.locker": "Vestiaire", "nav.contracts": "Contrats", "rooms.hint.real5": "S'ouvre après 5 vrais combats", "rooms.hint.locker": "S'ouvre quand tu rejoins un chapitre", "rooms.hint.fight": "S'ouvre après ton premier combat",
   "rooms.hint.win": "S'ouvre quand tu gagnes un combat", "rooms.hint.met": "S'ouvre après un combat contre un vrai combattant ou un fantôme",
   "rooms.hint.skill": "S'ouvre quand tu apprends une compétence", "rooms.hint.real3": "S'ouvre après 3 vrais combats",
+  "rooms.more": "{n} autres salles s'ouvrent à mesure que tu te bats.", "rooms.next": "Prochaine : {room}. {hint}.",
   "nav.fighters": "Combattants", "nav.fights": "Combats", "nav.gym": "Le Sous-sol", "nav.intel": "Renseignements", "nav.lore": "Légende",
   "nav.loadout": "Équipement", "nav.racks": "Rayons", "nav.chapter": "Chapitre", "nav.assignment": "Mission", "nav.rankings": "Classement",
   "button.reviewAccept": "Voir et accepter",
@@ -648,6 +650,7 @@ const ar: Dict = {
   "nav.floor": "الحلبة", "nav.stairwell": "الدرج", "nav.locker": "غرفة الملابس", "nav.contracts": "العقود", "rooms.hint.real5": "يُفتح بعد 5 نزالات حقيقية", "rooms.hint.locker": "يُفتح عندما تنضم إلى فرع", "rooms.hint.fight": "يُفتح بعد نزالك الأول",
   "rooms.hint.win": "يُفتح عندما تفوز بنزال", "rooms.hint.met": "يُفتح بعد نزال ضد مقاتل حقيقي أو شبح",
   "rooms.hint.skill": "يُفتح عندما تتعلم مهارة", "rooms.hint.real3": "يُفتح بعد 3 نزالات حقيقية",
+  "rooms.more": "{n} غرف أخرى تُفتح كلما قاتلت.", "rooms.next": "التالية: {room}. {hint}.",
   "nav.fighters": "المقاتلون", "nav.fights": "النزالات", "nav.gym": "القبو", "nav.intel": "المعلومات", "nav.lore": "الحكاية",
   "nav.loadout": "المهارات", "nav.racks": "الرفوف", "nav.chapter": "الفرع", "nav.assignment": "المهمة", "nav.rankings": "الترتيب",
   "button.reviewAccept": "راجع واقبل",

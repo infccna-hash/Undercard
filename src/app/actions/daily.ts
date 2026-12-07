@@ -17,7 +17,7 @@ export async function dismissWelcome(form: FormData): Promise<void> {
     const res = await startPracticeFight(me, "the_wall", "house");
     if (res.ok && res.fightId) redirect(`/fights/${res.fightId}`);
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
 }
 
 export async function sparHouse(_: ActionState, form: FormData): Promise<ActionState> {

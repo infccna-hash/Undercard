@@ -142,19 +142,46 @@ export function openRooms(deeds: Deeds, marks: readonly string[]) {
   return ROOMS.filter((r) => isOpen(r, deeds, marks));
 }
 
-/**
- * The next ceremony to show: the first open room whose opening hasn't been
- * marked. Rooms that share a group are announced (and marked) together.
- */
-export function nextCeremony(deeds: Deeds, marks: readonly string[]) {
-  if (isVeteran(marks)) return null;
-  const room = ROOMS.find((r) => r.ceremony && isOpen(r, deeds, marks) && !marks.includes(roomMark(r.key)));
-  if (!room?.ceremony) return null;
-  const group = ROOMS.filter((r) => r.ceremony?.group === room.ceremony!.group && isOpen(r, deeds, marks));
-  return { ...room.ceremony, href: room.href, rooms: group.map((r) => r.key) };
+const COUNT_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+
+export interface Ceremony {
+  title: string;
+  line: string;
+  href: string;
+  /** Every room this screen announces (and marks when it closes). */
+  rooms: RoomKey[];
+  /** One entry per door when several groups open at once; empty for a single door. */
+  doors: { title: string; line: string; href: string }[];
 }
 
-export type BeatKey = "fight" | "win" | "vow" | "ghost" | "door" | "real";
+/**
+ * The next ceremony to show. Every room that has opened and hasn't been
+ * announced goes on ONE screen, so a first win (which opens several rooms at
+ * once) is one pop-up, not one per room. Rooms that share a group read as one door.
+ */
+export function nextCeremony(deeds: Deeds, marks: readonly string[]): Ceremony | null {
+  if (isVeteran(marks)) return null;
+  const fresh = ROOMS.filter((r) => r.ceremony && isOpen(r, deeds, marks) && !marks.includes(roomMark(r.key)));
+  if (!fresh.length) return null;
+  const groups = [...new Set(fresh.map((r) => r.ceremony!.group))];
+  // A group is announced whole: its rooms that are open, seen or not, so the marks stay together.
+  const rooms = ROOMS.filter((r) => r.ceremony && groups.includes(r.ceremony.group) && isOpen(r, deeds, marks)).map((r) => r.key);
+  const first = fresh[0];
+  if (groups.length === 1) return { ...first.ceremony!, href: first.href, rooms, doors: [] };
+  const doors = groups.map((g) => {
+    const r = fresh.find((x) => x.ceremony!.group === g)!;
+    return { title: r.ceremony!.title, line: r.ceremony!.line, href: r.href };
+  });
+  return {
+    title: `${COUNT_WORDS[groups.length] ?? groups.length} doors open`,
+    line: "You've earned more of the club. They're in the menu now; take them one at a time.",
+    href: first.href,
+    rooms,
+    doors,
+  };
+}
+
+export type BeatKey = "fight" | "win" | "real" | "vow" | "ghost" | "door";
 
 export interface Beat {
   key: BeatKey;
@@ -165,8 +192,11 @@ export interface Beat {
   done: boolean;
 }
 
-/** The seven beats of the first night (picking a handle is the first, done by the time anyone sees this). */
-export function beats(deeds: Deeds, marks: readonly string[]): Beat[] {
+/**
+ * The first night itself, after picking a handle: three steps, all about
+ * fighting. Everything else waits in laterBeats until these are done.
+ */
+export function beats(deeds: Deeds, _marks: readonly string[]): Beat[] {
   return [
     {
       key: "fight", title: "Take your first fight", href: "/gym", done: deeds.fought,
@@ -177,8 +207,18 @@ export function beats(deeds: Deeds, marks: readonly string[]): Beat[] {
       line: "Every move shows its result before you commit. Read it, then pick the one that hurts most.",
     },
     {
+      key: "real", title: "Fight a real person", href: "/fighters", done: deeds.metSomeone,
+      line: "House fighters are practice. Find someone around your level and call them out by handle.",
+    },
+  ];
+}
+
+/** What comes after the first night, offered once its three steps are done. */
+export function laterBeats(deeds: Deeds, marks: readonly string[]): Beat[] {
+  return [
+    {
       key: "vow", title: "Write your vow", href: "/lore", done: deeds.vowed,
-      line: "One line, in your own words. It goes on your profile and can never be changed.",
+      line: "One line, in your own words. It goes on your profile and can never be changed, so take your time.",
     },
     {
       key: "ghost", title: "Wake your ghost", href: "/gym", done: deeds.ghostReady,
@@ -188,17 +228,55 @@ export function beats(deeds: Deeds, marks: readonly string[]): Beat[] {
       key: "door", title: "Pick a door", href: "/chapters", done: deeds.inChapter || deeds.mentored || marks.includes(DOOR_ALONE),
       line: "Join a chapter, wait for a mentor to vouch for you, or keep going alone.",
     },
-    {
-      key: "real", title: "Call out a real fighter", href: "/fighters", done: deeds.realFights > 0,
-      line: "House fighters are practice. Find someone around your level and call them out by handle.",
-    },
   ];
 }
 
-/** Whether the First Night checklist still belongs on the dashboard. */
+/** The steps to show now: the first night until it's done, then the later ones. */
+export function currentBeats(deeds: Deeds, marks: readonly string[]): { stage: "first" | "later"; beats: Beat[] } {
+  const first = beats(deeds, marks);
+  return first.some((b) => !b.done) ? { stage: "first", beats: first } : { stage: "later", beats: laterBeats(deeds, marks) };
+}
+
+/** Whether the First Night checklist still belongs on the page. */
 export function showChecklist(deeds: Deeds, marks: readonly string[]) {
   if (isVeteran(marks) || marks.includes(DONE)) return false;
-  return beats(deeds, marks).some((b) => !b.done);
+  return currentBeats(deeds, marks).beats.some((b) => !b.done);
+}
+
+/** A new fighter's first Basement fights (finished ones before this) are kept small: basic moves, no trap, short result. */
+export const LEARNER_FIGHTS = 2;
+
+/**
+ * Dashboard panels follow the same idea as the rooms: a new fighter sees only
+ * what they can use yet. Each panel opens on a deed; veterans see them all.
+ * When a panel moves to another page, its guard moves with it.
+ */
+export type PanelKey =
+  | "record" | "style" | "puzzle" | "blitz" | "rule" | "regulars" | "tonight" | "live" | "online"
+  | "rival" | "season" | "lore" | "callout" | "mindgames" | "chapter" | "assignment";
+
+export const PANELS: Record<PanelKey, (d: Deeds) => boolean> = {
+  /** Respect, rank and bruises on the player card. */
+  record: (d) => d.fought,
+  puzzle: (d) => d.fought,
+  live: (d) => d.fought,
+  online: (d) => d.fought,
+  style: (d) => d.won,
+  blitz: (d) => d.won,
+  tonight: (d) => d.won,
+  callout: (d) => d.won,
+  lore: (d) => d.won,
+  chapter: (d) => d.won || d.inChapter,
+  regulars: (d) => d.metSomeone,
+  rival: (d) => d.metSomeone,
+  rule: (d) => d.realFights >= 1,
+  season: (d) => d.realFights >= 3,
+  assignment: (d) => d.realFights >= 3,
+  mindgames: (d) => d.realFights >= 3,
+};
+
+export function panelOpen(key: PanelKey, deeds: Deeds, marks: readonly string[]) {
+  return isVeteran(marks) || PANELS[key](deeds);
 }
 
 /** Marks a player may set themselves (everything else is earned). */

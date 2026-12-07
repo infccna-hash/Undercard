@@ -5,12 +5,9 @@ import { name, timeAgo } from "@/lib/format";
 import { FighterAvatar } from "@/components/game-ui";
 import { OrbitPost } from "@/components/orbit-post";
 import { WallComposer } from "@/components/wall-composer";
-import { FirstNightPanel } from "@/components/first-night-ui";
-import { WelcomeModal } from "@/components/welcome-modal";
+import { FirstNightTop } from "@/components/first-night-ui";
 import { ChronicleList } from "@/components/cult-ui";
 import type { ChronicleEntry } from "@/lib/types";
-import { beats, showChecklist } from "@/lib/game/first-night";
-import { loadDeeds } from "@/lib/game/first-night-load";
 import { isModerator } from "@/lib/game/moderation";
 import { markableFights } from "@/lib/game/stairwell";
 import { CAPTIONS, GRADE_LABEL } from "@/lib/game/stairwell-rules";
@@ -33,14 +30,12 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
 
   let chronicleQ = supabase.from("chronicle").select("*").order("created_at", { ascending: false }).limit(3);
   if (chapterView) chronicleQ = chronicleQ.eq("chapter_id", chapterId);
-  const [{ posts, older }, fights, night, { data: chronicleRows }] = await Promise.all([
+  const [{ posts, older }, fights, { data: chronicleRows }] = await Promise.all([
     wallFor(me, { chapterId: chapterView ? chapterId : null, before: validBefore }),
     markableFights(me.id, 6),
-    loadDeeds(me),
     validBefore ? Promise.resolve({ data: [] }) : chronicleQ,
   ]);
   const chronicle = (chronicleRows ?? []) as ChronicleEntry[];
-  const checklist = showChecklist(night.deeds, night.marks) ? beats(night.deeds, night.marks) : null;
   const people = await profilesById(supabase, [
     ...posts.flatMap((p) => [p.post.author_id, p.mark?.setup.opponent_id ?? "", ...p.comments.map((c) => c.author_id)]),
     ...fights.flatMap((f) => [f.challenger_id, f.opponent_id]),
@@ -56,8 +51,7 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
 
   return (
     <div className="space-y-6">
-      {!me.welcomed_at ? <WelcomeModal handle={me.handle} /> : null}
-      {checklist ? <FirstNightPanel beats={checklist} /> : null}
+      <FirstNightTop me={me} />
 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>

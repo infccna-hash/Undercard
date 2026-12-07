@@ -22,9 +22,8 @@ import { seasonOf, seasonStandings } from "@/lib/game/seasons";
 import { currentRule } from "@/lib/game/fight-service";
 import type { Fight as LiveFight } from "@/lib/types";
 import { LORE_PAGES, orderRank } from "@/lib/cult";
-import { WelcomeModal } from "@/components/welcome-modal";
-import { CeremonyModal, FirstNightPanel } from "@/components/first-night-ui";
-import { beats, nextCeremony, showChecklist } from "@/lib/game/first-night";
+import { FirstNightTop } from "@/components/first-night-ui";
+import { panelOpen, type PanelKey } from "@/lib/game/first-night";
 import { loadDeeds } from "@/lib/game/first-night-load";
 import { fightNight, getRival, morningReport } from "@/lib/daily";
 import { requireFighter } from "@/lib/auth";
@@ -112,15 +111,15 @@ export default async function Dashboard() {
   const outgoing = fights.filter((f) => f.status === "pending" && f.challenger_id === me.id);
   const recent = fights.filter((f) => f.status === "finished").slice(0, 8);
 
+  // A new fighter sees only the panels they can use yet (lib/game/first-night.ts PANELS).
   const firstNight = await loadDeeds(me);
-  const ceremony = me.welcomed_at ? nextCeremony(firstNight.deeds, firstNight.marks) : null;
-  const checklist = showChecklist(firstNight.deeds, firstNight.marks) ? beats(firstNight.deeds, firstNight.marks) : null;
+  const show = (key: PanelKey) => panelOpen(key, firstNight.deeds, firstNight.marks);
 
   const bruises = healBruises(me.bruises, (Date.now() - new Date(me.bruises_at).getTime()) / 3_600_000);
 
   return (
     <div className="space-y-10">
-      {!me.welcomed_at ? <WelcomeModal handle={me.handle} /> : ceremony ? <CeremonyModal ceremony={ceremony} /> : null}
+      <FirstNightTop me={me} />
       {/* Player card */}
       <header className="card-game-lg grid gap-6 overflow-hidden p-5 sm:grid-cols-[auto_1fr] sm:p-6 lg:grid-cols-[auto_1fr_17rem]">
         <div className="relative w-fit">
@@ -138,6 +137,7 @@ export default async function Dashboard() {
             <Stat label="Draws" value={me.draws} color="#c9d3e3" dark />
           </dl>
         </div>
+        {show("record") ? (
         <div className="space-y-4 sm:col-span-2 lg:col-span-1">
           <div>
             <p className="text-xs font-bold text-muted">Respect</p>
@@ -150,38 +150,39 @@ export default async function Dashboard() {
             {healing ? <HealingTimer nextMs={healing.nextMs} allMs={healing.allMs} /> : null}
           </div>
         </div>
+        ) : null}
       </header>
-
-      {checklist ? <FirstNightPanel beats={checklist} /> : null}
 
       {!report.empty ? <MorningReport report={report} reportPeople={reportPeople} me={me} /> : null}
 
       <DashboardLive userId={me.id} />
-      <RuleBanner rule={rule} endsInDays={7 - dow} />
+      {show("rule") ? <RuleBanner rule={rule} endsInDays={7 - dow} /> : null}
 
-      <BlitzFinder />
+      {show("blitz") ? <BlitzFinder /> : null}
 
+      {show("puzzle") ? (
       <Link href="/puzzle" className={`card-game flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:-translate-y-0.5 ${puzzleDone ? "" : "bg-volt-soft"}`}>
         <span className="game text-base">{puzzleDone ? t("puzzle.done") : t("puzzle.cta")}</span>
         {puzzleStreak ? <span className="chip bg-volt">{t("puzzle.streak", { n: puzzleStreak })}</span> : null}
       </Link>
+      ) : null}
 
-      {!me.style ? (
+      {!me.style && show("style") ? (
         <Link href="/settings" className="card-game block px-4 py-3 hover:-translate-y-0.5">
           <span className="game block text-base">{t("style.title")}</span>
           <span className="text-sm font-medium">{t("style.hint")}</span>
         </Link>
       ) : null}
 
-      <RegularsPanel regulars={regulars} />
+      {show("regulars") ? <RegularsPanel regulars={regulars} /> : null}
 
       <RackStrip items={rack} fighters={rackNames} t={t} />
 
-      {night ? <TonightCard night={night} /> : null}
+      {night && show("tonight") ? <TonightCard night={night} /> : null}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-10">
-          <LiveNow fights={live} people={livePeople} />
+          {show("live") ? <LiveNow fights={live} people={livePeople} /> : null}
 
           <section aria-labelledby="your-move">
             <h2 id="your-move" className="panel">
@@ -273,10 +274,11 @@ export default async function Dashboard() {
         </div>
 
         <aside className="min-w-0 space-y-8">
-          <OnlineNow fighters={online} />
+          {show("online") ? <OnlineNow fighters={online} /> : null}
 
-          {rival ? <RivalCard rival={rival} me={me} /> : null}
+          {rival && show("rival") ? <RivalCard rival={rival} me={me} /> : null}
 
+          {show("season") ? (
           <SeasonCard
             label={season.label.split(" ")[0]}
             place={myPlace >= 0 ? myPlace + 1 : null}
@@ -284,7 +286,9 @@ export default async function Dashboard() {
             fights={mySeason?.fights ?? 0}
             daysLeft={Math.max(1, Math.ceil((season.end.getTime() - Date.now()) / 86_400_000))}
           />
+          ) : null}
 
+          {show("lore") ? (
           <LoreCard
             pages={pageCount ?? 0}
             total={LORE_PAGES.length}
@@ -293,21 +297,27 @@ export default async function Dashboard() {
             latest={latestLine ?? null}
             handle={me.handle}
           />
+          ) : null}
 
+          {show("callout") ? (
           <section aria-labelledby="call-out" className="card-game relative z-20">
             <h2 id="call-out" className="game rounded-t-[13px] border-b-[3px] border-ink bg-p2 px-4 py-2.5 text-lg text-white">{t("callout.title")}</h2>
             <ActionForm action={challenge} className="space-y-3 p-4">
               <label htmlFor="handle" className="label">{t("callout.label")}</label>
               <FighterPicker id="handle" />
+              {show("mindgames") ? (
               <label className="flex items-start gap-2 text-sm font-semibold">
                 <input type="checkbox" name="mindgames" className="mt-0.5 size-4 accent-[#7a3ff2]" />
                 <span>{t("mind.option")}</span>
               </label>
+              ) : null}
               <SubmitButton className="w-full" pending={t("callout.sending")}>{t("callout.send")}</SubmitButton>
               <Link href="/fighters" className="block text-center text-sm font-bold underline decoration-2 underline-offset-4 hover:text-p2">{t("callout.browse")}</Link>
             </ActionForm>
           </section>
+          ) : null}
 
+          {show("chapter") ? (
           <section aria-labelledby="chapter">
             <h2 id="chapter" className="panel">Chapter</h2>
             <div className="card-game p-4">
@@ -325,7 +335,9 @@ export default async function Dashboard() {
               )}
             </div>
           </section>
+          ) : null}
 
+          {show("assignment") ? (
           <section aria-labelledby="assignment">
             <h2 id="assignment" className="panel">This week</h2>
             <div className="card-game p-4" style={{ background: "#fff4c2" }}>
@@ -346,6 +358,7 @@ export default async function Dashboard() {
               )}
             </div>
           </section>
+          ) : null}
         </aside>
       </div>
     </div>

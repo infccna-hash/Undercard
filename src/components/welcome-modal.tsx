@@ -18,7 +18,7 @@ export function WelcomeModal({ handle }: { handle: string }) {
         <div className="p-6 sm:p-7">
           <div className="flex items-center gap-4">
             <FighterAvatar handle={handle} size={64} />
-            <h2 id="welcome-title" className="display-pop text-3xl sm:text-4xl">You found the basement</h2>
+            <h2 id="welcome-title" className="display-pop text-3xl sm:text-4xl">You found the club</h2>
           </div>
           <p className="mt-5 text-lg font-medium leading-snug">
             Up there you&apos;re a job title and a bank balance. Down here you&apos;re a handle, a record, and the bruises you

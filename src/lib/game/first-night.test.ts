@@ -7,7 +7,8 @@ import { createHarness, makeFighter, type Harness } from "@/test/pg-supabase";
 import * as svc from "@/lib/game/fight-service";
 import { playOutAs } from "@/test/ring-helpers";
 import {
-  beats, DONE, DOOR_ALONE, isSettableMark, nextCeremony, openRooms, roomMark, ROOMS, showChecklist, VETERAN, type Deeds,
+  beats, currentBeats, DONE, DOOR_ALONE, isSettableMark, laterBeats, nextCeremony, openRooms, PANELS, panelOpen, roomMark, ROOMS, showChecklist, VETERAN,
+  type Deeds, type PanelKey,
 } from "@/lib/game/first-night";
 import { addFirstNightMarks, loadDeeds } from "@/lib/game/first-night-load";
 import type { Profile } from "@/lib/types";
@@ -52,22 +53,33 @@ describe("ceremonies", () => {
     expect(nextCeremony(fresh, [])).toBeNull();
   });
 
-  it("a room is announced once, then marked", () => {
+  it("a first win is one screen for every door it opens, then nothing more", () => {
     const d = { ...fresh, fought: true, won: true };
-    const first = nextCeremony(d, []);
-    const seen: string[] = [];
-    const order: string[] = [];
-    for (let c = nextCeremony(d, seen); c; c = nextCeremony(d, seen)) {
-      order.push(...c.rooms);
-      seen.push(...c.rooms.map((k) => roomMark(k as never)));
-    }
-    expect(order).toEqual(["floor", "lore", "chapters"]);
+    const c = nextCeremony(d, [])!;
+    expect(c.title).toBe("Three doors open");
+    expect(c.rooms).toEqual(["floor", "lore", "chapters"]);
+    expect(c.doors.map((x) => x.title)).toEqual(["The Floor", "Lore", "Chapters"]);
+    expect(nextCeremony(d, c.rooms.map(roomMark))).toBeNull();
   });
 
-  it("rooms that open together are announced together", () => {
-    const c = nextCeremony({ ...fresh, realFights: 3 }, []);
-    expect(c?.title).toBe("The rest of the club");
-    expect(c?.rooms.sort()).toEqual(["assignments", "racks", "rankings", "stable"]);
+  it("one door alone keeps its own title and line", () => {
+    const c = nextCeremony({ ...fresh, fought: true }, [])!;
+    expect(c.title).toBe("The Floor");
+    expect(c.rooms).toEqual(["floor"]);
+    expect(c.doors).toEqual([]);
+  });
+
+  it("rooms that share a group read as one door", () => {
+    const c = nextCeremony({ ...fresh, realFights: 3 }, [roomMark("locker")])!;
+    expect(c.title).toBe("The rest of the club");
+    expect(c.rooms.sort()).toEqual(["assignments", "racks", "rankings", "stable"]);
+  });
+
+  it("only rooms not yet announced are counted", () => {
+    const d = { ...fresh, fought: true, won: true };
+    const c = nextCeremony(d, [roomMark("floor")])!;
+    expect(c.title).toBe("Two doors open");
+    expect(c.rooms).toEqual(["lore", "chapters"]);
   });
 
   it("veterans never get one", () => {
@@ -80,17 +92,47 @@ describe("checklist", () => {
     expect(showChecklist(fresh, [])).toBe(true);
     expect(showChecklist(fresh, [DONE])).toBe(false);
     expect(showChecklist(fresh, [VETERAN])).toBe(false);
-    const all = { ...fresh, fought: true, won: true, vowed: true, ghostReady: true, realFights: 1 };
+    const all = { ...fresh, fought: true, won: true, metSomeone: true, vowed: true, ghostReady: true, realFights: 1 };
     expect(showChecklist(all, [DOOR_ALONE])).toBe(false);
     expect(showChecklist(all, [])).toBe(true); // the door is still open
   });
 
+  it("the first night is three fighting steps; vow, ghost and door wait until they're done", () => {
+    expect(beats(fresh, []).map((b) => b.key)).toEqual(["fight", "win", "real"]);
+    expect(currentBeats(fresh, []).stage).toBe("first");
+    const night = { ...fresh, fought: true, won: true, metSomeone: true };
+    expect(currentBeats(night, [])).toMatchObject({ stage: "later" });
+    expect(currentBeats(night, []).beats.map((b) => b.key)).toEqual(["vow", "ghost", "door"]);
+    // A ghost fight counts as meeting someone.
+    expect(beats({ ...fresh, metSomeone: true }, []).find((b) => b.key === "real")!.done).toBe(true);
+  });
+
   it("any one door counts", () => {
-    const door = (d: Deeds, m: string[] = []) => beats(d, m).find((b) => b.key === "door")!.done;
+    const door = (d: Deeds, m: string[] = []) => laterBeats(d, m).find((b) => b.key === "door")!.done;
     expect(door(fresh)).toBe(false);
     expect(door({ ...fresh, inChapter: true })).toBe(true);
     expect(door({ ...fresh, mentored: true })).toBe(true);
     expect(door(fresh, [DOOR_ALONE])).toBe(true);
+  });
+});
+
+describe("panels", () => {
+  const open = (d: Deeds, m: string[] = []) => (Object.keys(PANELS) as PanelKey[]).filter((k) => panelOpen(k, d, m));
+
+  it("a brand-new fighter sees none of the extra panels", () => {
+    expect(open(fresh)).toEqual([]);
+  });
+
+  it("they open as the fighter goes", () => {
+    expect(open({ ...fresh, fought: true })).toEqual(expect.arrayContaining(["record", "puzzle"]));
+    expect(open({ ...fresh, fought: true })).not.toContain("blitz");
+    expect(open({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["blitz", "callout", "lore", "chapter", "style"]));
+    expect(open({ ...fresh, fought: true, won: true })).not.toContain("season");
+    expect(open({ ...fresh, realFights: 3, metSomeone: true })).toEqual(expect.arrayContaining(["season", "assignment", "rival"]));
+  });
+
+  it("veterans see every panel", () => {
+    expect(open(fresh, [VETERAN])).toHaveLength(Object.keys(PANELS).length);
   });
 });
 
