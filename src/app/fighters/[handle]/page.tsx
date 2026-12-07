@@ -20,7 +20,6 @@ import { name } from "@/lib/format";
 import { isHourOpen, orderRank } from "@/lib/cult";
 import { OrderBadge, VowForm, VowQuote } from "@/components/cult-ui";
 import { grudgeStatus, GRUDGE_AFTER } from "@/lib/game/grudges";
-import { readsFor } from "@/lib/game/predictions";
 import { canMentor, isUnblooded, MENTOR_MIN_WINS } from "@/lib/game/mentors";
 import { isOnline } from "@/lib/game/presence";
 import { offerGrudgeAction, quickFight, vouchAction } from "@/app/actions/social";
@@ -71,9 +70,8 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
   const theyBlocked = blockedRows.some((r) => r.blocker_id === fighter.id);
   const bruises = healBruises(fighter.bruises, (Date.now() - new Date(fighter.bruises_at).getTime()) / 3_600_000);
   const total = fighter.wins + fighter.losses + fighter.draws;
-  const [grudge, reads, { data: mentorship }] = await Promise.all([
+  const [grudge, { data: mentorship }] = await Promise.all([
     !fighter.is_house && fighter.id !== me.id ? grudgeStatus(me.id, fighter.id) : Promise.resolve(null),
-    fighter.is_house ? Promise.resolve({ correct: 0, total: 0 }) : readsFor(fighter.id),
     supabase.from("mentorships").select("*").eq("mentee_id", fighter.id).in("status", ["offered", "active", "completed"]).maybeSingle<Mentorship>(),
   ]);
   const mentorPeople = mentorship ? await profilesById(supabase, [mentorship.mentor_id]) : new Map();
@@ -115,7 +113,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
           <Stat label="Respect" value={fighter.respect} sub={fighter.is_house ? "House fighter" : `Ranked #${(rankRes.count ?? 0) + 1}`} />
           {!fighter.is_house ? <Stat label="Blitz rating" value={fighter.blitz_rating ?? 1000} sub="Live 45-second fights" /> : null}
           <Stat label="Record" value={`${fighter.wins}–${fighter.losses}–${fighter.draws}`} sub="Wins, losses, draws" />
-          <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights${reads.total ? `, ${reads.correct}/${reads.total} reads` : ""}`} />
+          <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights`} />
           <div>
             <dt className="text-sm text-muted">Bruises</dt>
             <dd className="mt-2"><BruiseMeter bruises={bruises} /></dd>
@@ -213,10 +211,6 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                 <p className="mt-1 text-sm font-medium text-muted">They&apos;ll see it on their fights page and can accept whenever they&apos;re ready.</p>
                 <ActionForm action={challenge} className="mt-4 space-y-2">
                   <input type="hidden" name="handle" value={fighter.handle} />
-                  <label className="flex items-start gap-2 text-sm font-semibold">
-                    <input type="checkbox" name="mindgames" className="mt-0.5 size-4 accent-[#7a3ff2]" />
-                    <span>{t("mind.option")}</span>
-                  </label>
                   <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
                 </ActionForm>
                 {online ? (

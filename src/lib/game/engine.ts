@@ -88,11 +88,20 @@ export function isRuleKey(v: unknown): v is RuleKey {
   return typeof v === "string" && v in WEEKLY_RULES;
 }
 
-/** The rule for the week starting on this Monday (YYYY-MM-DD). The order is fixed so players can plan. */
-export function ruleForWeek(weekStart: string): RuleKey {
-  const weeks = Math.floor(Date.parse(`${weekStart}T00:00:00Z`) / (7 * 86_400_000));
-  const order: RuleKey[] = ["standard", "cheap_grapple", "counter_week", "ropes_week", "footwork_week", "iron_week", "second_wind", "cheap_feint"];
-  return order[((weeks % order.length) + order.length) % order.length];
+/**
+ * The old weekly rotation, kept so the rules stay documented and the sim can
+ * still name them. Fights that started under one keep it (fights.rule_key).
+ */
+export const OLD_RULE_ROTATION: readonly RuleKey[] = ["standard", "cheap_grapple", "counter_week", "ropes_week", "footwork_week", "iron_week", "second_wind", "cheap_feint"];
+
+/**
+ * The rule for the week starting on this Monday (YYYY-MM-DD). The weekly
+ * rotation is retired (keep-or-cut, Dec 2026): eight rule sets to learn were
+ * too much for new players, so every new fight is standard. The twists stay in
+ * WEEKLY_RULES for fights already running and for a later special event.
+ */
+export function ruleForWeek(_weekStart: string): RuleKey {
+  return "standard";
 }
 
 export function isSkill(v: unknown): v is Skill {
