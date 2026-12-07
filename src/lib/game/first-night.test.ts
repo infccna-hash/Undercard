@@ -20,12 +20,13 @@ const keys = (d: Deeds, marks: string[] = []) => openRooms(d, marks).map((r) => 
 
 describe("rooms", () => {
   it("a brand-new fighter sees only the first rooms", () => {
-    expect(keys(fresh)).toEqual(["fighters", "fights", "gym", "puzzle", "settings"]);
+    // The wall is the home page, so it is open from the start.
+    expect(keys(fresh)).toEqual(["fighters", "fights", "gym", "puzzle", "settings", "stairwell"]);
   });
 
   it("each room opens on its own deed", () => {
     expect(keys({ ...fresh, fought: true })).toContain("floor");
-    expect(keys({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["lore", "chapters", "stairwell"]));
+    expect(keys({ ...fresh, fought: true, won: true })).toEqual(expect.arrayContaining(["lore", "chapters"]));
     expect(keys({ ...fresh, won: true })).not.toContain("intel");
     expect(keys({ ...fresh, metSomeone: true })).toContain("intel");
     expect(keys({ ...fresh, skilled: true })).toContain("loadout");
@@ -60,7 +61,7 @@ describe("ceremonies", () => {
       order.push(...c.rooms);
       seen.push(...c.rooms.map((k) => roomMark(k as never)));
     }
-    expect(order).toEqual(["floor", "stairwell", "lore", "chapters"]);
+    expect(order).toEqual(["floor", "lore", "chapters"]);
   });
 
   it("rooms that open together are announced together", () => {

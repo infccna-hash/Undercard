@@ -27,6 +27,11 @@ export const LIMITS = {
   chat: [60, 20],
   chat_day: [86_400, 300],
   message_report: [86_400, 20],
+  post: [3600, 6],
+  post_day: [86_400, 20],
+  comment: [60, 8],
+  comment_day: [86_400, 200],
+  wall_report: [86_400, 20],
 } as const satisfies Record<string, readonly [number, number]>;
 export type LimitKey = keyof typeof LIMITS;
 
@@ -66,6 +71,11 @@ export const SLOW_DOWN: Record<LimitKey, string> = {
   report: "You've sent a lot of reports today. We'll look at those first.",
   block: "Slow down a moment.",
   reaction: "Easy on the crowd noise.",
+  post: "Six posts an hour. Let the wall breathe.",
+  post_day: "That's twenty posts today. The wall will be here tomorrow.",
+  comment: "Easy. Give it a minute.",
+  comment_day: "That's a lot of comments for one day. Come back tomorrow.",
+  wall_report: "You've reported a lot today. A moderator will look at what's in.",
 };
 
 /* ------------------------------------------------------------------ */
@@ -124,6 +134,7 @@ export const REPORT_KINDS = {
   name: "Their name or handle",
   chapter: "Their chapter's name, motto or rules",
   message: "A message they sent me",
+  post: "A post or comment on the wall",
   cheating: "Cheating or farming respect",
   other: "Something else",
 } as const;

@@ -23,7 +23,7 @@ export default async function NewMark({ searchParams }: { searchParams: Promise<
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="display-pop text-5xl">Leave a mark</h1>
         <p className="card-game p-4 font-medium">There&apos;s no turn of yours to mark in that fight.</p>
-        <Link href="/stairwell" className="btn inline-block">Back to the Stairwell</Link>
+        <Link href="/" className="btn inline-block">Back to the wall</Link>
       </div>
     );
   }

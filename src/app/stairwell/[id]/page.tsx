@@ -80,7 +80,7 @@ export default async function MarkPage({ params }: { params: Promise<{ id: strin
         </div>
         <div className="flex gap-2">
           {mark.carved_at ? <span className="chip bg-volt">Carved</span> : isFaded(mark) ? <span className="chip">Faded</span> : null}
-          <Link href="/stairwell" className="btn-quiet px-3 py-1.5 text-sm">The wall</Link>
+          <Link href="/" className="btn-quiet px-3 py-1.5 text-sm">The wall</Link>
         </div>
       </header>
 

@@ -38,7 +38,7 @@ export async function SiteHeader() {
     <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-card">
       <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-2 sm:px-6 sm:py-2.5">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href={user ? "/dashboard" : "/"} className="group flex shrink-0 items-center gap-2" aria-label="Undercard home">
+          <Link href="/" className="group flex shrink-0 items-center gap-2" aria-label="Undercard home">
             <span
               className="game flex size-9 -rotate-6 items-center justify-center rounded-lg border-[3px] border-ink bg-p2 text-lg text-white transition-transform group-hover:rotate-0"
               style={{ boxShadow: "2px 2px 0 #000" }}
