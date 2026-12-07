@@ -7,6 +7,7 @@ import { profilesById } from "@/lib/queries";
 import { panelOpen, type PanelKey } from "@/lib/game/first-night";
 import { loadDeeds } from "@/lib/game/first-night-load";
 import { heldBy } from "@/lib/game/racks";
+import { grudgeStatus } from "@/lib/game/grudges";
 import { name } from "@/lib/format";
 import { MorningReport, RivalCard, TonightCard } from "@/components/daily-panels";
 import { RackStrip } from "@/components/rack-ui";
@@ -15,7 +16,8 @@ import type { Item, Profile } from "@/lib/types";
 /**
  * Today, at the top of the wall: what happened while you were away and what's
  * worth doing now. It took over the daily half of the old dashboard (morning
- * report, the puzzle, tonight's card, your rival, your rack pieces); the fight
+ * report, the puzzle, tonight's card, your rival and your grudge match with
+ * them, your rack pieces); the fight
  * lists went to the Floor. Panels keep their First Night guards (PANELS).
  */
 export async function TodayBox({ supabase, me }: { supabase: SupabaseClient; me: Profile }) {
@@ -29,7 +31,11 @@ export async function TodayBox({ supabase, me }: { supabase: SupabaseClient; me:
     supabase.from("items").select("*").eq("owner_id", me.id),
   ]);
   const show = (key: PanelKey) => panelOpen(key, night.deeds, night.marks);
-  const tonight = show("tonight") ? await fightNight(supabase, me, rival) : null;
+  const showRival = !!rival && show("rival");
+  const [tonight, grudge] = await Promise.all([
+    show("tonight") ? fightNight(supabase, me, rival) : Promise.resolve(null),
+    showRival && !rival!.rival.is_house ? grudgeStatus(me.id, rival!.rival.id) : Promise.resolve(null),
+  ]);
   const reportPeople = report.empty ? new Map<string, Profile>() : await profilesById(supabase, report.ghostFights.map((f) => f.challenger_id));
   const rack = heldBy((myItems ?? []) as Item[], me.id);
   const { data: rackFighters } = rack.length
@@ -38,7 +44,7 @@ export async function TodayBox({ supabase, me }: { supabase: SupabaseClient; me:
   const rackNames = new Map(((rackFighters ?? []) as Profile[]).map((p) => [p.handle, name(p)]));
   const puzzleDone = !!puzzleRow?.solved_at;
 
-  const anything = !report.empty || show("puzzle") || (!me.style && show("style")) || !!tonight || (!!rival && show("rival")) || rack.length > 0;
+  const anything = !report.empty || show("puzzle") || (!me.style && show("style")) || !!tonight || showRival || rack.length > 0;
   if (!anything) return null;
 
   return (
@@ -60,7 +66,7 @@ export async function TodayBox({ supabase, me }: { supabase: SupabaseClient; me:
         ) : null}
       </div>
       {tonight ? <TonightCard night={tonight} /> : null}
-      {rival && show("rival") ? <RivalCard rival={rival} me={me} /> : null}
+      {rival && showRival ? <RivalCard rival={rival} me={me} grudge={grudge} /> : null}
       <RackStrip items={rack} fighters={rackNames} t={t} />
     </section>
   );

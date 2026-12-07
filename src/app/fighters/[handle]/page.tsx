@@ -122,6 +122,10 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
             <dt className="text-sm text-muted">Bruises</dt>
             <dd className="mt-2"><BruiseMeter bruises={bruises} /></dd>
             <dd className="mt-1 text-sm text-muted">{maxHpFor(bruises)} max health</dd>
+            {/* Bruises and the stable are one system: a bruised fighter rests while another goes in. */}
+            {fighter.id === me.id && bruises > 0 && total >= 3 ? (
+              <dd className="mt-1 text-sm"><Link href="/stable" className="btn-link text-ink">Rest them: send another fighter in</Link></dd>
+            ) : null}
           </div>
         </dl>
 
