@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       host:
-        description: "Your live site's domain, e.g. undercard.vercel.app (defaults to the TWA_HOST repo variable)"
+        description: "Your live site's domain, defaults to the TWA_HOST repo variable, then undercard.duckdns.org"
         required: false
       version_name:
         description: "Version shown to players, e.g. 1.0.0"
@@ -29,10 +29,13 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default list asks for the retired 'tools' package, which now fails.
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
 
       - name: Signing key
         env:
@@ -48,7 +51,7 @@ jobs:
 
       - name: Build APK and AAB
         env:
-          TWA_HOST: ${{ inputs.host || vars.TWA_HOST }}
+          TWA_HOST: ${{ inputs.host || vars.TWA_HOST || 'undercard.duckdns.org' }}
           VERSION_NAME: ${{ inputs.version_name || github.ref_name }}
           VERSION_CODE: ${{ github.run_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

@@ -4,7 +4,7 @@
  * /.well-known/assetlinks.json), so it always runs the latest version, with
  * the same push notifications, login and data as the web.
  *
- * Build:  gradle assembleRelease bundleRelease -PtwaHost=undercard.example.com
+ * Build:  gradle assembleRelease bundleRelease [-PtwaHost=undercard.duckdns.org]
  * Signing comes from the environment (see docs/ANDROID.md); without it, a
  * throwaway debug key is used, fine for trying it on your own phone.
  */
@@ -12,18 +12,18 @@ plugins {
     id "com.android.application"
 }
 
-def twaHost = (project.findProperty("twaHost") ?: System.getenv("TWA_HOST") ?: "localhost").toString().replaceAll("^https?://", "").replaceAll("/.*\$", "")
+def twaHost = (project.findProperty("twaHost") ?: System.getenv("TWA_HOST") ?: "undercard.duckdns.org").toString().replaceAll("^https?://", "").replaceAll("/.*\$", "")
 def appVersionCode = (project.findProperty("versionCode") ?: System.getenv("VERSION_CODE") ?: "1").toString().toInteger()
 def appVersionName = (project.findProperty("versionName") ?: System.getenv("VERSION_NAME") ?: "1.0.0").toString()
 
 android {
     namespace "com.undercard.app"
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.undercard.app"
         minSdk 21
-        targetSdk 34
+        targetSdk 36
         versionCode appVersionCode
         versionName appVersionName
 
