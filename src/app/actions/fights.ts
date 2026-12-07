@@ -9,7 +9,8 @@ import type { ActionState } from "@/lib/types";
 export async function challenge(_: ActionState, form: FormData): Promise<ActionState> {
   const me = await currentFighter();
   if (!me) return { error: "Sign in first." };
-  const res = await fights.createChallenge(me, String(form.get("handle") ?? ""), { simultaneous: form.get("mindgames") === "on" });
+  // Mind games (blind simultaneous turns) are retired for new fights; running ones still play out.
+  const res = await fights.createChallenge(me, String(form.get("handle") ?? ""), { simultaneous: false });
   if (!res.ok) return { error: res.error };
   redirect(`/fights/${res.fightId}`);
 }

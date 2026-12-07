@@ -6,8 +6,9 @@ import { WEEKLY_RULES, type RuleKey } from "@/lib/game/engine";
 import { name } from "@/lib/format";
 import type { Fight, Profile } from "@/lib/types";
 
-/** This week's rule, with how long it has left. */
+/** This week's rule, with how long it has left. The rotation is retired, so a standard week shows nothing. */
 export function RuleBanner({ rule, endsInDays }: { rule: RuleKey; endsInDays: number }) {
+  if (rule === "standard") return null;
   const r = WEEKLY_RULES[rule];
   return (
     <section aria-label="This week's rule" className="card-game flex flex-col overflow-hidden sm:flex-row sm:items-center">

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { FighterAvatar } from "@/components/game-ui";
 
 export interface DockPerson { handle: string; name: string; face: number | null; doing: string }
+export type DockRegular = DockPerson & { here: boolean };
 
 /** Screens that need every pixel on a phone: the rail folds to a tab there. */
 const TIGHT = [/^\/fights\/[^/]+/, /^\/stairwell\/[^/]+/, /^\/puzzle/];
@@ -30,9 +31,15 @@ function Row({ p, online }: { p: DockPerson; online: boolean }) {
   );
 }
 
-function List({ online, recent }: { online: DockPerson[]; recent: DockPerson[] }) {
+function List({ online, recent, regulars }: { online: DockPerson[]; recent: DockPerson[]; regulars: DockRegular[] }) {
   return (
     <>
+      {regulars.length ? (
+        <>
+          <h3 className="text-xs font-bold text-muted">Your regulars</h3>
+          <ul className="space-y-2.5">{regulars.map((p) => <Row key={p.handle} p={p} online={p.here} />)}</ul>
+        </>
+      ) : null}
       <h3 className="text-xs font-bold text-muted">Here now</h3>
       {online.length ? (
         <ul className="space-y-2.5">{online.map((p) => <Row key={p.handle} p={p} online />)}</ul>
@@ -45,12 +52,12 @@ function List({ online, recent }: { online: DockPerson[]; recent: DockPerson[] }
           <ul className="space-y-2.5">{recent.map((p) => <Row key={p.handle} p={p} online={false} />)}</ul>
         </>
       ) : null}
-      <Link href="/fighters" className="btn-link block pt-1 text-sm font-bold">Every fighter</Link>
+      <Link href="/fighters" className="btn-link block pt-1 text-sm font-bold">Find a fighter</Link>
     </>
   );
 }
 
-export function PlayersDock({ online, recent }: { online: DockPerson[]; recent: DockPerson[] }) {
+export function PlayersDock({ online, recent, regulars = [] }: { online: DockPerson[]; recent: DockPerson[]; regulars?: DockRegular[] }) {
   const path = usePathname();
   const tight = TIGHT.some((re) => re.test(path));
   const [drawer, setDrawer] = useState(false);
@@ -73,7 +80,7 @@ export function PlayersDock({ online, recent }: { online: DockPerson[]; recent: 
             <h2 className="game text-lg">In the club</h2>
             <span className="text-xs font-bold text-win">{count} here</span>
           </div>
-          <List online={online} recent={recent} />
+          <List online={online} recent={recent} regulars={regulars} />
         </div>
       </aside>
 
@@ -137,7 +144,7 @@ export function PlayersDock({ online, recent }: { online: DockPerson[]; recent: 
               <h2 className="game text-lg">In the club</h2>
               <button type="button" onClick={() => setDrawer(false)} aria-label="Close" className="flex size-10 items-center justify-center rounded-lg border-2 border-ink font-black">×</button>
             </div>
-            <List online={online} recent={recent} />
+            <List online={online} recent={recent} regulars={regulars} />
           </div>
         </div>
       ) : null}

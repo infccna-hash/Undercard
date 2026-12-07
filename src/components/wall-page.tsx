@@ -6,6 +6,8 @@ import { FighterAvatar } from "@/components/game-ui";
 import { OrbitPost } from "@/components/orbit-post";
 import { WallComposer } from "@/components/wall-composer";
 import { FirstNightTop } from "@/components/first-night-ui";
+import { ChronicleList } from "@/components/cult-ui";
+import type { ChronicleEntry } from "@/lib/types";
 import { isModerator } from "@/lib/game/moderation";
 import { markableFights } from "@/lib/game/stairwell";
 import { CAPTIONS, GRADE_LABEL } from "@/lib/game/stairwell-rules";
@@ -15,7 +17,9 @@ import { wallFor } from "@/lib/game/wall";
  * The club's wall, and the home page once you're signed in. Anyone can say
  * something; every post (a few words, or a fight turn frozen from the
  * Stairwell) takes comments and the crowd's reactions. Each post is drawn as
- * a circle with its comments orbiting it (components/orbit-post).
+ * a circle with its comments orbiting it (components/orbit-post). The newest
+ * lines of the Chronicle sit on the wall too, so the club's history and its
+ * talk live in one feed.
  */
 export async function WallPage({ view, before }: { view?: string; before?: string }) {
   const { supabase, profile: me } = await requireFighter();
@@ -24,13 +28,18 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
   const chapterView = view === "chapter" && !!chapterId;
   const validBefore = before && !Number.isNaN(Date.parse(before)) ? before : null;
 
-  const [{ posts, older }, fights] = await Promise.all([
+  let chronicleQ = supabase.from("chronicle").select("*").order("created_at", { ascending: false }).limit(3);
+  if (chapterView) chronicleQ = chronicleQ.eq("chapter_id", chapterId);
+  const [{ posts, older }, fights, { data: chronicleRows }] = await Promise.all([
     wallFor(me, { chapterId: chapterView ? chapterId : null, before: validBefore }),
     markableFights(me.id, 6),
+    validBefore ? Promise.resolve({ data: [] }) : chronicleQ,
   ]);
+  const chronicle = (chronicleRows ?? []) as ChronicleEntry[];
   const people = await profilesById(supabase, [
     ...posts.flatMap((p) => [p.post.author_id, p.mark?.setup.opponent_id ?? "", ...p.comments.map((c) => c.author_id)]),
     ...fights.flatMap((f) => [f.challenger_id, f.opponent_id]),
+    ...chronicle.map((e) => e.subject_id),
   ].filter(Boolean));
   const person = (id: string) => {
     const p = people.get(id);
@@ -78,6 +87,16 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
           </details>
         ) : null}
       </WallComposer>
+
+      {chronicle.length ? (
+        <section aria-labelledby="wall-chronicle" className="space-y-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="wall-chronicle" className="panel">From the Chronicle</h2>
+            <Link href={chapterView ? "/lore?tab=chronicle&scope=chapter" : "/lore?tab=chronicle"} className="text-sm font-bold underline underline-offset-4 hover:text-p2">The whole Chronicle</Link>
+          </div>
+          <ChronicleList entries={chronicle} people={people} now={now} />
+        </section>
+      ) : null}
 
       {posts.length ? (
         <div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(min(20rem,100%),1fr))]">
