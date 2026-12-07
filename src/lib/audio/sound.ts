@@ -148,7 +148,7 @@ export function distortion(amount = 30) {
 
 export type Sfx =
   | "strike" | "heavy" | "block" | "grapple" | "feint" | "stumble" | "trade" | "standoff"
-  | "counter" | "flow" | "combo" | "ko" | "bell" | "crowd" | "lock" | "tap";
+  | "counter" | "flow" | "combo" | "ko" | "bell" | "crowd" | "lock" | "tap" | "tick";
 
 export function sfx(kind: Sfx, when = 0) {
   if (!getSettings().sfx) return;
@@ -233,6 +233,9 @@ export function sfx(kind: Sfx, when = 0) {
       break;
     case "tap":
       tone(o, t, { type: "triangle", freq: 1200, peak: 0.08, decay: 0.03 });
+      break;
+    case "tick": // one notch of the move dial: a dry, tiny click
+      tone(o, t, { type: "square", freq: 2100, peak: 0.035, decay: 0.012 });
       break;
   }
 }

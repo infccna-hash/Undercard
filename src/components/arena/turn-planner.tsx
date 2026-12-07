@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { lockIn } from "@/app/actions/fights";
 import type { ActionState } from "@/lib/types";
 import { sfx } from "@/lib/audio/sound";
 import { Bolt, MOVE_COLOR, MoveIcon } from "@/components/game-ui";
 import { Arena, type ArenaFighter, type ArenaProps } from "@/components/arena/arena";
+import { MoveDial, type DialMove } from "@/components/arena/move-dial";
+import { getController, type Controller } from "@/lib/controller";
 import {
   BASIC_ACTIONS,
   SIGNATURES,
@@ -41,6 +43,8 @@ import { threatText } from "@/lib/game/explain-text";
 
 type T = ReturnType<typeof useT>;
 const whyKey = (w: Why) => `why.${w}` as Key;
+/** Round the dial: moving in, the hits, the tricks, then the ways to end a turn. */
+const DIAL_ORDER: Action[] = ["advance", "strike", "heavy", "grapple", "long_jab", "throw", "charge", "parry", "feint", "shove", "retreat", "block", "rest", "surge"];
 const label = (t: T, a: Action) => t(`act.${a}` as Key);
 
 /**
@@ -125,6 +129,10 @@ function TurnPlanner({
   const shown: Action[] = [...BASIC_ACTIONS, ...(myStyle ? [STYLES[myStyle].signature] : []), ...(blind ? [] : (["surge"] as Action[]))];
   const [trap, setTrap] = useState<string>("");
   const canTrap = traps && !blind && !board[side].trapUsed;
+  const [controller, setController] = useState<Controller>("dial");
+  useEffect(() => setController(getController()), []);
+  const dial = controller === "dial";
+  const trapOptions = TRAPPABLE.filter((a) => !(SIGNATURES as readonly string[]).includes(a) || edgesThem.includes(STYLE_KEYS.find((k) => STYLES[k].signature === a)!));
 
   // The most they could hit you for on their next turn, from where your plan leaves you.
   const threat = useMemo(() => {
@@ -169,35 +177,52 @@ function TurnPlanner({
         </p>
       ) : null}
 
-      {/* actions */}
-      <div className={`grid grid-cols-4 gap-1.5 p-2 sm:grid-cols-6 sm:gap-2 sm:p-3 ${shown.length > 10 ? "lg:grid-cols-11" : "lg:grid-cols-10"}`}>
-        {shown.map((a) => {
-          const why = done ? "turn_over" : whyNot(cur, a, edgesMe, plan);
-          const preview = !why ? applyAction(cur, a, edgesMe, edgesThem, plan) : null;
-          const cost = costOf(a, edgesMe);
-          const dark = a === "heavy" || a === "grapple" || a === "strike";
-          return (
-            <button
-              key={a}
-              type="button"
-              disabled={!!why}
-              onClick={() => add(a)}
-              title={t(`blurb.${a}` as Key)}
-              aria-label={`${label(t, a)}: ${cost}⚡. ${preview ? effectText(t, preview, edgesMe) : t(whyKey(why!))}. ${t(`blurb.${a}` as Key)}`}
-              className="flex flex-col items-center rounded-xl border-[2.5px] border-ink px-0.5 pb-1 pt-1.5 text-center transition-transform enabled:hover:-translate-y-0.5 disabled:opacity-35"
-              style={{ background: MOVE_COLOR[a], boxShadow: why ? "none" : "2px 2px 0 #000" }}
-            >
-              <MoveIcon move={a} size={24} />
-              <span className="game mt-0.5 text-[0.62rem] leading-none sm:text-xs" style={{ color: dark ? "#fff" : "#000", WebkitTextStroke: dark && t.locale !== "ar" ? "0.6px #000" : undefined }}>
-                {label(t, a)}
-              </span>
-              <span className="mt-1 max-w-full truncate rounded bg-card/90 px-1 text-[0.58rem] font-bold leading-4 text-ink sm:text-[0.65rem]">
-                {cost}⚡ {preview ? shortEffect(t, preview) : t(whyKey(why!))}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* actions: the dial, or the button grid (Settings) */}
+      {dial ? (
+        <MoveDial
+          moves={DIAL_ORDER.filter((a) => shown.includes(a)).map((a): DialMove => {
+            const why = whyNot(cur, a, edgesMe, plan);
+            const preview = !why ? applyAction(cur, a, edgesMe, edgesThem, plan) : null;
+            return { action: a, label: label(t, a), cost: costOf(a, edgesMe), why: why ? t(whyKey(why)) : null, effect: preview ? shortEffect(t, preview) : "" };
+          })}
+          onPick={add}
+          full={done}
+          ready={plan.length > 0}
+          trap={canTrap ? { options: trapOptions, value: trap, set: setTrap } : null}
+          labelOf={(a) => label(t, a)}
+          queue={plan.filter((p) => p !== "surge")}
+          slots={plan.some((p) => ACTION_INFO[p].endsTurn) ? used : max + (surged ? 1 : 0)}
+        />
+      ) : (
+        <div className={`grid grid-cols-4 gap-1.5 p-2 sm:grid-cols-6 sm:gap-2 sm:p-3 ${shown.length > 10 ? "lg:grid-cols-11" : "lg:grid-cols-10"}`}>
+          {shown.map((a) => {
+            const why = done ? "turn_over" : whyNot(cur, a, edgesMe, plan);
+            const preview = !why ? applyAction(cur, a, edgesMe, edgesThem, plan) : null;
+            const cost = costOf(a, edgesMe);
+            const dark = a === "heavy" || a === "grapple" || a === "strike";
+            return (
+              <button
+                key={a}
+                type="button"
+                disabled={!!why}
+                onClick={() => add(a)}
+                title={t(`blurb.${a}` as Key)}
+                aria-label={`${label(t, a)}: ${cost}⚡. ${preview ? effectText(t, preview, edgesMe) : t(whyKey(why!))}. ${t(`blurb.${a}` as Key)}`}
+                className="flex flex-col items-center rounded-xl border-[2.5px] border-ink px-0.5 pb-1 pt-1.5 text-center transition-transform enabled:hover:-translate-y-0.5 disabled:opacity-35"
+                style={{ background: MOVE_COLOR[a], boxShadow: why ? "none" : "2px 2px 0 #000" }}
+              >
+                <MoveIcon move={a} size={24} />
+                <span className="game mt-0.5 text-[0.62rem] leading-none sm:text-xs" style={{ color: dark ? "#fff" : "#000", WebkitTextStroke: dark && t.locale !== "ar" ? "0.6px #000" : undefined }}>
+                  {label(t, a)}
+                </span>
+                <span className="mt-1 max-w-full truncate rounded bg-card/90 px-1 text-[0.58rem] font-bold leading-4 text-ink sm:text-[0.65rem]">
+                  {cost}⚡ {preview ? shortEffect(t, preview) : t(whyKey(why!))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {blind ? (
         <p className="border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm" role="note">
@@ -206,17 +231,17 @@ function TurnPlanner({
       ) : null}
 
       {/* the trap: secret, once per fight; the warning when theirs is armed */}
-      {board[other].trap || canTrap ? (
+      {board[other].trap || (canTrap && !dial) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t-2 border-dashed border-ink/20 px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
           {board[other].trap ? (
             <span className="rounded-md border-2 border-ink bg-p2-soft px-2 py-0.5 font-bold">{t("trap.theirs", { name: them.name })}</span>
           ) : null}
-          {canTrap ? (
+          {canTrap && !dial ? (
             <label className="flex flex-wrap items-center gap-2">
               <span>{t("trap.set")}</span>
               <select value={trap} onChange={(e) => setTrap(e.target.value)} className="field w-auto py-1 text-xs sm:text-sm">
                 <option value="">{t("trap.none")}</option>
-                {TRAPPABLE.filter((a) => !(SIGNATURES as readonly string[]).includes(a) || edgesThem.includes(STYLE_KEYS.find((k) => STYLES[k].signature === a)!)).map((a) => (
+                {trapOptions.map((a) => (
                   <option key={a} value={a}>{label(t, a)}</option>
                 ))}
               </select>

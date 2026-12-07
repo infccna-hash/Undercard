@@ -1,4 +1,5 @@
 import { MotionSetting } from "@/components/motion-setting";
+import { ControllerSetting } from "@/components/controller-setting";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FighterAvatar } from "@/components/game-ui";
@@ -96,6 +97,7 @@ export default async function Settings() {
         <PushToggle />
         <InstallButton />
         <MotionSetting />
+        <ControllerSetting />
       </section>
     </div>
   );
