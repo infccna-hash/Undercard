@@ -387,6 +387,9 @@ body {
 }
 
 /* The players rail sits on the right edge of a phone: keep the page clear of it. */
-@media (max-width: 1023px) {
+@media (min-width: 640px) and (max-width: 1023px) {
   body:has([data-rail="open"]) #main { padding-inline-end: 52px; }
+}
+@media (max-width: 639px) {
+  body:has([data-rail="pill"]) #main { padding-inline-end: 24px; }
 }

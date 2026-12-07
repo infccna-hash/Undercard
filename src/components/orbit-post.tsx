@@ -136,13 +136,14 @@ export function OrbitPost(props: {
     });
 
   const long = (body?.length ?? 0) > 80;
-  const textSize = !body ? "" : body.length < 30 ? "text-lg" : body.length < 60 ? "text-base" : "text-sm";
+  // Sized to the orbit (container units), so the circle holds its text on a 320px phone and a laptop alike.
+  const textSize = !body ? "" : body.length < 30 ? "text-[clamp(0.9rem,5.4cqw,1.125rem)]" : body.length < 60 ? "text-[clamp(0.8rem,4.6cqw,1rem)]" : "text-[clamp(0.75rem,4cqw,0.875rem)]";
   const openComment = openIndex >= 0 ? shown[openIndex] : null;
   const total = WALL_REACTIONS.reduce((n, r) => n + tally[r], 0);
 
   return (
     <article className="card-game flex flex-col items-center gap-2.5 p-3" aria-label={`Post by ${author.name}`}>
-      <div ref={box} className="relative aspect-square w-full max-w-[380px]">
+      <div ref={box} className="@container relative aspect-square w-full max-w-[380px]">
         <div aria-hidden className="absolute inset-[5%] rounded-full border-2 border-dashed border-line" />
 
         <div
@@ -150,15 +151,15 @@ export function OrbitPost(props: {
           style={{ boxShadow: "5px 5px 0 #000" }}
         >
           <Link href={`/fighters/${author.handle}`} className="flex items-center gap-1.5 hover:text-p2">
-            <FighterAvatar handle={author.handle} face={author.face} size={30} />
-            <span className="text-start leading-tight">
-              <span className="block max-w-[8rem] truncate text-sm font-bold">{author.name}</span>
+            <FighterAvatar handle={author.handle} face={author.face} size={26} />
+            <span className="min-w-0 text-start leading-tight">
+              <span className="block max-w-[34cqw] truncate text-[clamp(0.75rem,3.8cqw,0.875rem)] font-bold">{author.name}</span>
               <span className="block text-xs font-medium text-muted">{ago}</span>
             </span>
           </Link>
           {mark ? (
             <>
-              <p className="game text-sm leading-tight">&ldquo;{mark.caption}&rdquo;</p>
+              <p className="game text-[clamp(0.75rem,4cqw,0.875rem)] leading-tight">&ldquo;{mark.caption}&rdquo;</p>
               <p className="line-clamp-1 text-xs font-medium text-muted">Turn {mark.turn} vs {mark.opponent}</p>
               <Link href={mark.href} className={`chip whitespace-nowrap px-2 py-0.5 text-xs ${mark.answered || mark.isAuthor ? "bg-ink text-paper" : "bg-p2 text-white"}`}>
                 {mark.isAuthor ? `${mark.answers} ${mark.answers === 1 ? "answer" : "answers"}` : mark.answered ? `You: ${mark.answered}` : "Answer this turn"}
@@ -166,7 +167,7 @@ export function OrbitPost(props: {
             </>
           ) : (
             <>
-              <p className={`line-clamp-4 whitespace-pre-wrap break-words font-medium leading-snug [text-wrap:balance] ${textSize}`}>{body}</p>
+              <p className={`line-clamp-3 @[340px]:line-clamp-4 whitespace-pre-wrap break-words font-medium leading-snug [text-wrap:balance] ${textSize}`}>{body}</p>
               {long ? (
                 <button type="button" onClick={toggle("body")} className="text-xs font-bold underline">Read it all</button>
               ) : null}
@@ -255,10 +256,10 @@ export function OrbitPost(props: {
         ) : null}
       </div>
 
-      <div className="flex flex-wrap justify-center gap-1.5" role="group" aria-label="React">
+      <div className="flex flex-wrap justify-center gap-1 sm:gap-1.5" role="group" aria-label="React">
         {WALL_REACTIONS.map((r) => (
           <button key={r} type="button" disabled={pending} onClick={() => react("post", postId, r)} aria-pressed={mine === r}
-            className={`min-h-9 rounded-full border-2 border-ink px-2.5 py-1 text-sm font-bold ${mine === r ? "bg-volt" : "bg-card hover:bg-volt-soft"}`}>
+            className={`min-h-9 rounded-full border-2 border-ink px-2 py-1 text-xs font-bold sm:px-2.5 sm:text-sm ${mine === r ? "bg-volt" : "bg-card hover:bg-volt-soft"}`}>
             <span aria-hidden>{REACTION_FACE[r]}</span> <span className="tabular-nums">{tally[r]}</span>
             <span className="sr-only">{r}</span>
           </button>
