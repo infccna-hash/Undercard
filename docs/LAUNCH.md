@@ -12,7 +12,7 @@ same migrations. Do this once on the real thing before inviting strangers.
 - [ ] Database > Replication: `fights`, `fight_rounds`, `notifications` are in the `supabase_realtime` publication.
 
 ## 2. App settings
-- [ ] `.env.local` (or Vercel env): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`, `SIGNUP_INVITE_CODE` (and `ANDROID_CERT_SHA256` once the Android app is signed: docs/ANDROID.md).
+- [ ] `.env.local` (or the server's service environment): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`, `SIGNUP_INVITE_CODE` (and `ANDROID_CERT_SHA256` once the Android app is signed: docs/ANDROID.md).
 - [ ] Turn off public sign-ups at the auth server too: `GOTRUE_DISABLE_SIGNUP=true` (self-hosted: `DISABLE_SIGNUP=true` in the stack env). With `SIGNUP_INVITE_CODE` set, the app creates accounts with the service role after checking the code, so the door stays shut to everyone else.
 - [ ] Optional push: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`npx web-push generate-vapid-keys`).
 - [ ] Optional email: `RESEND_API_KEY`, `EMAIL_FROM` (a sender on a domain verified in Resend).
