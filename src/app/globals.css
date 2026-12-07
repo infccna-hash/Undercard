@@ -379,3 +379,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]) .rf *, :root:not([data-motion="full"]) .rf svg { animation: none !important; }
 }
+
+/* The wall: a comment bubble pops out of its dot. */
+@keyframes pop {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* The players rail sits on the right edge of a phone: keep the page clear of it. */
+@media (max-width: 1023px) {
+  body:has([data-rail="open"]) #main { padding-inline-end: 52px; }
+}

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Fight, Profile } from "@/lib/types";
 import { fightEdges } from "./board";
 import { allow, SLOW_DOWN } from "./safety";
+import { postForMark } from "./wall";
 import { isPlan, type Action, type Board, type Side } from "./ring";
 import { CARVE_AT, CARVE_MIN_FIGHTS, gradePlan, isCaption, turnSnapshots, type CaptionKey, type Grade, type RoundBeat } from "./stairwell-rules";
 
@@ -84,6 +85,7 @@ export async function postMark(user: Profile, fightId: string, turn: number, cap
     .single();
   if (error?.code === "23505") return fail("That turn is already on the wall.");
   if (error || !data) return fail("Couldn't leave the mark. Try again.");
+  await postForMark({ id: data.id as string, author_id: user.id, chapter_id: (membership?.chapter_id as string | undefined) ?? null });
   return { ok: true, id: data.id as string };
 }
 

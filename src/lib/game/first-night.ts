@@ -76,9 +76,9 @@ export const ROOMS: Room[] = [
     ceremony: { group: "floor", title: "The Floor", line: "Every fight that isn't over yet. Yours, everyone else's to watch and call, and the ones somebody walked out of." },
   },
   {
-    key: "stairwell", href: "/stairwell", label: "nav.stairwell", strip: true,
-    opens: (d) => d.won, hint: "rooms.hint.win",
-    ceremony: { group: "stairwell", title: "The Stairwell", line: "Leave a mark. Put one of your turns on the wall, and see who'd have played it better." },
+    // The wall is the home page now, so it's open from the first night.
+    key: "stairwell", href: "/", label: "nav.stairwell", strip: true,
+    opens: null,
   },
   { key: "puzzle", href: "/puzzle", label: "nav.puzzle", strip: true, opens: null },
   {

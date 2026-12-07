@@ -1,14 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/auth";
+import { WallPage } from "@/components/wall-page";
 import { FighterAvatar, MoveToken } from "@/components/game-ui";
 import { HealthBar } from "@/components/health-bar";
 import { MoveCard } from "@/components/move-card";
 import { ACTION_INFO, BASIC_ACTIONS, STYLES, STYLE_KEYS } from "@/lib/game/engine";
 
-export default async function Home() {
-  const { user } = await getViewer();
-  if (user) redirect("/dashboard");
+export default async function Home({ searchParams }: { searchParams: Promise<{ view?: string; before?: string }> }) {
+  const { user, profile } = await getViewer();
+  // Signed in, the home page is the club's wall.
+  if (user) {
+    if (!profile) redirect("/onboarding");
+    const { view, before } = await searchParams;
+    return <WallPage view={view} before={before} />;
+  }
 
   return (
     <div className="space-y-16">

@@ -1,0 +1,125 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { FighterAvatar } from "@/components/game-ui";
+
+export interface DockPerson { handle: string; name: string; face: number | null; doing: string }
+
+/** Screens that need every pixel on a phone: the rail folds to a tab there. */
+const TIGHT = [/^\/fights\/[^/]+/, /^\/stairwell\/[^/]+/, /^\/puzzle/];
+
+function Row({ p, online }: { p: DockPerson; online: boolean }) {
+  return (
+    <li className={`flex items-center gap-2.5 ${online ? "" : "opacity-80"}`}>
+      <Link href={`/fighters/${p.handle}`} className="relative shrink-0" aria-label={p.name}>
+        <FighterAvatar handle={p.handle} face={p.face} size={36} />
+        {online ? <span aria-hidden className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card bg-win" /> : null}
+      </Link>
+      <Link href={`/fighters/${p.handle}`} className="min-w-0 flex-1 leading-tight hover:text-p2">
+        <span className="block truncate text-sm font-bold">{p.name}</span>
+        <span className="block truncate text-xs font-medium text-muted">{p.doing}</span>
+      </Link>
+      {online ? (
+        <Link href={`/fighters/${p.handle}`} className="shrink-0 rounded-lg border-2 border-ink bg-volt px-2 py-1 text-xs font-black hover:bg-p2 hover:text-white">
+          Fight
+        </Link>
+      ) : null}
+    </li>
+  );
+}
+
+function List({ online, recent }: { online: DockPerson[]; recent: DockPerson[] }) {
+  return (
+    <>
+      <h3 className="text-xs font-bold text-muted">Here now</h3>
+      {online.length ? (
+        <ul className="space-y-2.5">{online.map((p) => <Row key={p.handle} p={p} online />)}</ul>
+      ) : (
+        <p className="text-sm font-medium text-muted">Nobody else right now. The house fighters are always in.</p>
+      )}
+      {recent.length ? (
+        <>
+          <h3 className="pt-1 text-xs font-bold text-muted">Earlier today</h3>
+          <ul className="space-y-2.5">{recent.map((p) => <Row key={p.handle} p={p} online={false} />)}</ul>
+        </>
+      ) : null}
+      <Link href="/fighters" className="btn-link block pt-1 text-sm font-bold">Every fighter</Link>
+    </>
+  );
+}
+
+export function PlayersDock({ online, recent }: { online: DockPerson[]; recent: DockPerson[] }) {
+  const path = usePathname();
+  const tight = TIGHT.some((re) => re.test(path));
+  const [drawer, setDrawer] = useState(false);
+  const [folded, setFolded] = useState(tight);
+  useEffect(() => { setDrawer(false); setFolded(tight); }, [path, tight]);
+  useEffect(() => {
+    if (!drawer) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [drawer]);
+
+  const count = online.length;
+  return (
+    <>
+      {/* Laptop: a column beside the page. */}
+      <aside aria-label="Fighters in the club" className="hidden w-64 shrink-0 lg:block">
+        <div className="card-game sticky top-28 max-h-[calc(100dvh-8rem)] space-y-2.5 overflow-y-auto p-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="game text-lg">In the club</h2>
+            <span className="text-xs font-bold text-win">{count} here</span>
+          </div>
+          <List online={online} recent={recent} />
+        </div>
+      </aside>
+
+      {/* Phone and tablet: a slim rail of faces on the right edge, or a tab where the screen is tight. */}
+      {folded ? (
+        <button
+          type="button"
+          onClick={() => setFolded(false)}
+          aria-label={`Show fighters here now (${count})`}
+          className="fixed right-0 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-s-xl border-[3px] border-e-0 border-ink bg-card px-1 py-2 text-xs font-black lg:hidden"
+        >
+          <span aria-hidden className="size-2.5 rounded-full bg-win" />
+          {count}
+        </button>
+      ) : (
+        <nav
+          aria-label="Fighters here now"
+          data-rail="open"
+          className="fixed bottom-0 right-0 top-0 z-20 flex w-[58px] flex-col items-center gap-2.5 overflow-y-auto border-s-[3px] border-ink bg-card pb-4 pt-28 [scrollbar-width:none] lg:hidden"
+        >
+          <span className="text-center text-[11px] font-black leading-tight text-win">{count}<br />here</span>
+          {online.map((p) => (
+            <button key={p.handle} type="button" onClick={() => setDrawer(true)} aria-label={`${p.name}, ${p.doing}`} className="relative shrink-0">
+              <FighterAvatar handle={p.handle} face={p.face} size={42} />
+              <span aria-hidden className="absolute bottom-0.5 right-0.5 size-3 rounded-full border-2 border-card bg-win" />
+            </button>
+          ))}
+          <button type="button" onClick={() => setDrawer(true)} aria-label="Every fighter here" className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-volt font-black">›</button>
+          {tight ? (
+            <button type="button" onClick={() => setFolded(true)} aria-label="Fold the rail away" className="mt-auto text-xs font-bold underline">Hide</button>
+          ) : null}
+        </nav>
+      )}
+
+      {drawer ? (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Fighters in the club">
+          <button type="button" aria-label="Close" onClick={() => setDrawer(false)} className="absolute inset-0 bg-ink/30" />
+          <div className="absolute bottom-0 right-0 top-0 w-72 max-w-[85vw] space-y-2.5 overflow-y-auto border-s-[3px] border-ink bg-card p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="game text-lg">In the club</h2>
+              <button type="button" onClick={() => setDrawer(false)} aria-label="Close" className="flex size-10 items-center justify-center rounded-lg border-2 border-ink font-black">×</button>
+            </div>
+            <List online={online} recent={recent} />
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

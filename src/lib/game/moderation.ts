@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Profile } from "@/lib/types";
 
-export type ModAction = "report_reviewed" | "report_dismissed" | "message_hidden" | "message_restored" | "muted" | "unmuted";
+export type ModAction = "report_reviewed" | "report_dismissed" | "message_hidden" | "message_restored" | "muted" | "unmuted" | "post_hidden" | "post_restored";
 
 export interface ReportRow {
   id: string;
@@ -17,7 +17,7 @@ export interface ReportRow {
 export const isModerator = (p: Pick<Profile, "moderator"> | null | undefined) => !!p?.moderator;
 
 /** Every moderator action goes in the log, with who did it. */
-export async function logAction(mod: Profile, action: ModAction, targetKind: "report" | "message" | "profile", targetId: string, note?: string | null) {
+export async function logAction(mod: Profile, action: ModAction, targetKind: "report" | "message" | "profile" | "post" | "comment", targetId: string, note?: string | null) {
   await createAdminClient().from("mod_actions").insert({ moderator_id: mod.id, action, target_kind: targetKind, target_id: targetId, note: note?.trim().slice(0, 500) || null });
 }
 

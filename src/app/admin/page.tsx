@@ -11,6 +11,8 @@ import { isModerator, openCountsBySubject, recentActions, reportsFor } from "@/l
 import { REPORT_KINDS, type ReportKind } from "@/lib/game/safety";
 import { hiddenMessages } from "@/lib/game/locker";
 import { messageAction } from "@/app/actions/locker";
+import { hiddenOnWall } from "@/lib/game/wall";
+import { restoreWallForm } from "@/app/actions/wall";
 
 export const metadata: Metadata = { title: "Moderation" };
 
@@ -23,9 +25,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   if (!isModerator(me)) notFound();
   const { show } = await searchParams;
   const status = show === "reviewed" || show === "dismissed" ? show : "open";
-  const [reports, actions, hidden] = await Promise.all([reportsFor(me, status), recentActions(me), hiddenMessages(me)]);
+  const [reports, actions, hidden, wallHidden] = await Promise.all([reportsFor(me, status), recentActions(me), hiddenMessages(me), hiddenOnWall(me)]);
   const counts = await openCountsBySubject(me, reports.map((r) => r.subject_id));
-  const people = await profilesById(supabase, [...reports.map((r) => r.subject_id), ...actions.map((a) => a.moderator_id), ...hidden.map((m) => m.author_id)]);
+  const people = await profilesById(supabase, [...reports.map((r) => r.subject_id), ...actions.map((a) => a.moderator_id), ...hidden.map((m) => m.author_id), ...wallHidden.map((w) => w.author_id)]);
 
   return (
     <div className="space-y-10">
@@ -89,6 +91,31 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                 <ActionForm action={messageAction}>
                   <input type="hidden" name="message_id" value={m.id} />
                   <input type="hidden" name="what" value="restore" />
+                  <SubmitButton variant="quiet" pending="…" className="py-1.5 text-sm">Restore</SubmitButton>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="card-game p-4 font-medium text-muted">Nothing hidden.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="wall-hidden">
+        <h2 id="wall-hidden" className="panel">Hidden on the wall <span className="rounded-md bg-line px-1.5 text-sm">{wallHidden.length}</span></h2>
+        {wallHidden.length ? (
+          <ul className="space-y-2">
+            {wallHidden.map((w) => (
+              <li key={`${w.kind}-${w.id}`} className="card-game flex flex-wrap items-start gap-3 p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold">
+                    {name(people.get(w.author_id))} <span className="text-xs text-muted">· {w.kind} · {timeAgo(w.created_at)} · hidden {w.hidden_by ? "by a moderator" : "by reports"}</span>
+                  </p>
+                  <p className="whitespace-pre-wrap break-words font-medium">{w.body}</p>
+                </div>
+                <ActionForm action={restoreWallForm}>
+                  <input type="hidden" name="kind" value={w.kind} />
+                  <input type="hidden" name="id" value={w.id} />
                   <SubmitButton variant="quiet" pending="…" className="py-1.5 text-sm">Restore</SubmitButton>
                 </ActionForm>
               </li>
