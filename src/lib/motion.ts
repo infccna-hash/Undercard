@@ -8,7 +8,7 @@
  * set before first paint by the snippet in layout.tsx.
  */
 export type Motion = "system" | "full";
-const KEY = "uc:motion";
+import { MOTION_KEY as KEY } from "@/lib/boot";
 
 export function getMotion(): Motion {
   try {
@@ -29,6 +29,3 @@ export function setMotion(m: Motion) {
 export function reducedMotion(): boolean {
   return getMotion() !== "full" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-
-/** Runs before first paint (layout.tsx), so the page never flashes the wrong motion. */
-export const MOTION_BOOT = `try{document.documentElement.dataset.motion=localStorage.getItem("${KEY}")==="full"?"full":"system"}catch(e){}`;

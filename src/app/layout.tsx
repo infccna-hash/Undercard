@@ -1,4 +1,4 @@
-import { MOTION_BOOT } from "@/lib/motion";
+import { BOOT_SCRIPT } from "@/lib/boot";
 import type { Metadata, Viewport } from "next";
 import { getLocale } from "@/lib/i18n/server";
 import { getViewer } from "@/lib/auth";
@@ -28,9 +28,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await getLocale();
   const signedIn = configured ? !!(await getViewer().catch(() => ({ profile: null }))).profile : false;
   return (
-    <html lang={locale} dir={dirOf(locale)} data-motion="system" suppressHydrationWarning>
+    <html lang={locale} dir={dirOf(locale)} data-motion="system" data-controller="dial" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: MOTION_BOOT }} />
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
         <I18nProvider locale={locale}>
