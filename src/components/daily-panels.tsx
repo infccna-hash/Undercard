@@ -3,10 +3,15 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { FighterAvatar } from "@/components/game-ui";
 import { challenge } from "@/app/actions/fights";
 import { fightGhost, markReportSeen, sparHouse } from "@/app/actions/daily";
+import { offerGrudgeAction } from "@/app/actions/social";
+import { GRUDGE_AFTER } from "@/lib/game/grudges";
 import { SCARS_INFO } from "@/lib/scars-info";
 import { SKILL_INFO, isSkill } from "@/lib/game/engine";
 import { name, signed } from "@/lib/format";
-import type { Fight, Profile, Scar } from "@/lib/types";
+import type { Fight, Grudge, Profile, Scar } from "@/lib/types";
+
+/** What grudgeStatus() says about you and your rival. */
+export interface RivalGrudge { fights: number; open: Grudge | null; eligible: boolean }
 
 /* The three daily-loop panels on the dashboard. Data comes from lib/daily.ts. */
 
@@ -150,7 +155,11 @@ export function TonightCard({ night }: { night: NightData }) {
   );
 }
 
-export function RivalCard({ rival, me }: { rival: RivalData; me: Profile }) {
+/**
+ * Your rival, and the grudge match with them (keep-or-cut: rival and grudges
+ * are one rivalry feature). The grudge part shows once you've met at all.
+ */
+export function RivalCard({ rival, me, grudge = null }: { rival: RivalData; me: Profile; grudge?: RivalGrudge | null }) {
   return (
 <section aria-labelledby="rival">
               <h2 id="rival" className="panel">Your rival</h2>
@@ -188,6 +197,26 @@ export function RivalCard({ rival, me }: { rival: RivalData; me: Profile }) {
                       </ActionForm>
                     ) : null}
                   </div>
+                  {grudge && grudge.fights > 0 ? (
+                    <div className="mt-3 border-t-2 border-dashed border-ink/30 pt-3 text-sm font-medium">
+                      {grudge.open ? (
+                        <p>
+                          <span className="font-bold">Grudge match: </span>
+                          {grudge.open.status === "offered"
+                            ? grudge.open.a_id === me.id ? "offer sent, waiting on them." : "they offered. Answer it in your inbox."
+                            : `${grudge.open.a_id === me.id ? grudge.open.a_wins : grudge.open.b_wins}–${grudge.open.a_id === me.id ? grudge.open.b_wins : grudge.open.a_wins} to you, first to two.`}
+                        </p>
+                      ) : grudge.eligible ? (
+                        <ActionForm action={offerGrudgeAction} className="flex flex-wrap items-center gap-2">
+                          <input type="hidden" name="them" value={rival.rival.id} />
+                          <span className="min-w-0 flex-1">Settle it: best of three, and it goes in the Chronicle.</span>
+                          <SubmitButton className="px-3 py-1.5 text-sm" pending="…">Offer a grudge match</SubmitButton>
+                        </ActionForm>
+                      ) : (
+                        <p className="text-muted">Grudge match after {GRUDGE_AFTER} real fights between you ({grudge.fights} so far).</p>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </section>
