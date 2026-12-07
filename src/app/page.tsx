@@ -6,6 +6,8 @@ import { FighterAvatar, MoveToken } from "@/components/game-ui";
 import { HealthBar } from "@/components/health-bar";
 import { MoveCard } from "@/components/move-card";
 import { ACTION_INFO, BASIC_ACTIONS, STYLES, STYLE_KEYS } from "@/lib/game/engine";
+import { getT } from "@/lib/i18n/server";
+import { LanguageSwitch } from "@/components/language-switch";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ view?: string; before?: string }> }) {
   const { user, profile } = await getViewer();
@@ -16,18 +18,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
     return <WallPage view={view} before={before} />;
   }
 
+  const t = await getT();
   return (
     <div className="space-y-16">
       <section className="grid items-center gap-10 pt-4 lg:grid-cols-[1.1fr_1fr]">
         <div className="min-w-0">
-          <p className="chip mb-5 bg-volt px-3 py-1 text-sm">Invite-only fight club</p>
+          <LanguageSwitch current={t.locale} label={t("lang.label")} className="mb-5" />
+          <p className="chip mb-5 bg-volt px-3 py-1 text-sm">{t("land.chip")}</p>
           <h1 className="display-pop text-[clamp(2.6rem,11.5vw,5.25rem)] lg:text-[clamp(3rem,6vw,5.25rem)]">Undercard</h1>
           <p className="mt-6 max-w-md text-xl font-medium leading-snug">
-            Fight your friends one move at a time, like chess with fists. No dice, no luck: you see the whole ring, and the better plan wins.
+            {t("land.pitch")}
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/login?mode=signup" className="btn px-6 py-3.5 text-lg">Start fighting</Link>
-            <Link href="/login" className="btn-quiet px-6 py-3.5 text-lg">Sign in</Link>
+            <Link href="/login?mode=signup" className="btn px-6 py-3.5 text-lg">{t("land.start")}</Link>
+            <Link href="/login" className="btn-quiet px-6 py-3.5 text-lg">{t("nav.signIn")}</Link>
           </div>
         </div>
 
@@ -102,15 +106,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
 
       <section aria-labelledby="how" className="grid gap-5 md:grid-cols-3">
         <h2 id="how" className="sr-only">How a fight works</h2>
-        <Step n={1} title="Call someone out" color="#1a8cff">
-          Challenge a fighter by handle. Fights are turn-based and asynchronous, so they can answer tonight or tomorrow.
-        </Step>
-        <Step n={2} title="Out-think them" color="#ffd21f">
-          Turns alternate and the whole ring is on the table. No coin flips, no guessing: read the position, plan two turns ahead.
-        </Step>
-        <Step n={3} title="Carry the bruises" color="#7a3ff2">
-          Wins earn respect and rank. Every fight leaves bruises that cut your max health until they heal.
-        </Step>
+        <Step n={1} title={t("land.step1.title")} color="#1a8cff">{t("land.step1.body")}</Step>
+        <Step n={2} title={t("land.step2.title")} color="#ffd21f">{t("land.step2.body")}</Step>
+        <Step n={3} title={t("land.step3.title")} color="#7a3ff2">{t("land.step3.body")}</Step>
       </section>
 
       <section className="card-game-lg grid items-center gap-6 p-6 sm:grid-cols-[auto_1fr] sm:p-8" style={{ background: "#e9defd" }}>

@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { signIn, signUp } from "@/app/actions/auth";
+import { getT } from "@/lib/i18n/server";
+import { LanguageSwitch } from "@/components/language-switch";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -13,18 +15,20 @@ export default async function LoginPage({
   const { mode, next, error } = await searchParams;
   const signup = mode === "signup";
   const inviteOnly = Boolean(process.env.SIGNUP_INVITE_CODE?.trim());
+  const t = await getT();
   return (
     <div className="mx-auto max-w-sm pt-6">
-      <h1 className="display-pop text-5xl sm:text-6xl">{signup ? "Join" : "Sign in"}</h1>
-      {error ? <p className="mt-4 text-sm font-medium text-blood">That link has expired. Sign in again.</p> : null}
+      <LanguageSwitch current={t.locale} label={t("lang.label")} className="mb-6" />
+      <h1 className="display-pop text-5xl sm:text-6xl">{signup ? t("login.join") : t("nav.signIn")}</h1>
+      {error ? <p className="mt-4 text-sm font-medium text-blood">{t("login.expired")}</p> : null}
       {signup && inviteOnly ? (
-        <p className="mt-3 text-sm text-muted">The club is invite-only. Bring the code a member gave you.</p>
+        <p className="mt-3 text-sm text-muted">{t("login.inviteOnly")}</p>
       ) : null}
       <ActionForm action={signup ? signUp : signIn} className="mt-6 space-y-4">
         <input type="hidden" name="next" value={next ?? ""} />
         {signup && inviteOnly ? (
           <div>
-            <label htmlFor="invite" className="label">Invite code</label>
+            <label htmlFor="invite" className="label">{t("login.invite")}</label>
             <input
               id="invite"
               name="invite"
@@ -37,11 +41,11 @@ export default async function LoginPage({
           </div>
         ) : null}
         <div>
-          <label htmlFor="email" className="label">Email</label>
+          <label htmlFor="email" className="label">{t("login.email")}</label>
           <input id="email" name="email" type="email" autoComplete="email" required className="field" />
         </div>
         <div>
-          <label htmlFor="password" className="label">Password</label>
+          <label htmlFor="password" className="label">{t("login.password")}</label>
           <input
             id="password"
             name="password"
@@ -52,14 +56,14 @@ export default async function LoginPage({
             className="field"
           />
         </div>
-        <SubmitButton className="w-full" pending={signup ? "Creating account…" : "Signing in…"}>
-          {signup ? "Create account" : "Sign in"}
+        <SubmitButton className="w-full" pending={signup ? t("login.creating") : t("login.signingIn")}>
+          {signup ? t("login.create") : t("nav.signIn")}
         </SubmitButton>
       </ActionForm>
       <p className="mt-6 text-sm text-muted">
-        {signup ? "Already fighting? " : "New here? "}
+        {signup ? t("login.already") : t("login.new")}{" "}
         <Link href={signup ? "/login" : "/login?mode=signup"} className="btn-link text-ink">
-          {signup ? "Sign in" : "Create an account"}
+          {signup ? t("nav.signIn") : t("login.createLink")}
         </Link>
       </p>
     </div>

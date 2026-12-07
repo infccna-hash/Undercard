@@ -1,19 +1,27 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getViewer } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { isLocale, translate, type Key, type Locale } from "./dict";
+import { fromAcceptLanguage } from "./detect";
 
-/** The viewer's language: the cookie set in Settings, else their saved choice, else English. */
+/**
+ * The viewer's language. Signed in: the choice saved on their profile, so it
+ * follows them to every device (Settings and the language switch both save it).
+ * Otherwise: the cookie a language switch set, else what their phone or browser
+ * asks for, else English. A new player's language is saved on the profile when
+ * they pick a handle.
+ */
 export async function getLocale(): Promise<Locale> {
+  if (env.isConfigured()) {
+    try {
+      const { profile } = await getViewer();
+      if (profile && isLocale(profile.locale)) return profile.locale;
+    } catch {}
+  }
   const c = (await cookies()).get("uc_locale")?.value;
   if (isLocale(c)) return c;
-  if (!env.isConfigured()) return "en";
-  try {
-    const { profile } = await getViewer();
-    if (profile && isLocale(profile.locale)) return profile.locale;
-  } catch {}
-  return "en";
+  return fromAcceptLanguage((await headers()).get("accept-language")) ?? "en";
 }
 
 /** A translator for server components. */

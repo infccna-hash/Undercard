@@ -8,6 +8,8 @@ import type { ActionState } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { takeVow } from "@/lib/game/cult";
 import { isStyle } from "@/lib/game/engine";
+import { getLocale } from "@/lib/i18n/server";
+import { isLocale } from "@/lib/i18n/dict";
 
 export async function createProfile(_: ActionState, form: FormData): Promise<ActionState> {
   const { user, profile } = await getViewer();
@@ -20,9 +22,11 @@ export async function createProfile(_: ActionState, form: FormData): Promise<Act
     return { error: "Handles are 3 to 20 characters: lowercase letters, numbers and underscores." };
   }
 
+  // The language they've been reading in so far (a switch they tapped, or their phone's) becomes their saved choice.
+  const locale = await getLocale();
   const { error } = await createAdminClient()
     .from("profiles")
-    .insert({ id: user.id, handle, display_name: displayName });
+    .insert({ id: user.id, handle, display_name: displayName, locale });
   if (error?.code === "23505") return { error: `@${handle} is taken. Try another.` };
   if (error) return { error: "Couldn't save your profile. Try again." };
   redirect("/");
@@ -67,4 +71,17 @@ export async function saveSettings(_: ActionState, form: FormData): Promise<Acti
   (await cookies()).set("uc_locale", locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
   revalidatePath("/", "layout");
   return { ok: "Saved." };
+}
+
+/** The language switch: for anyone, signed in or not. Saved on the profile too, so it follows them to other devices. */
+export async function setLocale(form: FormData): Promise<void> {
+  const locale = String(form.get("locale") ?? "");
+  if (!isLocale(locale)) return;
+  (await cookies()).set("uc_locale", locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+  const { profile } = await getViewer();
+  if (profile) {
+    const { error } = await createAdminClient().from("profiles").update({ locale }).eq("id", profile.id);
+    if (error) console.error("setLocale: couldn't save the profile's language", error.message);
+  }
+  revalidatePath("/", "layout");
 }
