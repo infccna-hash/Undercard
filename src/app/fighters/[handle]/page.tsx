@@ -110,8 +110,12 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
         </p>
 
         <dl className="card-game mt-8 grid grid-cols-2 gap-6 p-5 sm:grid-cols-4">
-          <Stat label="Respect" value={fighter.respect} sub={fighter.is_house ? "House fighter" : `Ranked #${(rankRes.count ?? 0) + 1}`} />
-          {!fighter.is_house ? <Stat label="Blitz rating" value={fighter.blitz_rating ?? 1000} sub="Live 45-second fights" /> : null}
+          {/* One fight rating up front; Blitz rating only once they've played Blitz (keep-or-cut: fold it into respect). */}
+          <Stat
+            label="Respect"
+            value={fighter.respect}
+            sub={fighter.is_house ? "House fighter" : `Ranked #${(rankRes.count ?? 0) + 1}${fighter.blitz_rating != null && fighter.blitz_rating !== 1000 ? `, Blitz ${fighter.blitz_rating}` : ""}`}
+          />
           <Stat label="Record" value={`${fighter.wins}–${fighter.losses}–${fighter.draws}`} sub="Wins, losses, draws" />
           <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights`} />
           <div>
