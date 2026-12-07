@@ -52,7 +52,7 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="display-pop text-5xl sm:text-6xl">The Stairwell</h1>
+          <h1 className="display-pop text-[clamp(2.1rem,10vw,3.75rem)]">The Stairwell</h1>
           <p className="mt-1 font-medium text-muted">The club&apos;s wall. Say something, answer a fight turn, give them a reaction.</p>
         </div>
         <nav className="flex gap-2 text-sm font-bold" aria-label="Which wall">

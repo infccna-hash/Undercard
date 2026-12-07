@@ -77,7 +77,8 @@ export function PlayersDock({ online, recent }: { online: DockPerson[]; recent: 
         </div>
       </aside>
 
-      {/* Phone and tablet: a slim rail of faces on the right edge, or a tab where the screen is tight. */}
+      {/* Phone and tablet: faces on the right edge, or a tab where the screen is tight.
+          A phone gets a slim pill that only nudges the page (24px); a tablet gets the full rail. */}
       {folded ? (
         <button
           type="button"
@@ -89,23 +90,43 @@ export function PlayersDock({ online, recent }: { online: DockPerson[]; recent: 
           {count}
         </button>
       ) : (
-        <nav
-          aria-label="Fighters here now"
-          data-rail="open"
-          className="fixed bottom-0 right-0 top-0 z-20 flex w-[58px] flex-col items-center gap-2.5 overflow-y-auto border-s-[3px] border-ink bg-card pb-4 pt-28 [scrollbar-width:none] lg:hidden"
-        >
-          <span className="text-center text-[11px] font-black leading-tight text-win">{count}<br />here</span>
-          {online.map((p) => (
-            <button key={p.handle} type="button" onClick={() => setDrawer(true)} aria-label={`${p.name}, ${p.doing}`} className="relative shrink-0">
-              <FighterAvatar handle={p.handle} face={p.face} size={42} />
-              <span aria-hidden className="absolute bottom-0.5 right-0.5 size-3 rounded-full border-2 border-card bg-win" />
-            </button>
-          ))}
-          <button type="button" onClick={() => setDrawer(true)} aria-label="Every fighter here" className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-volt font-black">›</button>
-          {tight ? (
-            <button type="button" onClick={() => setFolded(true)} aria-label="Fold the rail away" className="mt-auto text-xs font-bold underline">Hide</button>
-          ) : null}
-        </nav>
+        <>
+          <nav
+            aria-label="Fighters here now"
+            data-rail="pill"
+            className="fixed right-0 top-1/2 z-20 flex w-10 -translate-y-1/2 flex-col items-center gap-1.5 rounded-s-2xl border-[3px] border-e-0 border-ink bg-card py-2 sm:hidden"
+            style={{ boxShadow: "-2px 3px 0 #000" }}
+          >
+            <span className="text-center text-[11px] font-black leading-none text-win">{count}</span>
+            {online.slice(0, 4).map((p) => (
+              <button key={p.handle} type="button" onClick={() => setDrawer(true)} aria-label={`${p.name}, ${p.doing}`} className="relative shrink-0">
+                <FighterAvatar handle={p.handle} face={p.face} size={30} />
+                <span aria-hidden className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card bg-win" />
+              </button>
+            ))}
+            <button type="button" onClick={() => setDrawer(true)} aria-label="Every fighter here" className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-volt text-sm font-black">›</button>
+            {tight ? (
+              <button type="button" onClick={() => setFolded(true)} aria-label="Fold the rail away" className="text-[10px] font-bold underline">Hide</button>
+            ) : null}
+          </nav>
+          <nav
+            aria-label="Fighters here now"
+            data-rail="open"
+            className="fixed bottom-0 right-0 top-0 z-20 hidden w-[58px] flex-col items-center gap-2.5 overflow-y-auto border-s-[3px] border-ink bg-card pb-4 pt-28 [scrollbar-width:none] sm:flex lg:hidden"
+          >
+            <span className="text-center text-[11px] font-black leading-tight text-win">{count}<br />here</span>
+            {online.map((p) => (
+              <button key={p.handle} type="button" onClick={() => setDrawer(true)} aria-label={`${p.name}, ${p.doing}`} className="relative shrink-0">
+                <FighterAvatar handle={p.handle} face={p.face} size={42} />
+                <span aria-hidden className="absolute bottom-0.5 right-0.5 size-3 rounded-full border-2 border-card bg-win" />
+              </button>
+            ))}
+            <button type="button" onClick={() => setDrawer(true)} aria-label="Every fighter here" className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-volt font-black">›</button>
+            {tight ? (
+              <button type="button" onClick={() => setFolded(true)} aria-label="Fold the rail away" className="mt-auto text-xs font-bold underline">Hide</button>
+            ) : null}
+          </nav>
+        </>
       )}
 
       {drawer ? (
