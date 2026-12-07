@@ -15,6 +15,7 @@ import {
   loadout,
   maxHpFor,
   ruleForWeek,
+  OLD_RULE_ROTATION,
 } from "./engine";
 
 describe("progression", () => {
@@ -56,10 +57,9 @@ describe("skills and rules", () => {
     expect(edgesFor(["slippery"], "second_wind")).toEqual(["slippery", "second_wind"]);
     expect(edgesFor([], "nonsense")).toEqual([]);
   });
-  it("the weekly rotation covers every rule", () => {
-    const seen = new Set<string>();
-    for (let w = 0; w < 8; w++) seen.add(ruleForWeek(new Date(Date.UTC(2026, 0, 5 + 7 * w)).toISOString().slice(0, 10)));
-    expect([...seen].sort()).toEqual([...RULE_KEYS].sort());
+  it("the weekly rotation is retired: every week is standard, the old twists stay defined", () => {
+    for (let w = 0; w < 8; w++) expect(ruleForWeek(new Date(Date.UTC(2026, 0, 5 + 7 * w)).toISOString().slice(0, 10))).toBe("standard");
+    expect([...OLD_RULE_ROTATION].sort()).toEqual([...RULE_KEYS].sort());
     expect(Object.keys(WEEKLY_RULES)).toHaveLength(8);
   });
   it("knows its actions", () => {
