@@ -175,9 +175,9 @@ describe("quick fights and turn timers", () => {
 });
 
 describe("weekly rules", () => {
-  it("every week has a rule, they rotate, and a fight keeps the one it started under", async () => {
+  it("new fights are standard now that the rotation is retired, and a fight keeps the rule it started under", async () => {
     const weeks = Array.from({ length: 8 }, (_, i) => ruleForWeek(new Date(Date.UTC(2026, 0, 5 + 7 * i)).toISOString().slice(0, 10)));
-    expect(new Set(weeks).size).toBe(RULE_KEYS.length);
+    expect(new Set(weeks)).toEqual(new Set(["standard"]));
     const a = await makeFighter(h, "rule_a");
     const b = await makeFighter(h, "rule_b");
     const id = await start(a, b);
