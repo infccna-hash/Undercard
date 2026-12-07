@@ -150,6 +150,13 @@ body {
   }
 }
 
+/* Fight focus: while you're in a live fight the page carries [data-fight-focus]
+   and the club's top menu steps out of the way (fights/[id]/page.tsx keeps a
+   way out and the sound toggles). */
+:root:has([data-fight-focus]) .site-header {
+  display: none;
+}
+
 /* Fight controller (Settings): the page renders both, <html data-controller> shows one. */
 :root[data-controller="grid"] .controller-dial,
 :root:not([data-controller="grid"]) .controller-grid {

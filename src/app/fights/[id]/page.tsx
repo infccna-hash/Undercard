@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SoundControls } from "@/components/sound-controls";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -200,9 +201,14 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
       </div>
     );
 
+  // In your own live fight the top menu hides (globals.css, fight focus); the
+  // "Your fights" chip is the way out and the sound toggles come down here.
+  const focus = fight.status === "active" && mySide !== null;
+
   return (
     <div className="space-y-6">
       <FightLive fightId={fight.id} round={fight.current_round} status={fight.status} />
+      {focus ? <span data-fight-focus hidden /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/dashboard" className="chip hover:bg-volt-soft">
           <span aria-hidden>←</span> Your fights
@@ -224,6 +230,11 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         {grudge ? <span className="chip bg-blood text-white">Grudge match, game {Math.min(grudge.games + (fight.status === "finished" ? 0 : 1), 5)}: {grudge.a_id === fight.challenger_id ? `${grudge.a_wins}–${grudge.b_wins}` : `${grudge.b_wins}–${grudge.a_wins}`}</span> : null}
         {twist ? <span className="chip bg-bruise text-white" title={twist.blurb}>{twist.label}</span> : null}
         {fight.status === "active" && fight.quick ? <TurnClock until={forfeitAt.toISOString()} label={t("blitz.clock")} blitzFightId={fight.id} /> : null}
+        {focus ? (
+          <span className="ms-auto">
+            <SoundControls />
+          </span>
+        ) : null}
       </div>
 
       {myMove && mySide ? (
