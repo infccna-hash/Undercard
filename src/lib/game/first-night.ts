@@ -137,13 +137,15 @@ export function openRooms(deeds: Deeds, marks: readonly string[]) {
 const COUNT_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 
 export interface Ceremony {
+  /** The door's group (for its translated title and line); "many" when several open at once. */
+  group: string;
   title: string;
   line: string;
   href: string;
   /** Every room this screen announces (and marks when it closes). */
   rooms: RoomKey[];
   /** One entry per door when several groups open at once; empty for a single door. */
-  doors: { title: string; line: string; href: string }[];
+  doors: { group: string; title: string; line: string; href: string }[];
 }
 
 /**
@@ -162,9 +164,10 @@ export function nextCeremony(deeds: Deeds, marks: readonly string[]): Ceremony |
   if (groups.length === 1) return { ...first.ceremony!, href: first.href, rooms, doors: [] };
   const doors = groups.map((g) => {
     const r = fresh.find((x) => x.ceremony!.group === g)!;
-    return { title: r.ceremony!.title, line: r.ceremony!.line, href: r.href };
+    return { group: g, title: r.ceremony!.title, line: r.ceremony!.line, href: r.href };
   });
   return {
+    group: "many",
     title: `${COUNT_WORDS[groups.length] ?? groups.length} doors open`,
     line: "You've earned more of the club. They're in the menu now; take them one at a time.",
     href: first.href,

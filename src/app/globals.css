@@ -77,6 +77,11 @@ body {
   line-height: 0.95;
   text-shadow: 3px 3px 0 var(--color-volt), 6px 6px 0 #000;
 }
+/* Arabic letters are taller and carry marks above and below: the tight Latin line height makes wrapped lines collide. */
+:lang(ar) .display-pop {
+  line-height: 1.35;
+  text-shadow: 2px 2px 0 var(--color-volt), 4px 4px 0 #000;
+}
 .semi-condensed {
   font-weight: 800;
   letter-spacing: -0.01em;

@@ -86,13 +86,14 @@ export default async function Gym() {
     <div className="space-y-10">
       <header className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-end">
         <div>
-          <p className="chip mb-4 bg-volt px-3 py-1 text-sm">Open to everyone, any time</p>
-          <h1 className="display-pop text-5xl sm:text-6xl">The Basement</h1>
+          <p className="chip mb-4 bg-volt px-3 py-1 text-sm">{t("gym.chip")}</p>
+          <h1 className="display-pop text-5xl sm:text-6xl">{t("gym.title")}</h1>
           <p className="mt-4 max-w-xl text-lg font-medium">
-            Eight house fighters, each with a habit you can learn to beat, on three difficulties. They answer straight away, so a fight
-            takes a few minutes. Your first win against each one teaches you their skill; every harder win earns a star. Two stars on
-            everyone opens the championship.
+            {t("gym.intro")}
           </p>
+          {campaign.stars === 0 && !fights.some((f) => f.status === "finished") ? (
+            <p className="mt-4 inline-block rounded-xl border-2 border-ink bg-volt-soft px-3 py-2 font-bold">{t("gym.startHere")}</p>
+          ) : null}
         </div>
         <div className="card-game p-4">
           <div className="flex items-baseline justify-between">

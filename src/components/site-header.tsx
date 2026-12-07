@@ -120,7 +120,7 @@ export async function SiteHeader() {
           </nav>
         ) : user ? (
           <form action={signOut}>
-            <button className="text-sm font-bold text-muted hover:text-p2">Sign out</button>
+            <button className="text-sm font-bold text-muted hover:text-p2">{t("nav.signOut")}</button>
           </form>
         ) : (
           <nav className="flex items-center gap-2 text-sm font-bold">
