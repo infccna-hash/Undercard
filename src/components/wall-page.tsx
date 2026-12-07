@@ -6,6 +6,7 @@ import { FighterAvatar } from "@/components/game-ui";
 import { OrbitPost } from "@/components/orbit-post";
 import { WallComposer } from "@/components/wall-composer";
 import { FirstNightTop } from "@/components/first-night-ui";
+import { TodayBox } from "@/components/today-box";
 import { ChronicleList } from "@/components/cult-ui";
 import type { ChronicleEntry } from "@/lib/types";
 import { isModerator } from "@/lib/game/moderation";
@@ -52,6 +53,7 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
   return (
     <div className="space-y-6">
       <FirstNightTop me={me} />
+      {!validBefore && !chapterView ? <TodayBox supabase={supabase} me={me} /> : null}
 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>

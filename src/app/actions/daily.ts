@@ -49,7 +49,7 @@ export async function markReportSeen(): Promise<void> {
   const me = await currentFighter();
   if (!me) return;
   await createAdminClient().from("profiles").update({ report_seen_at: new Date().toISOString() }).eq("id", me.id);
-  revalidatePath("/dashboard");
+  revalidatePath("/");
 }
 
 export async function startCard(_: ActionState): Promise<ActionState> {

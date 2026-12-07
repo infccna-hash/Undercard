@@ -98,7 +98,7 @@ export default async function PuzzlePage() {
           <div className="space-y-2 px-4 py-3">
             <p className="game text-xl">{t("puzzle.solved")}</p>
             <p className="text-sm font-semibold">{t("puzzle.solvedIn", { n: row!.attempts })}</p>
-            <Link href="/dashboard" className="btn inline-block">{t("nav.fights")}</Link>
+            <Link href="/floor" className="btn inline-block">{t("nav.fights")}</Link>
           </div>
         </Arena>
       ) : (

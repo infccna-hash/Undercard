@@ -28,7 +28,7 @@ export async function decline(_: ActionState, form: FormData): Promise<ActionSta
   const me = await currentFighter();
   if (!me) return { error: "Sign in first." };
   const res = await fights.closeChallenge(me, String(form.get("fight_id")), "declined");
-  revalidatePath("/dashboard");
+  revalidatePath("/floor");
   return res.ok ? { ok: "Declined." } : { error: res.error };
 }
 
@@ -36,7 +36,7 @@ export async function cancel(_: ActionState, form: FormData): Promise<ActionStat
   const me = await currentFighter();
   if (!me) return { error: "Sign in first." };
   const res = await fights.closeChallenge(me, String(form.get("fight_id")), "cancelled");
-  revalidatePath("/dashboard");
+  revalidatePath("/floor");
   return res.ok ? { ok: "Challenge withdrawn." } : { error: res.error };
 }
 

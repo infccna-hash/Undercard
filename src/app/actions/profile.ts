@@ -12,7 +12,7 @@ import { isStyle } from "@/lib/game/engine";
 export async function createProfile(_: ActionState, form: FormData): Promise<ActionState> {
   const { user, profile } = await getViewer();
   if (!user) redirect("/login");
-  if (profile) redirect("/dashboard");
+  if (profile) redirect("/");
 
   const handle = String(form.get("handle") ?? "").trim().toLowerCase().replace(/^@/, "");
   const displayName = String(form.get("display_name") ?? "").trim().slice(0, 40) || null;
@@ -25,7 +25,7 @@ export async function createProfile(_: ActionState, form: FormData): Promise<Act
     .insert({ id: user.id, handle, display_name: displayName });
   if (error?.code === "23505") return { error: `@${handle} is taken. Try another.` };
   if (error) return { error: "Couldn't save your profile. Try again." };
-  redirect("/dashboard");
+  redirect("/");
 }
 
 export async function updateDisplayName(_: ActionState, form: FormData): Promise<ActionState> {
