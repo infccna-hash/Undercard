@@ -1,6 +1,6 @@
 "use client";
 
-import { tierFor } from "@/components/game-ui";
+import { tierFor } from "@/lib/tiers";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict";
 

@@ -13,6 +13,7 @@ export type DockRegular = DockPerson & { here: boolean };
 const TIGHT = [/^\/fights\/[^/]+/, /^\/stairwell\/[^/]+/, /^\/puzzle/];
 
 function Row({ p, online }: { p: DockPerson; online: boolean }) {
+  const t = useT();
   return (
     <li className={`flex items-center gap-2.5 ${online ? "" : "opacity-80"}`}>
       <Link href={`/fighters/${p.handle}`} className="relative shrink-0" aria-label={p.name}>
@@ -25,7 +26,7 @@ function Row({ p, online }: { p: DockPerson; online: boolean }) {
       </Link>
       {online ? (
         <Link href={`/fighters/${p.handle}`} className="shrink-0 rounded-lg border-2 border-ink bg-volt px-2 py-1 text-xs font-black hover:bg-p2 hover:text-white">
-          Fight
+          {t("dock.fight")}
         </Link>
       ) : null}
     </li>
@@ -81,7 +82,7 @@ export function PlayersDock({ online, recent, regulars = [] }: { online: DockPer
         <div className="card-game sticky top-28 max-h-[calc(100dvh-8rem)] space-y-2.5 overflow-y-auto p-3.5">
           <div className="flex items-center justify-between">
             <h2 className="game text-lg">{t("dock.inClub")}</h2>
-            <span className="text-xs font-bold text-win">{count} here</span>
+            <span className="text-xs font-bold text-win">{t("dock.count", { n: count })}</span>
           </div>
           <List online={online} recent={recent} regulars={regulars} />
         </div>
@@ -124,7 +125,7 @@ export function PlayersDock({ online, recent, regulars = [] }: { online: DockPer
             data-rail="open"
             className="fixed bottom-0 right-0 top-0 z-20 hidden w-[58px] flex-col items-center gap-2.5 overflow-y-auto border-s-[3px] border-ink bg-card pb-4 pt-28 [scrollbar-width:none] sm:flex lg:hidden"
           >
-            <span className="text-center text-[11px] font-black leading-tight text-win">{count}<br />here</span>
+            <span className="text-center text-[11px] font-black leading-tight text-win">{t("dock.count", { n: count })}</span>
             {online.map((p) => (
               <button key={p.handle} type="button" onClick={() => setDrawer(true)} aria-label={`${p.name}, ${p.doing}`} className="relative shrink-0">
                 <FighterAvatar handle={p.handle} face={p.face} size={42} />

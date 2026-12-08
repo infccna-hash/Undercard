@@ -163,7 +163,7 @@ export function OrbitPost(props: {
           {mark ? (
             <>
               <p className="game text-[clamp(0.75rem,4cqw,0.875rem)] leading-tight">&ldquo;{mark.caption}&rdquo;</p>
-              <p className="line-clamp-1 text-xs font-medium text-muted">Turn {mark.turn} vs {mark.opponent}</p>
+              <p className="line-clamp-1 text-xs font-medium text-muted">{t("post.turnVs", { turn: mark.turn, name: mark.opponent })}</p>
               <Link href={mark.href} className={`chip whitespace-nowrap px-2 py-0.5 text-xs ${mark.answered || mark.isAuthor ? "bg-ink text-paper" : "bg-p2 text-white"}`}>
                 {mark.isAuthor ? (mark.answers === 1 ? t("post.answers.one") : t("post.answers", { n: mark.answers })) : mark.answered ? t("post.youAnswered", { grade: mark.answered }) : t("post.answer")}
               </Link>
@@ -239,8 +239,8 @@ export function OrbitPost(props: {
                   className="field w-full resize-none text-base" placeholder={mark && !commentsOpen ? t("post.placeholderLocked") : t("post.placeholder")} />
                 <div className="flex items-center gap-2">
                   <span className="flex-1 text-xs font-medium text-muted">{draft.length}/{POST_MAX}</span>
-                  <button type="button" onClick={() => setOpen(null)} className="btn-quiet px-3 py-1.5 text-sm">Cancel</button>
-                  <button type="submit" disabled={pending || !draft.trim()} className="btn px-3 py-1.5 text-sm">{pending ? "…" : "Send"}</button>
+                  <button type="button" onClick={() => setOpen(null)} className="btn-quiet px-3 py-1.5 text-sm">{t("post.cancel")}</button>
+                  <button type="submit" disabled={pending || !draft.trim()} className="btn px-3 py-1.5 text-sm">{pending ? "…" : t("post.send")}</button>
                 </div>
               </form>
             ) : open === "more" ? (
@@ -259,7 +259,7 @@ export function OrbitPost(props: {
         ) : null}
       </div>
 
-      <div className="flex flex-wrap justify-center gap-1 sm:gap-1.5" role="group" aria-label="React">
+      <div className="flex flex-wrap justify-center gap-1 sm:gap-1.5" role="group" aria-label={t("post.react")}>
         {WALL_REACTIONS.map((r) => (
           <button key={r} type="button" disabled={pending} onClick={() => react("post", postId, r)} aria-pressed={mine === r}
             className={`min-h-9 rounded-full border-2 border-ink px-2 py-1 text-xs font-bold sm:px-2.5 sm:text-sm ${mine === r ? "bg-volt" : "bg-card hover:bg-volt-soft"}`}>
@@ -276,7 +276,7 @@ export function OrbitPost(props: {
         {mark && !commentsOpen && comments.length ? <span>{t("post.openOnAnswer")}</span> : null}
         {own ? <button type="button" onClick={() => act("delete", "post", postId)} className="underline hover:text-ink">{mark ? t("post.takeDown") : t("post.delete")}</button> : null}
         {!own ? <button type="button" onClick={() => act("report", "post", postId)} className="underline hover:text-ink">{t("post.report")}</button> : null}
-        {moderator && !own ? <button type="button" onClick={() => act("hide", "post", postId)} className="underline hover:text-ink">Hide</button> : null}
+        {moderator && !own ? <button type="button" onClick={() => act("hide", "post", postId)} className="underline hover:text-ink">{t("post.hide")}</button> : null}
       </div>
       {note ? <p role="status" className="text-sm font-medium text-blood">{localizeMessage(t.locale, note)}</p> : null}
     </article>
@@ -313,7 +313,7 @@ function CommentBody({ c, commentsOpen, pending, moderator, onReact, onAct }: {
       ) : null}
       <div className="flex gap-3 text-xs font-medium text-muted">
         {c.own ? <button type="button" onClick={() => onAct("delete")} className="underline hover:text-ink">{t("post.delete")}</button> : <button type="button" onClick={() => onAct("report")} className="underline hover:text-ink">{t("post.report")}</button>}
-        {moderator && !c.own ? <button type="button" onClick={() => onAct("hide")} className="underline hover:text-ink">Hide</button> : null}
+        {moderator && !c.own ? <button type="button" onClick={() => onAct("hide")} className="underline hover:text-ink">{t("post.hide")}</button> : null}
       </div>
     </div>
   );
