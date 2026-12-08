@@ -18,7 +18,7 @@ import { FightStage } from "@/components/arena/turn-planner";
 import { getReview } from "@/lib/game/reviews";
 import { FightReviewPanel } from "@/components/fight-review";
 import type { Key } from "@/lib/i18n/dict";
-import { getT } from "@/lib/i18n/server";
+import { getT, type Translator } from "@/lib/i18n/server";
 import { accept, cancel, challenge, decline, forfeit } from "@/app/actions/fights";
 import { sparHouse, towel } from "@/app/actions/daily";
 import { ghostTells } from "@/lib/game/bots";
@@ -28,14 +28,14 @@ import { rumourText, visibleRumours } from "@/lib/game/rumours";
 import { LoadoutIntel, QualityPips, Tells, VerdictChip, VerifiedStamp } from "@/components/street-ui";
 import { usableSkills } from "@/lib/game/skills";
 import { requireFighter } from "@/lib/auth";
-import { ACTION_INFO, NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo, type Side } from "@/lib/game/engine";
+import { NAMED_COMBOS, WEEKLY_RULES, edgesFor, isRuleKey, newBoard, type Board, type NamedCombo, type Side } from "@/lib/game/engine";
 import { boardOf, exchangeStatus, forfeitAvailableAt } from "@/lib/game/fight-service";
 import { fightEdges } from "@/lib/game/board";
 import { TAUNTS } from "@/lib/game/taunts";
 import { predictTurn, taunt } from "@/app/actions/social";
 import { ShareFight, TurnClock } from "@/components/social-ui";
 import type { Grudge } from "@/lib/types";
-import { name, timeAgo } from "@/lib/format";
+import { name, ago } from "@/lib/format";
 import { profilesById } from "@/lib/queries";
 import { isLorePage } from "@/lib/cult";
 import { PagesFound } from "@/components/cult-ui";
@@ -49,6 +49,7 @@ export const metadata: Metadata = { title: "Fight" };
 export default async function FightPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase, profile: me } = await requireFighter();
+  const t = await getT();
 
   const { data: fight } = await supabase.from("fights").select("*").eq("id", id).maybeSingle<Fight>();
   if (!fight) notFound();
@@ -86,7 +87,8 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
   const turnsByNumber = new Map<number, typeof allSteps>();
   for (const st of allSteps) turnsByNumber.set(st.turn, [...(turnsByNumber.get(st.turn) ?? []), st]);
   const forfeitAt = forfeitAvailableAt(fight);
-  const windowText = fight.turn_seconds < 3600 ? `${Math.round(fight.turn_seconds / 60) || 1} minute${fight.turn_seconds >= 120 ? "s" : ""}` : `${Math.round(fight.turn_seconds / 3600)} hours`;
+  const windowMinutes = Math.round(fight.turn_seconds / 60) || 1;
+  const windowText = fight.turn_seconds < 3600 ? (windowMinutes === 1 ? t("fp.minutes.one") : t("fp.minutes", { n: windowMinutes })) : t("fp.hours", { n: Math.round(fight.turn_seconds / 3600) });
   const twist = isRuleKey(fight.rule_key) && fight.rule_key !== "standard" ? WEEKLY_RULES[fight.rule_key] : null;
   const real = fight.mode === "live" || fight.mode === "card";
   const [{ data: tauntRow }, { data: grudge }, { data: calls }] = await Promise.all([
@@ -107,12 +109,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     : [[], [], []];
   const givenFresh = givenFiles.filter((f) => f.fresh).slice(0, 2);
   const givers = await profilesById(supabase, [...givenFresh.map((f) => f.fromId), ...talk.map((r) => r.author_id)]);
-  const modeLabel = {
-    live: "Live fight",
-    card: "Weekly fight card",
-    house: "Sparring in The Basement",
-    ghost: `Ghost fight`,
-  }[fight.mode];
+  const modeLabel = t(`fp.mode.${fight.mode}`);
 
   const fighterA = { handle: a.handle, name: name(a), respect: a.respect, skills: fight.a_skills, isYou: mySide === "a", avatar_style: a.avatar_style, style: fight.a_style };
   const fighterB = {
@@ -139,7 +136,6 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
     steps: turnSteps,
     result: fight.status === "finished" ? { winner: winnerSide as Side | null, reason: fight.end_reason ?? "decision" } : null,
   };
-  const t = await getT();
   // The rack: did this win take the piece at this tier, or had somebody already taken it?
   const rackTier = fight.tier ?? 1;
   const { data: rackItem } = fight.mode === "house" && fight.status === "finished" && fight.winner_id === me.id && b.is_house && isRackTier(rackTier)
@@ -215,11 +211,11 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
       {focus ? <span data-fight-focus hidden /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/floor" className="chip hover:bg-volt-soft">
-          <span aria-hidden>←</span> Your fights
+          <span aria-hidden>←</span> {t("fp.yourFights")}
         </Link>
         <span className="chip bg-ink text-paper">{modeLabel}</span>
-        {practice && !fight.rated ? <span className="chip bg-volt-soft">Unrated: you already had a rated one today</span> : null}
-        {fight.mode === "live" && !fight.rated ? <span className="chip bg-volt-soft" title="The same two fighters only move respect three times a day.">No respect on the line: your 4th fight today</span> : null}
+        {practice && !fight.rated ? <span className="chip bg-volt-soft">{t("fp.unratedToday")}</span> : null}
+        {fight.mode === "live" && !fight.rated ? <span className="chip bg-volt-soft" title={t("fp.noRespectWhy")}>{t("fp.noRespect")}</span> : null}
         {fight.quick ? <span className="chip bg-p2 text-white" title={t("blitz.rule")}>{t("blitz.chip")}</span> : null}
         {fight.simultaneous ? <span className="chip bg-bruise text-white">{t("mind.chip")}</span> : null}
         {exchange && !exchange.mine && exchange.theirs ? <span className="chip bg-volt">{t("mind.theyLocked", { name: name(opponent) })}</span> : null}
@@ -231,7 +227,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
         {fight.mode === "house" && (fight.tier ?? 1) > 1 ? (
           <span className="chip bg-volt">{fight.tier === 4 ? t("campaign.titleFight") : "★".repeat(fight.tier)}</span>
         ) : null}
-        {grudge ? <span className="chip bg-blood text-white">Grudge match, game {Math.min(grudge.games + (fight.status === "finished" ? 0 : 1), 5)}: {grudge.a_id === fight.challenger_id ? `${grudge.a_wins}–${grudge.b_wins}` : `${grudge.b_wins}–${grudge.a_wins}`}</span> : null}
+        {grudge ? <span className="chip bg-blood text-white">{t("fp.grudge", { g: Math.min(grudge.games + (fight.status === "finished" ? 0 : 1), 5), score: grudge.a_id === fight.challenger_id ? `${grudge.a_wins}–${grudge.b_wins}` : `${grudge.b_wins}–${grudge.a_wins}` })}</span> : null}
         {twist ? <span className="chip bg-bruise text-white" title={twist.blurb}>{twist.label}</span> : null}
         {fight.status === "active" && fight.quick ? <TurnClock until={forfeitAt.toISOString()} label={t("blitz.clock")} blitzFightId={fight.id} /> : null}
         {focus ? (
@@ -269,33 +265,33 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             <section className="card-game-lg p-6">
               {mySide === "b" ? (
                 <>
-                  <p className="game text-2xl">{name(a)} is calling you out</p>
+                  <p className="game text-2xl">{t("fp.callingYou", { name: name(a) })}</p>
                   <p className="mt-2 text-muted">
-                    Accept and you both start with full stamina. Health starts lower for anyone carrying bruises.
+                    {t("fp.acceptSub")}
                   </p>
                   {challengerKit ? <LoadoutIntel who={name(a)} keys={challengerKit} /> : null}
                   <div className="mt-5 flex flex-wrap gap-3">
                     <ActionForm action={accept}>
                       <input type="hidden" name="fight_id" value={fight.id} />
-                      <SubmitButton pending="Stepping in…" className="py-3 text-lg">Accept fight</SubmitButton>
+                      <SubmitButton pending={t("fp.steppingIn")} className="py-3 text-lg">{t("fp.accept")}</SubmitButton>
                     </ActionForm>
                     <ActionForm action={decline}>
                       <input type="hidden" name="fight_id" value={fight.id} />
-                      <SubmitButton variant="quiet" pending="…" className="py-3">Decline</SubmitButton>
+                      <SubmitButton variant="quiet" pending="…" className="py-3">{t("fp.decline")}</SubmitButton>
                     </ActionForm>
                   </div>
                 </>
               ) : mySide === "a" ? (
                 <>
-                  <p className="game text-2xl">Waiting for {name(b)}</p>
-                  <p className="mt-2 text-muted">Challenge sent {timeAgo(fight.created_at)}. The fight starts when they accept.</p>
+                  <p className="game text-2xl">{t("fp.waitingFor", { name: name(b) })}</p>
+                  <p className="mt-2 text-muted">{t("fp.sent", { ago: ago(t.locale, fight.created_at) })}</p>
                   <ActionForm action={cancel} className="mt-5">
                     <input type="hidden" name="fight_id" value={fight.id} />
-                    <SubmitButton variant="quiet" pending="…">Withdraw challenge</SubmitButton>
+                    <SubmitButton variant="quiet" pending="…">{t("fp.withdraw")}</SubmitButton>
                   </ActionForm>
                 </>
               ) : (
-                <p className="text-muted">This challenge hasn&apos;t been accepted yet.</p>
+                <p className="text-muted">{t("fp.notAccepted")}</p>
               )}
             </section>
           ) : null}
@@ -312,7 +308,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
             <ActionForm action={towel}>
               <input type="hidden" name="fight_id" value={fight.id} />
               <button className="text-sm font-bold text-muted underline decoration-2 underline-offset-4 hover:text-p2">
-                Throw in the towel (counts as a loss)
+                {t("fp.towel")}
               </button>
             </ActionForm>
           ) : null}
@@ -321,7 +317,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           {drop && (!learner || drop.kind === "won") ? (
             <RackDropPanel drop={drop} fighter={name(b)} holder={rackHolder ? { handle: rackHolder.handle, label: name(rackHolder) } : null} t={t} />
           ) : null}
-          {fight.status === "finished" && learner && mySide ? <LearnerNext won={iWon} them={name(b)} /> : null}
+          {fight.status === "finished" && learner && mySide ? <LearnerNext won={iWon} them={name(b)} t={t} /> : null}
           {story && !learner ? (
             <FightStoryPanel
               story={story}
@@ -337,39 +333,41 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
 
           {fight.status === "finished" && mySide ? (
             <section className="card-game space-y-4 p-4" aria-labelledby="after">
-              <h2 id="after" className="game text-lg">{iWon ? "Tell everyone" : "Show them what happened"}</h2>
+              <h2 id="after" className="game text-lg">{iWon ? t("fp.tellEveryone") : t("fp.showThem")}</h2>
               {opponent && real && fight.mode === "live" ? (
                 <ActionForm action={challenge}>
                   <input type="hidden" name="handle" value={opponent.handle} />
-                  <SubmitButton className="w-full" pending="Sending…">Rematch {name(opponent)}</SubmitButton>
+                  <SubmitButton className="w-full" pending={t("fp.sending")}>{t("fp.rematch", { name: name(opponent) })}</SubmitButton>
                 </ActionForm>
               ) : opponent && practice && opponent.is_house ? (
                 <ActionForm action={sparHouse}>
                   <input type="hidden" name="handle" value={opponent.handle} />
-                  <SubmitButton className="w-full" pending="Stepping in…">Run it back</SubmitButton>
+                  <SubmitButton className="w-full" pending={t("fp.steppingIn")}>{t("fp.runItBack")}</SubmitButton>
                 </ActionForm>
               ) : null}
               {!(fight.mode === "ghost" && mySide === "b") && !fight.simultaneous ? (
                 <Link href={`/stairwell/new?fight=${fight.id}`} className="btn-quiet block w-full px-4 py-2.5 text-center">
-                  Put a turn on the Stairwell
+                  {t("fp.stairwell")}
                 </Link>
               ) : null}
               <ShareFight
                 path={`/r/${fight.id}?from=${me.handle}`}
-                text={iWon ? `I just beat ${name(opponent)} on Undercard.` : `${name(opponent)} got me on Undercard. Watch it.`}
+                text={iWon ? t("fp.shareWon", { name: name(opponent) }) : t("fp.shareLost", { name: name(opponent) })}
               />
               {tauntRow ? (
                 <p className="rounded-xl border-2 border-ink bg-paper px-3 py-2 font-semibold">
-                  {tauntRow.from_id === me.id ? "You said" : `${name(people.get(tauntRow.from_id as string))} says`}: “{tauntRow.line as string}”
+                  {tauntRow.from_id === me.id
+                    ? t("fp.youSaid", { line: tauntRow.line as string })
+                    : t("fp.theySay", { name: name(people.get(tauntRow.from_id as string)), line: tauntRow.line as string })}
                 </p>
               ) : iWon && real ? (
                 <ActionForm action={taunt} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="fight_id" value={fight.id} />
-                  <label htmlFor="line" className="text-sm font-bold">Last word:</label>
+                  <label htmlFor="line" className="text-sm font-bold">{t("fp.lastWord")}</label>
                   <select id="line" name="line" className="field w-auto max-w-full py-1.5 text-sm">
                     {Object.entries(TAUNTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
-                  <SubmitButton variant="quiet" pending="…" className="py-1.5 text-sm">Send to {name(opponent)}</SubmitButton>
+                  <SubmitButton variant="quiet" pending="…" className="py-1.5 text-sm">{t("fp.sendTo", { name: name(opponent) })}</SubmitButton>
                 </ActionForm>
               ) : null}
             </section>
@@ -378,12 +376,12 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
           {fight.status === "active" && real && !mySide ? (
             <section className="card-game overflow-hidden" aria-labelledby="call">
               <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-4 py-2">
-                <h2 id="call" className="game text-base text-paper">Who&apos;s ahead after turn {fight.current_round}?</h2>
-                <span className="text-xs font-bold text-paper/80">{callsA + callsB} {callsA + callsB === 1 ? "call" : "calls"}</span>
+                <h2 id="call" className="game text-base text-paper">{t("fp.whoAhead", { n: fight.current_round })}</h2>
+                <span className="text-xs font-bold text-paper/80">{callsA + callsB === 1 ? t("fp.calls.one") : t("fp.calls", { n: callsA + callsB })}</span>
               </div>
               <div className="p-4">
                 {myCall ? (
-                  <p className="font-bold">You called {myCall === "a" ? name(a) : name(b)}. The crowd: {name(a)} {callsA}, {name(b)} {callsB}.</p>
+                  <p className="font-bold">{t("fp.youCalled", { pick: myCall === "a" ? name(a) : name(b), a: name(a), ca: callsA, b: name(b), cb: callsB })}</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {(["a", "b"] as const).map((side) => (
@@ -395,18 +393,18 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                     ))}
                   </div>
                 )}
-                <p className="mt-2 text-xs font-medium text-muted">Whoever has more of their health left once {board.toMove === "a" ? name(a) : name(b)} has moved.</p>
+                <p className="mt-2 text-xs font-medium text-muted">{t("fp.callRule", { name: board.toMove === "a" ? name(a) : name(b) })}</p>
               </div>
             </section>
           ) : null}
-          {fight.status === "declined" ? <p className="card-game p-5 text-lg font-bold">{name(b)} declined the fight.</p> : null}
-          {fight.status === "cancelled" ? <p className="card-game p-5 text-lg font-bold">{name(a)} withdrew the challenge.</p> : null}
+          {fight.status === "declined" ? <p className="card-game p-5 text-lg font-bold">{t("fp.declined", { name: name(b) })}</p> : null}
+          {fight.status === "cancelled" ? <p className="card-game p-5 text-lg font-bold">{t("fp.withdrew", { name: name(a) })}</p> : null}
         </div>
 
         <aside className="space-y-8">
           {tells.length ? (
             <section aria-labelledby="tells">
-              <h2 id="tells" className="panel">{fight.mode === "ghost" ? "Their habits" : "Scouting report"}</h2>
+              <h2 id="tells" className="panel">{fight.mode === "ghost" ? t("fp.habits") : t("fp.scouting")}</h2>
               <ul className="card-game space-y-2 p-4 text-sm font-medium" style={{ background: "#fff4c2" }}>
                 {tells.map((t) => (
                   <li key={t} className="flex gap-2">
@@ -420,12 +418,12 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
 
           {intelTarget && (ownFile.length || givenFresh.length || talk.length) ? (
             <section aria-labelledby="intel">
-              <h2 id="intel" className="panel">Intel on {name(intelTarget)}</h2>
+              <h2 id="intel" className="panel">{t("fp.intelOn", { name: name(intelTarget) })}</h2>
               <div className="space-y-3">
                 {ownFile[0] ? (
                   <div className="card-game space-y-2 p-4">
                     <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-muted">What you&apos;ve seen ({ownFile[0].fights} {ownFile[0].fights === 1 ? "fight" : "fights"})</p>
+                      <p className="text-xs font-bold text-muted">{ownFile[0].fights === 1 ? t("fp.seen.one") : t("fp.seen", { n: ownFile[0].fights })}</p>
                       <QualityPips quality={ownFile[0].quality} samples={ownFile[0].samples} />
                     </div>
                     <Tells tells={ownFile[0].tells} />
@@ -434,7 +432,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                 {givenFresh.map((f) => (
                   <div key={f.id} className="card-game space-y-2 p-4">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-muted">From {name(givers.get(f.fromId))}</p>
+                      <p className="text-xs font-bold text-muted">{t("fp.from", { name: name(givers.get(f.fromId)) })}</p>
                       <VerifiedStamp />
                     </div>
                     <Tells tells={f.tells} />
@@ -442,7 +440,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
                 ))}
                 {talk.slice(0, 3).map((r) => (
                   <div key={r.id} className="card-game space-y-1.5 p-4">
-                    <p className="text-xs font-bold text-muted">{r.author_id === me.id ? "Your rumour" : `${name(givers.get(r.author_id))} says`}</p>
+                    <p className="text-xs font-bold text-muted">{r.author_id === me.id ? t("fp.yourRumour") : t("fp.says", { name: name(givers.get(r.author_id)) })}</p>
                     <p className="font-bold">&ldquo;{rumourText(r, name(intelTarget))}&rdquo;</p>
                     <VerdictChip verdict={r.verdict} createdAt={r.created_at} />
                   </div>
@@ -453,17 +451,17 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
 
           {ordered.length ? (
             <section aria-labelledby="log">
-              <h2 id="log" className="panel">Combat feed</h2>
+              <h2 id="log" className="panel">{t("fp.feed")}</h2>
               <div className="space-y-3">
                 {[...turnsByNumber.entries()].reverse().map(([turnNo, rs]) => (
                   <div key={turnNo} className="card-game overflow-hidden">
-                    <p className="game border-b-2 border-ink/10 bg-paper px-3 py-1 text-xs text-muted">Turn {turnNo}</p>
+                    <p className="game border-b-2 border-ink/10 bg-paper px-3 py-1 text-xs text-muted">{t("fp.turn", { n: turnNo })}</p>
                     <ol className="divide-y-2 divide-ink/5">
                       {rs.map((st) => (
                         <li key={st.round} className="flex items-center gap-2 px-3 py-2">
                           <span className={`size-2.5 shrink-0 rounded-full border-[1.5px] border-ink ${st.actor === "a" ? "bg-p1" : "bg-p2"}`} aria-hidden />
                           <MoveToken move={st.action} size={24} />
-                          <span className="min-w-0 flex-1 truncate text-xs font-bold">{st.actor === "a" ? name(a) : name(b)}: {ACTION_INFO[st.action].label.toLowerCase()}</span>
+                          <span className="min-w-0 flex-1 truncate text-xs font-bold">{st.actor === "a" ? name(a) : name(b)}: {t(`act.${st.action}` as Key).toLocaleLowerCase(t.locale)}</span>
                           {st.damage ? (
                             <span className="flex shrink-0 flex-col items-end">
                               <span className={`text-xs font-bold tabular-nums ${st.actor === "a" ? "text-p2" : "text-p1"}`}>−{st.damage}</span>
@@ -481,7 +479,7 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
 
           {learner ? null : (
           <section aria-labelledby="your-combos">
-            <h2 id="your-combos" className="panel">Secret combos</h2>
+            <h2 id="your-combos" className="panel">{t("fp.combos")}</h2>
             <ul className="card-game divide-y-2 divide-ink/5 overflow-hidden">
               {(Object.keys(NAMED_COMBOS) as NamedCombo[]).map((k) => {
                 const found = discovered.includes(k);
@@ -498,22 +496,21 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
               })}
             </ul>
             <p className="mt-2 text-xs font-medium text-muted">
-              A secret combo is three of your actions in a row (steps don&apos;t count), ending on a hit that lands. It can
-              span turns. Nobody can tell you which they are, except someone who already knows.
+              {t("fp.combosSub")}
             </p>
           </section>
           )}
 
           {learner ? (
             <details className="card-game overflow-hidden">
-              <summary className="game cursor-pointer px-4 py-2.5 text-base">How the ring works</summary>
+              <summary className="game cursor-pointer px-4 py-2.5 text-base">{t("fp.howRing")}</summary>
               <RingGuide compact />
             </details>
           ) : (
           <section aria-labelledby="how">
-            <h2 id="how" className="panel">How the ring works</h2>
+            <h2 id="how" className="panel">{t("fp.howRing")}</h2>
             <RingGuide compact />
-            {twist ? <p className="mt-2 text-sm font-bold">This fight: {twist.blurb}</p> : null}
+            {twist ? <p className="mt-2 text-sm font-bold">{t("fp.thisFight", { rule: twist.blurb })}</p> : null}
           </section>
           )}
         </aside>
@@ -523,13 +520,13 @@ export default async function FightPage({ params }: { params: Promise<{ id: stri
 }
 
 /** After a learner fight: one way on, instead of the full post-fight report. */
-function LearnerNext({ won, them }: { won: boolean; them: string }) {
+function LearnerNext({ won, them, t }: { won: boolean; them: string; t: Translator }) {
   return (
     <section className="card-game flex flex-wrap items-center gap-3 p-4" style={{ background: "#fff4c2" }}>
       <p className="min-w-0 flex-1 font-bold">
-        {won ? "That's one. Back upstairs: the Doorman has your next step." : `Everyone loses to ${them} once. Read the coach's tip and go again.`}
+        {won ? t("fp.learnerWon") : t("fp.learnerLost", { name: them })}
       </p>
-      <Link href="/" className="btn px-4 py-2 text-sm">{won ? "What's next" : "Back to the club"}</Link>
+      <Link href="/" className="btn px-4 py-2 text-sm">{won ? t("fp.whatsNext") : t("fp.backClub")}</Link>
     </section>
   );
 }

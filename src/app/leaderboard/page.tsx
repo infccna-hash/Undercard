@@ -6,8 +6,15 @@ import { name } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 import { closeDueSeasons, previousSeason, seasonOf, seasonStandings } from "@/lib/game/seasons";
 import { profilesById } from "@/lib/queries";
+import { getT, type Translator } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Rankings" };
+/** "December 2026" in the viewer's language (Algerian month names for Arabic, as the club uses them). */
+const monthIn = (locale: string) => (d: Date) =>
+  d.toLocaleDateString(locale === "ar" ? "ar-DZ" : locale, { month: "long", year: "numeric", timeZone: "UTC" });
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("rank.title") };
+}
 
 interface Standing { id: string; name: string; slug: string; members: number; total_respect: number; avg_respect: number }
 
@@ -18,6 +25,7 @@ const PODIUM = [
 ];
 
 export default async function Leaderboard({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const t = await getT();
   const view = (await searchParams).view === "all" ? "all" : "season";
   const { supabase, profile: me } = await requireFighter();
   if (view === "season") return <SeasonBoard me={me} supabase={supabase} />;
@@ -32,11 +40,11 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_20rem]">
       <section aria-labelledby="fighters" className="min-w-0">
-        <h1 id="fighters" className="display-pop text-5xl sm:text-6xl">Rankings</h1>
-        <Tabs view="all" />
+        <h1 id="fighters" className="display-pop text-5xl sm:text-6xl">{t("rank.title")}</h1>
+        <Tabs view="all" t={t} />
 
         {top.length ? (
-          <ol className="mt-10 grid grid-cols-3 items-end gap-2 sm:gap-4" aria-label="Top three">
+          <ol className="mt-10 grid grid-cols-3 items-end gap-2 sm:gap-4" aria-label={t("rank.top3")}>
             {PODIUM.map((slot) => {
               const p = top[slot.place - 1];
               if (!p) return <li key={slot.place} className={slot.order} />;
@@ -78,12 +86,12 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
             ))}
           </ol>
         ) : null}
-        {!fighters.length ? <p className="card-game mt-6 p-4 text-muted">No fighters yet.</p> : null}
+        {!fighters.length ? <p className="card-game mt-6 p-4 text-muted">{t("rank.noFighters")}</p> : null}
       </section>
 
       <section aria-labelledby="chapters">
-        <h2 id="chapters" className="panel">Chapters</h2>
-        <p className="mb-3 text-sm font-medium text-muted">Ranked by average respect per member.</p>
+        <h2 id="chapters" className="panel">{t("rank.chapters")}</h2>
+        <p className="mb-3 text-sm font-medium text-muted">{t("rank.chaptersSub")}</p>
         {chapters?.length ? (
           <ol className="card-game divide-y-2 divide-ink/10 overflow-hidden">
             {(chapters as Standing[]).map((c, i) => (
@@ -100,14 +108,14 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
             ))}
           </ol>
         ) : (
-          <p className="card-game p-4 font-medium text-muted">No chapters yet.</p>
+          <p className="card-game p-4 font-medium text-muted">{t("rank.noChapters")}</p>
         )}
       </section>
     </div>
   );
 }
 
-function Tabs({ view }: { view: "season" | "all" }) {
+function Tabs({ view, t }: { view: "season" | "all"; t: Translator }) {
   const tab = (key: "season" | "all", label: string) => (
     <Link
       href={key === "season" ? "/leaderboard" : "/leaderboard?view=all"}
@@ -118,10 +126,12 @@ function Tabs({ view }: { view: "season" | "all" }) {
       {label}
     </Link>
   );
-  return <nav aria-label="Ranking views" className="mt-4 flex gap-2">{tab("season", "This season")}{tab("all", "All time")}</nav>;
+  return <nav aria-label={t("rank.views")} className="mt-4 flex gap-2">{tab("season", t("rank.season"))}{tab("all", t("rank.all"))}</nav>;
 }
 
 async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<ReturnType<typeof requireFighter>>["supabase"] }) {
+  const t = await getT();
+  const monthLabel = monthIn(t.locale);
   await closeDueSeasons();
   const season = seasonOf();
   const last = previousSeason();
@@ -134,17 +144,17 @@ async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<Re
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="display-pop text-5xl sm:text-6xl">Rankings</h1>
-        <Tabs view="season" />
+        <h1 className="display-pop text-5xl sm:text-6xl">{t("rank.title")}</h1>
+        <Tabs view="season" t={t} />
         <p className="mt-4 max-w-2xl font-medium">
-          The {season.label} season: respect gained in real fights this month. Everyone started level on the 1st.
-          {" "}{daysLeft} {daysLeft === 1 ? "day" : "days"} left; the top three go in the Chronicle.
+          {t("rank.seasonSub", { label: monthLabel(season.start) })}
+          {" "}{daysLeft === 1 ? t("rank.daysLeft.one") : t("rank.daysLeft", { n: daysLeft })}
         </p>
       </header>
 
       {awards?.length ? (
         <section aria-labelledby="last" className="card-game flex flex-wrap items-center gap-4 p-4" style={{ background: "#fff4c2" }}>
-          <h2 id="last" className="game text-base">{last.label}</h2>
+          <h2 id="last" className="game text-base">{monthLabel(last.start)}</h2>
           {awards.map((a) => {
             const p = people.get(a.user_id as string);
             return (
@@ -169,7 +179,7 @@ async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<Re
                 <FighterAvatar handle={p.handle} face={p.avatar_style} size={36} legend={!!p.legend_at} />
                 <span className="min-w-0 flex-1">
                   <Link href={`/fighters/${p.handle}`} className="block truncate font-bold hover:text-p2">{name(p)}</Link>
-                  <span className="text-xs font-medium tabular-nums text-muted">{r.wins} wins from {r.fights}</span>
+                  <span className="text-xs font-medium tabular-nums text-muted">{t("rank.winsFrom", { w: r.wins, n: r.fights })}</span>
                 </span>
                 <span className={`game w-16 text-right tabular-nums ${r.gained >= 0 ? "text-win" : "text-blood"}`}>{r.gained >= 0 ? `+${r.gained}` : r.gained}</span>
               </li>
@@ -177,7 +187,7 @@ async function SeasonBoard({ me, supabase }: { me: Profile; supabase: Awaited<Re
           })}
         </ol>
       ) : (
-        <p className="card-game p-5 font-medium">Nobody has fought a real fight this month yet. The first win puts you on top.</p>
+        <p className="card-game p-5 font-medium">{t("rank.empty")}</p>
       )}
     </div>
   );

@@ -5,7 +5,7 @@ import { fightsFor, lockedInFightIds, profilesById } from "@/lib/queries";
 import { FightRow } from "@/components/fight-row";
 import { FighterAvatar } from "@/components/game-ui";
 import { HealthBar } from "@/components/health-bar";
-import { name, timeAgo } from "@/lib/format";
+import { ago, name } from "@/lib/format";
 import { BUSINESS_DAYS, CLOSER_DEFICIT, cornerBoard, deficitOf, isWalkout, ringsideOrder, walkerOf } from "@/lib/game/floor";
 import { businessFor } from "@/lib/game/business";
 import { boardOf } from "@/lib/game/board";
@@ -19,9 +19,14 @@ import { expireChallenges } from "@/lib/game/safety";
 import { panelOpen } from "@/lib/game/first-night";
 import { loadDeeds } from "@/lib/game/first-night-load";
 import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import type { Fight, Profile } from "@/lib/types";
 
-export const metadata: Metadata = { title: "The Floor" };
+type T = Awaited<ReturnType<typeof getT>>;
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("floor.title") };
+}
 
 /**
  * The Floor: where you start fights and every fight of yours lives. A way in
@@ -82,9 +87,9 @@ export default async function Floor() {
     <div className="space-y-10">
       <DashboardLive userId={me.id} />
       <header>
-        <h1 className="display-pop text-5xl sm:text-6xl">The Floor</h1>
+        <h1 className="display-pop text-5xl sm:text-6xl">{t("floor.title")}</h1>
         <p className="mt-3 max-w-2xl font-medium text-muted">
-          Your fights, and everyone else&apos;s. Start one, answer the ones waiting on you, watch and call the rest.
+          {t("floor.sub")}
         </p>
       </header>
 
@@ -105,18 +110,21 @@ export default async function Floor() {
         </div>
       ) : null}
 
-      <Section id="floor-yours" title="Your move" count={yourMove.length} hot>
+      <Section id="floor-yours" title={t("floor.yourMove")} count={yourMove.length} hot>
         {yourMove.length ? (
           <ul className="space-y-3">{yourMove.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}</ul>
         ) : (
           <Empty>
-            Nobody is waiting on you. <Link href="/fighters" className="btn-link text-ink">Call someone out</Link>, or <Link href="/gym" className="btn-link text-ink">spar in the Basement</Link>.
+            {rich(t("floor.yourMove.empty"), [
+              (s) => <Link href="/fighters" className="btn-link text-ink">{s}</Link>,
+              (s) => <Link href="/gym" className="btn-link text-ink">{s}</Link>,
+            ])}
           </Empty>
         )}
       </Section>
 
       {incoming.length ? (
-        <Section id="floor-called" title="Called out" count={incoming.length} hot>
+        <Section id="floor-called" title={t("floor.called")} count={incoming.length} hot>
           <ul className="space-y-3">
             {incoming.map((f) => {
               const from = people.get(f.challenger_id);
@@ -125,7 +133,7 @@ export default async function Floor() {
                   {from ? <FighterAvatar handle={from.handle} face={from.avatar_style} side="p2" size={48} /> : null}
                   <span className="min-w-0 flex-1">
                     <Link href={`/fighters/${from?.handle}`} className="game block truncate text-lg hover:text-p2">{name(from)}</Link>
-                    <span className="text-sm font-medium">wants a fight</span>
+                    <span className="text-sm font-medium">{t("floor.wantsFight")}</span>
                   </span>
                   <span className="flex gap-2">
                     <Link href={`/fights/${f.id}`} className="game rounded-md border-2 border-ink bg-volt px-3 py-1 text-base font-bold hover:bg-volt/80">
@@ -133,7 +141,7 @@ export default async function Floor() {
                     </Link>
                     <ActionForm action={decline}>
                       <input type="hidden" name="fight_id" value={f.id} />
-                      <SubmitButton variant="quiet" pending="…">Decline</SubmitButton>
+                      <SubmitButton variant="quiet" pending="…">{t("floor.decline")}</SubmitButton>
                     </ActionForm>
                   </span>
                 </li>
@@ -144,7 +152,7 @@ export default async function Floor() {
       ) : null}
 
       {theirMove.length || outgoing.length ? (
-        <Section id="floor-waiting" title="Waiting on them" count={theirMove.length + outgoing.length}>
+        <Section id="floor-waiting" title={t("floor.waiting")} count={theirMove.length + outgoing.length}>
           <ul className="space-y-3">
             {theirMove.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}
             {outgoing.map((f) => {
@@ -153,11 +161,11 @@ export default async function Floor() {
                 <li key={f.id} className="card-game flex flex-wrap items-center gap-3 p-3">
                   {to ? <FighterAvatar handle={to.handle} face={to.avatar_style} side="p2" size={40} /> : null}
                   <span className="min-w-0 flex-1 font-medium">
-                    Waiting for <span className="font-bold">{name(to)}</span> to accept
+                    {rich(t("floor.waitingAccept", { name: name(to) }), [(s) => <span className="font-bold">{s}</span>])}
                   </span>
                   <ActionForm action={cancel}>
                     <input type="hidden" name="fight_id" value={f.id} />
-                    <SubmitButton variant="quiet" pending="…" className="px-3 py-1.5 text-sm">Withdraw</SubmitButton>
+                    <SubmitButton variant="quiet" pending="…" className="px-3 py-1.5 text-sm">{t("floor.withdraw")}</SubmitButton>
                   </ActionForm>
                 </li>
               );
@@ -166,37 +174,36 @@ export default async function Floor() {
         </Section>
       ) : null}
 
-      <Section id="floor-recent" title="Recent fights" count={0}>
+      <Section id="floor-recent" title={t("floor.recent")} count={0}>
         {recent.length ? (
           <ul className="space-y-3">{recent.map((f) => <FightRow key={f.id} fight={f} viewerId={me.id} people={people} />)}</ul>
         ) : (
-          <Empty>No finished fights yet. <Link href="/gym" className="btn-link text-ink">Spar in the Basement</Link>.</Empty>
+          <Empty>{rich(t("floor.recent.empty"), [(s) => <Link href="/gym" className="btn-link text-ink">{s}</Link>])}</Empty>
         )}
       </Section>
 
-      <Section id="floor-ringside" title="Ringside" count={ringside.length}>
+      <Section id="floor-ringside" title={t("floor.ringside")} count={ringside.length}>
         {ringside.length ? (
           <ul className="grid gap-3 sm:grid-cols-2">
-            {ringside.map((f) => <RingsideCard key={f.id} fight={f} people={people} />)}
+            {ringside.map((f) => <RingsideCard key={f.id} fight={f} people={people} t={t} />)}
           </ul>
         ) : (
-          <Empty>No real fights going right now. The Basement is always open.</Empty>
+          <Empty>{t("floor.ringside.empty")}</Empty>
         )}
       </Section>
 
-      <Section id="floor-walked" title="Unfinished business" count={walkouts.length}>
+      <Section id="floor-walked" title={t("floor.business")} count={walkouts.length}>
         <p className="mb-3 max-w-2xl text-sm font-medium text-muted">
-          Somebody walked out of these real fights. Step into their corner and finish it against the winner&apos;s ghost, from the turn they left.
-          The result already stands; win from {CLOSER_DEFICIT} or more health down and you earn the Closer scar.
+          {t("floor.business.sub", { n: CLOSER_DEFICIT })}
         </p>
         {walkouts.length ? (
           <ul className="space-y-3">
             {walkouts.map((f) => (
-              <WalkoutCard key={f.id} fight={f} people={people} viewerId={me.id} run={business.get(f.id)!} />
+              <WalkoutCard key={f.id} fight={f} people={people} viewerId={me.id} run={business.get(f.id)!} t={t} />
             ))}
           </ul>
         ) : (
-          <Empty>Nobody walked out this week.</Empty>
+          <Empty>{t("floor.business.empty")}</Empty>
         )}
       </Section>
     </div>
@@ -208,7 +215,9 @@ function WalkoutCard({
   people,
   viewerId,
   run,
+  t,
 }: {
+  t: T;
   fight: Fight;
   people: Map<string, Profile>;
   viewerId: string;
@@ -225,36 +234,43 @@ function WalkoutCard({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <FighterAvatar handle={walker?.handle ?? "?"} face={walker?.avatar_style} size={34} />
         <p className="min-w-0 flex-1 font-medium">
-          <span className="font-bold">{name(walker)}</span> walked out on <span className="font-bold">{name(winner)}</span> on turn {f.current_round},{" "}
-          {behind > 0 ? `${behind} health down.` : behind < 0 ? `${-behind} health ahead.` : "dead level."}
+          {rich(
+            t("floor.walked", {
+              walker: name(walker),
+              winner: name(winner),
+              turn: f.current_round,
+              state: behind > 0 ? t("floor.walked.down", { n: behind }) : behind < 0 ? t("floor.walked.ahead", { n: -behind }) : t("floor.walked.level"),
+            }),
+            [(s) => <span className="font-bold">{s}</span>, (s) => <span className="font-bold">{s}</span>],
+          )}
         </p>
-        <span className="text-xs font-bold text-muted">{f.finished_at ? timeAgo(f.finished_at) : ""}</span>
+        <span className="text-xs font-bold text-muted">{f.finished_at ? ago(t.locale, f.finished_at) : ""}</span>
       </div>
       {run.winners.length ? (
         <p className="text-sm font-medium">
-          Finished by {run.winners.map((id) => name(people.get(id))).join(", ")}.
+          {t("floor.finishedBy", { names: run.winners.map((id) => name(people.get(id))).join(", ") })}
         </p>
       ) : run.tries ? (
-        <p className="text-sm font-medium text-muted">{run.tries} {run.tries === 1 ? "try" : "tries"}, nobody has finished it yet.</p>
+        <p className="text-sm font-medium text-muted">{run.tries === 1 ? t("floor.tries.one") : t("floor.tries.many", { n: run.tries })}</p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {going ? (
-          <Link href={`/fights/${going.practice_fight_id}`} className="btn px-4 py-2 text-sm">Back to it</Link>
+          <Link href={`/fights/${going.practice_fight_id}`} className="btn px-4 py-2 text-sm">{t("floor.backToIt")}</Link>
         ) : f.winner_id !== viewerId ? (
           <ActionForm action={finishIt}>
             <input type="hidden" name="fight_id" value={f.id} />
-            <SubmitButton pending="Stepping in…" className="px-4 py-2 text-sm">{walkerId === viewerId ? "Finish your own fight" : "Finish it"}</SubmitButton>
+            <SubmitButton pending={t("floor.steppingIn")} className="px-4 py-2 text-sm">{walkerId === viewerId ? t("floor.finishOwn") : t("floor.finishIt")}</SubmitButton>
           </ActionForm>
         ) : (
-          <span className="text-sm font-medium text-muted">You won this one. Someone else has to finish it.</span>
+          <span className="text-sm font-medium text-muted">{t("floor.youWon")}</span>
         )}
-        <Link href={`/r/${f.id}`} className="btn-link text-sm text-ink">Replay</Link>
+        <Link href={`/r/${f.id}`} className="btn-link text-sm text-ink">{t("floor.replay")}</Link>
       </div>
     </li>
   );
 }
 
-function RingsideCard({ fight: f, people }: { fight: Fight; people: Map<string, Profile> }) {
+function RingsideCard({ fight: f, people, t }: { fight: Fight; people: Map<string, Profile>; t: T }) {
   const a = people.get(f.challenger_id);
   const b = people.get(f.opponent_id);
   return (
@@ -263,20 +279,20 @@ function RingsideCard({ fight: f, people }: { fight: Fight; people: Map<string, 
         <div className="flex items-center gap-2">
           <FighterAvatar handle={a?.handle ?? "?"} face={a?.avatar_style} size={30} side="p1" />
           <span className="min-w-0 flex-1 truncate font-bold">{name(a)}</span>
-          <span className="game shrink-0 text-xs">vs</span>
+          <span className="game shrink-0 text-xs">{t("misc.vs")}</span>
           <span className="min-w-0 flex-1 truncate text-right font-bold">{name(b)}</span>
           <FighterAvatar handle={b?.handle ?? "?"} face={b?.avatar_style} size={30} side="p2" />
         </div>
         {f.a_hp !== null && f.a_max_hp && f.b_hp !== null && f.b_max_hp ? (
           <div className="grid grid-cols-2 gap-3">
-            <HealthBar hp={f.a_hp} maxHp={f.a_max_hp} side="p1" label={`${name(a)} health`} />
-            <HealthBar hp={f.b_hp} maxHp={f.b_max_hp} side="p2" label={`${name(b)} health`} />
+            <HealthBar hp={f.a_hp} maxHp={f.a_max_hp} side="p1" label={t("floor.health", { name: name(a) })} />
+            <HealthBar hp={f.b_hp} maxHp={f.b_max_hp} side="p2" label={t("floor.health", { name: name(b) })} />
           </div>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <span className="chip bg-volt text-xs">Turn {f.current_round}: call it</span>
-          {f.quick ? <span className="chip bg-p2 text-xs text-white">Quick</span> : null}
-          {f.mode === "card" ? <span className="chip text-xs">Fight card</span> : null}
+          <span className="chip bg-volt text-xs">{t("floor.callIt", { n: f.current_round })}</span>
+          {f.quick ? <span className="chip bg-p2 text-xs text-white">{t("floor.quick")}</span> : null}
+          {f.mode === "card" ? <span className="chip text-xs">{t("floor.card")}</span> : null}
         </div>
       </Link>
     </li>

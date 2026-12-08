@@ -26,7 +26,7 @@ export default async function Fighters({ searchParams }: { searchParams: Promise
   );
   const now = Date.now();
   const t = await getT();
-  const rowLabels = { challenge: t("fighters.challenge"), quick: t("fighters.quick"), around: t("fighters.aroundNow") };
+  const rowLabels = { challenge: t("fighters.challenge"), quick: t("fighters.quick"), around: t("fighters.aroundNow"), profileOf: t("card.profileOf") };
 
   return (
     <div className="space-y-10">

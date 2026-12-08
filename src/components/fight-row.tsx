@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { FighterAvatar } from "@/components/game-ui";
-import { name, signed, timeAgo } from "@/lib/format";
+import { ago, name, signed } from "@/lib/format";
 import type { Fight, Profile } from "@/lib/types";
+import { getT } from "@/lib/i18n/server";
 
 /** A fight as a match ticket: both portraits, the state, and what changed. */
-export function FightRow({
+export async function FightRow({
   fight,
   viewerId,
   people,
@@ -15,6 +16,7 @@ export function FightRow({
   people: Map<string, Profile>;
   note?: React.ReactNode;
 }) {
+  const t = await getT();
   const a = people.get(fight.challenger_id);
   const b = people.get(fight.opponent_id);
   const viewerSide = fight.challenger_id === viewerId ? "a" : fight.opponent_id === viewerId ? "b" : null;
@@ -32,12 +34,12 @@ export function FightRow({
         className="game rounded-md border-2 border-ink px-2 py-0.5 text-xs"
         style={{ background: won ? "#12a150" : drew ? "#fff" : "#ff3341", color: won || (!drew && !won) ? "#fff" : "#000" }}
       >
-        {won ? "Win" : drew ? "Draw" : "Loss"}
+        {won ? t("row.win") : drew ? t("row.draw") : t("row.loss")}
         {delta !== null ? <span className="ml-1.5 tabular-nums">{signed(delta)}</span> : null}
       </span>
     ) : (
       <span className="text-sm font-bold text-muted">
-        {fight.winner_id ? `${name(people.get(fight.winner_id))} won` : "Draw"}
+        {fight.winner_id ? t("row.won", { name: name(people.get(fight.winner_id)) }) : t("row.draw")}
       </span>
     );
   } else if (fight.status === "active") {
@@ -57,16 +59,18 @@ export function FightRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">
-            {other ? <>vs {name(other)}{fight.mode === "ghost" && other.id === fight.opponent_id ? "'s ghost" : ""}</> : <>{name(a)} vs {name(b)}</>}
+            {other
+              ? t(fight.mode === "ghost" && other.id === fight.opponent_id ? "row.vsGhost" : "row.vs", { name: name(other) })
+              : t("row.pair", { a: name(a), b: name(b) })}
           </span>
           <span className="block text-xs font-medium text-muted">
             {fight.mode !== "live" ? (
               <span className="mr-1 rounded border border-ink/40 px-1 font-bold text-ink">
-                {{ house: "Sparring", ghost: "Ghost", card: "Fight card", live: "" }[fight.mode]}
+                {{ house: t("row.sparring"), ghost: t("row.ghost"), card: t("row.card"), live: "" }[fight.mode]}
               </span>
             ) : null}
-            {fight.status === "active" ? `Turn ${fight.current_round}, ` : ""}
-            {timeAgo(fight.last_action_at)}
+            {fight.status === "active" ? t("row.turn", { n: fight.current_round }) : ""}
+            {ago(t.locale, fight.last_action_at)}
           </span>
         </span>
         {note}

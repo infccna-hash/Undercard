@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireFighter } from "@/lib/auth";
 import { profilesById } from "@/lib/queries";
-import { name, timeAgo } from "@/lib/format";
+import { ago, name } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { FighterAvatar } from "@/components/game-ui";
 import { OrbitPost } from "@/components/orbit-post";
 import { WallComposer } from "@/components/wall-composer";
@@ -48,6 +50,8 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
   };
   const mod = isModerator(me);
   const now = Date.now();
+  const t = await getT();
+  const timeAgo = (iso: string, at: number) => ago(t.locale, iso, at);
   const viewQs = chapterView ? "view=chapter&" : "";
 
   return (
@@ -57,19 +61,19 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="display-pop text-[clamp(2.1rem,10vw,3.75rem)]">The Stairwell</h1>
-          <p className="mt-1 font-medium text-muted">The club&apos;s wall. Say something, answer a fight turn, give them a reaction.</p>
+          <h1 className="display-pop text-[clamp(2.1rem,10vw,3.75rem)]">{t("wall.title")}</h1>
+          <p className="mt-1 font-medium text-muted">{t("wall.sub")}</p>
         </div>
-        <nav className="flex gap-2 text-sm font-bold" aria-label="Which wall">
-          <Link href="/" className={`chip ${!chapterView ? "bg-volt" : ""}`}>The whole club</Link>
-          {chapterId ? <Link href="/?view=chapter" className={`chip ${chapterView ? "bg-volt" : ""}`}>My chapter</Link> : null}
+        <nav className="flex gap-2 text-sm font-bold" aria-label={t("wall.which")}>
+          <Link href="/" className={`chip ${!chapterView ? "bg-volt" : ""}`}>{t("wall.club")}</Link>
+          {chapterId ? <Link href="/?view=chapter" className={`chip ${chapterView ? "bg-volt" : ""}`}>{t("wall.chapter")}</Link> : null}
         </nav>
       </header>
 
       <WallComposer>
         {fights.length ? (
           <details className="group">
-            <summary className="btn-quiet cursor-pointer list-none px-3 py-2 text-sm">Post a fight turn instead</summary>
+            <summary className="btn-quiet cursor-pointer list-none px-3 py-2 text-sm">{t("wall.postTurn")}</summary>
             <ul className="mt-2 space-y-1.5">
               {fights.map((f) => {
                 const them = people.get(f.challenger_id === me.id ? f.opponent_id : f.challenger_id);
@@ -78,7 +82,7 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
                     <Link href={`/stairwell/new?fight=${f.id}`} className="flex items-center gap-2 rounded-lg border-2 border-ink px-2 py-1.5 text-sm font-medium hover:bg-volt-soft">
                       <FighterAvatar handle={them?.handle ?? "?"} face={them?.avatar_style} size={24} />
                       <span className="min-w-0 flex-1 truncate">
-                        {f.winner_id === me.id ? "Beat" : f.winner_id ? "Lost to" : "Drew with"} <b>{name(them)}</b>
+                        {rich(t(f.winner_id === me.id ? "wall.beat" : f.winner_id ? "wall.lostTo" : "wall.drew", { name: name(them) }), [(s) => <b>{s}</b>])}
                       </span>
                       <span className="text-xs text-muted">{f.finished_at ? timeAgo(f.finished_at, now) : ""}</span>
                     </Link>
@@ -93,8 +97,8 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
       {chronicle.length ? (
         <section aria-labelledby="wall-chronicle" className="space-y-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="wall-chronicle" className="panel">From the Chronicle</h2>
-            <Link href={chapterView ? "/lore?tab=chronicle&scope=chapter" : "/lore?tab=chronicle"} className="text-sm font-bold underline underline-offset-4 hover:text-p2">The whole Chronicle</Link>
+            <h2 id="wall-chronicle" className="panel">{t("wall.chronicle")}</h2>
+            <Link href={chapterView ? "/lore?tab=chronicle&scope=chapter" : "/lore?tab=chronicle"} className="text-sm font-bold underline underline-offset-4 hover:text-p2">{t("wall.allChronicle")}</Link>
           </div>
           <ChronicleList entries={chronicle} people={people} now={now} />
         </section>
@@ -134,13 +138,13 @@ export async function WallPage({ view, before }: { view?: string; before?: strin
         </div>
       ) : (
         <p className="card-game p-5 font-medium text-muted">
-          {validBefore ? "Nothing older than this." : "The wall is bare. Say the first thing."}
+          {validBefore ? t("wall.nothingOlder") : t("wall.bare")}
         </p>
       )}
 
-      <nav className="flex justify-center gap-3" aria-label="Older posts">
-        {validBefore ? <Link href={chapterView ? "/?view=chapter" : "/"} className="btn-quiet px-4 py-2 text-sm">Newest</Link> : null}
-        {older ? <Link href={`/?${viewQs}before=${encodeURIComponent(older)}`} className="btn-quiet px-4 py-2 text-sm">Older posts</Link> : null}
+      <nav className="flex justify-center gap-3" aria-label={t("wall.olderNav")}>
+        {validBefore ? <Link href={chapterView ? "/?view=chapter" : "/"} className="btn-quiet px-4 py-2 text-sm">{t("wall.newest")}</Link> : null}
+        {older ? <Link href={`/?${viewQs}before=${encodeURIComponent(older)}`} className="btn-quiet px-4 py-2 text-sm">{t("wall.older")}</Link> : null}
       </nav>
     </div>
   );

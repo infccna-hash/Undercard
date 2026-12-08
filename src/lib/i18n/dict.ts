@@ -6,6 +6,7 @@
  */
 
 import { firstRunAr, firstRunEn, firstRunFr } from "./dict-first-run";
+import { areasAr, areasEn, areasFr } from "./areas";
 
 export const LOCALES = ["en", "fr", "ar"] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -14,6 +15,7 @@ export const dirOf = (l: Locale) => (l === "ar" ? "rtl" : "ltr");
 
 const en = {
   ...firstRunEn,
+  ...areasEn,
   "nav.floor": "Floor", "nav.stairwell": "Stairwell", "nav.locker": "Locker Room", "nav.contracts": "Contracts", "rooms.hint.real5": "Opens after 5 real fights", "rooms.hint.locker": "Opens when you join a chapter", "rooms.hint.fight": "Opens after your first fight",
   "rooms.hint.win": "Opens when you win a fight", "rooms.hint.met": "Opens after you fight a real fighter or a ghost",
   "rooms.hint.skill": "Opens when you learn a skill", "rooms.hint.real3": "Opens after 3 real fights",
@@ -340,6 +342,7 @@ type Dict = Record<Key, string>;
 
 const fr: Dict = {
   ...firstRunFr,
+  ...areasFr,
   "nav.floor": "Le Parquet", "nav.stairwell": "L'Escalier", "nav.locker": "Vestiaire", "nav.contracts": "Contrats", "rooms.hint.real5": "S'ouvre après 5 vrais combats", "rooms.hint.locker": "S'ouvre quand tu rejoins un chapitre", "rooms.hint.fight": "S'ouvre après ton premier combat",
   "rooms.hint.win": "S'ouvre quand tu gagnes un combat", "rooms.hint.met": "S'ouvre après un combat contre un vrai combattant ou un fantôme",
   "rooms.hint.skill": "S'ouvre quand tu apprends une compétence", "rooms.hint.real3": "S'ouvre après 3 vrais combats",
@@ -652,6 +655,7 @@ const fr: Dict = {
 
 const ar: Dict = {
   ...firstRunAr,
+  ...areasAr,
   "nav.floor": "الحلبة", "nav.stairwell": "الدرج", "nav.locker": "غرفة الملابس", "nav.contracts": "العقود", "rooms.hint.real5": "يُفتح بعد 5 نزالات حقيقية", "rooms.hint.locker": "يُفتح عندما تنضم إلى فرع", "rooms.hint.fight": "يُفتح بعد نزالك الأول",
   "rooms.hint.win": "يُفتح عندما تفوز بنزال", "rooms.hint.met": "يُفتح بعد نزال ضد مقاتل حقيقي أو شبح",
   "rooms.hint.skill": "يُفتح عندما تتعلم مهارة", "rooms.hint.real3": "يُفتح بعد 3 نزالات حقيقية",
@@ -969,5 +973,6 @@ export const isKey = (k: string): k is Key => Object.prototype.hasOwnProperty.ca
 
 export function translate(locale: Locale, key: Key, vars: Record<string, string | number> = {}): string {
   const text = DICTS[locale]?.[key] ?? en[key];
-  return text.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`));
+  // A value (a name someone chose) can never open or close one of rich()'s <0>…</0> parts.
+  return text.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]).replace(/<\/?\d+>/g, "") : `{${k}}`));
 }

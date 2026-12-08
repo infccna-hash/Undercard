@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { FighterAvatar } from "@/components/game-ui";
 import { commentOnPost, reactOnPost, wallAction } from "@/app/actions/wall";
+import { useT } from "@/lib/i18n/client";
+import { localizeMessage } from "@/lib/i18n/messages";
 import { orbitSlots, POST_MAX, REACTION_FACE, WALL_REACTIONS, type WallReaction } from "@/lib/game/wall-rules";
 
 export interface OrbitPerson { handle: string; name: string; face: number | null }
@@ -45,6 +47,7 @@ export function OrbitPost(props: {
   const [note, setNote] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [pending, start] = useTransition();
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -108,11 +111,11 @@ export function OrbitPost(props: {
         if (!res.ok) {
           setTally(before.tally);
           setMine(before.mine);
-          setNote(res.error ?? "Couldn't send that.");
+          setNote(res.error ?? t("post.couldntSend"));
         }
       } else {
         const res = await reactOnPost(kind, id, r);
-        if (!res.ok) setNote(res.error ?? "Couldn't send that.");
+        if (!res.ok) setNote(res.error ?? t("post.couldntSend"));
         router.refresh();
       }
     });
@@ -120,7 +123,7 @@ export function OrbitPost(props: {
   const act = (what: string, kind: "post" | "comment", id: string) =>
     start(async () => {
       const res = await wallAction(what, kind, id);
-      setNote(res.ok ? res.note ?? null : res.error ?? "Couldn't do that.");
+      setNote(res.ok ? res.note ?? null : res.error ?? t("post.couldntDo"));
       setOpen(null);
       router.refresh();
     });
@@ -128,7 +131,7 @@ export function OrbitPost(props: {
   const send = () =>
     start(async () => {
       const res = await commentOnPost(postId, draft);
-      if (!res.ok) return setNote(res.error ?? "Couldn't send it.");
+      if (!res.ok) return setNote(res.error ?? t("post.couldntSendIt"));
       setDraft("");
       setNote(null);
       setOpen(null);
@@ -142,7 +145,7 @@ export function OrbitPost(props: {
   const total = WALL_REACTIONS.reduce((n, r) => n + tally[r], 0);
 
   return (
-    <article className="card-game flex flex-col items-center gap-2.5 p-3" aria-label={`Post by ${author.name}`}>
+    <article className="card-game flex flex-col items-center gap-2.5 p-3" aria-label={t("post.by", { name: author.name })}>
       <div ref={box} className="@container relative aspect-square w-full max-w-[380px]">
         <div aria-hidden className="absolute inset-[5%] rounded-full border-2 border-dashed border-line" />
 
@@ -162,14 +165,14 @@ export function OrbitPost(props: {
               <p className="game text-[clamp(0.75rem,4cqw,0.875rem)] leading-tight">&ldquo;{mark.caption}&rdquo;</p>
               <p className="line-clamp-1 text-xs font-medium text-muted">Turn {mark.turn} vs {mark.opponent}</p>
               <Link href={mark.href} className={`chip whitespace-nowrap px-2 py-0.5 text-xs ${mark.answered || mark.isAuthor ? "bg-ink text-paper" : "bg-p2 text-white"}`}>
-                {mark.isAuthor ? `${mark.answers} ${mark.answers === 1 ? "answer" : "answers"}` : mark.answered ? `You: ${mark.answered}` : "Answer this turn"}
+                {mark.isAuthor ? (mark.answers === 1 ? t("post.answers.one") : t("post.answers", { n: mark.answers })) : mark.answered ? t("post.youAnswered", { grade: mark.answered }) : t("post.answer")}
               </Link>
             </>
           ) : (
             <>
               <p className={`line-clamp-3 @[340px]:line-clamp-4 whitespace-pre-wrap break-words font-medium leading-snug [text-wrap:balance] ${textSize}`}>{body}</p>
               {long ? (
-                <button type="button" onClick={toggle("body")} className="text-xs font-bold underline">Read it all</button>
+                <button type="button" onClick={toggle("body")} className="text-xs font-bold underline">{t("post.readAll")}</button>
               ) : null}
             </>
           )}
@@ -182,7 +185,7 @@ export function OrbitPost(props: {
             <button
               key={c.id}
               type="button"
-              aria-label={`Comment from ${c.author.name}`}
+              aria-label={t("post.commentFrom", { name: c.author.name })}
               aria-expanded={on}
               onPointerEnter={hover(c.id)}
               onPointerLeave={linger}
@@ -196,7 +199,7 @@ export function OrbitPost(props: {
         })}
         <button
           type="button"
-          aria-label="Write a comment"
+          aria-label={t("post.write")}
           aria-expanded={open === "new"}
           onClick={toggle("new")}
           className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-ink bg-volt-soft text-lg font-black hover:scale-125 hover:bg-volt"
@@ -207,7 +210,7 @@ export function OrbitPost(props: {
         {extra > 0 ? (
           <button
             type="button"
-            aria-label={`${extra} more comments`}
+            aria-label={t("post.moreComments", { n: extra })}
             aria-expanded={open === "more"}
             onClick={toggle("more")}
             className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-ink bg-card text-xs font-black hover:scale-125"
@@ -220,7 +223,7 @@ export function OrbitPost(props: {
         {open ? (
           <div
             role="dialog"
-            aria-label={open === "new" ? "Write a comment" : "Comment"}
+            aria-label={open === "new" ? t("post.write") : t("post.comment")}
             onPointerEnter={hold}
             onPointerLeave={linger}
             className="absolute z-20 w-60 rounded-2xl border-[3px] border-ink bg-card p-3 text-start motion-safe:animate-[pop_.14s_ease-out]"
@@ -231,9 +234,9 @@ export function OrbitPost(props: {
                 onReact={(r) => react("comment", openComment.id, r)} onAct={(what) => act(what, "comment", openComment.id)} />
             ) : open === "new" ? (
               <form onSubmit={(e) => { e.preventDefault(); send(); }} className="space-y-2">
-                <label htmlFor={`c-${postId}`} className="text-sm font-bold">Your comment</label>
+                <label htmlFor={`c-${postId}`} className="text-sm font-bold">{t("post.yourComment")}</label>
                 <textarea id={`c-${postId}`} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={POST_MAX} rows={3}
-                  className="field w-full resize-none text-base" placeholder={mark && !commentsOpen ? "Others' comments open once you answer." : "Say it to their face."} />
+                  className="field w-full resize-none text-base" placeholder={mark && !commentsOpen ? t("post.placeholderLocked") : t("post.placeholder")} />
                 <div className="flex items-center gap-2">
                   <span className="flex-1 text-xs font-medium text-muted">{draft.length}/{POST_MAX}</span>
                   <button type="button" onClick={() => setOpen(null)} className="btn-quiet px-3 py-1.5 text-sm">Cancel</button>
@@ -267,15 +270,15 @@ export function OrbitPost(props: {
       </div>
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-medium text-muted">
         <span>
-          {comments.length ? `${comments.length} ${comments.length === 1 ? "comment" : "comments"}` : "No comments yet. Tap + to be first."}
-          {total ? ` · ${total} ${total === 1 ? "reaction" : "reactions"}` : ""}
+          {comments.length ? (comments.length === 1 ? t("post.comments.one") : t("post.comments", { n: comments.length })) : t("post.noComments")}
+          {total ? (total === 1 ? t("post.reactions.one") : t("post.reactions", { n: total })) : ""}
         </span>
-        {mark && !commentsOpen && comments.length ? <span>Comments open once you answer.</span> : null}
-        {own ? <button type="button" onClick={() => act("delete", "post", postId)} className="underline hover:text-ink">{mark ? "Take it down" : "Delete"}</button> : null}
-        {!own ? <button type="button" onClick={() => act("report", "post", postId)} className="underline hover:text-ink">Report</button> : null}
+        {mark && !commentsOpen && comments.length ? <span>{t("post.openOnAnswer")}</span> : null}
+        {own ? <button type="button" onClick={() => act("delete", "post", postId)} className="underline hover:text-ink">{mark ? t("post.takeDown") : t("post.delete")}</button> : null}
+        {!own ? <button type="button" onClick={() => act("report", "post", postId)} className="underline hover:text-ink">{t("post.report")}</button> : null}
         {moderator && !own ? <button type="button" onClick={() => act("hide", "post", postId)} className="underline hover:text-ink">Hide</button> : null}
       </div>
-      {note ? <p role="status" className="text-sm font-medium text-blood">{note}</p> : null}
+      {note ? <p role="status" className="text-sm font-medium text-blood">{localizeMessage(t.locale, note)}</p> : null}
     </article>
   );
 }
@@ -284,6 +287,7 @@ function CommentBody({ c, commentsOpen, pending, moderator, onReact, onAct }: {
   c: OrbitComment; commentsOpen: boolean; pending: boolean; moderator: boolean;
   onReact: (r: WallReaction) => void; onAct: (what: string) => void;
 }) {
+  const t = useT();
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
@@ -294,7 +298,7 @@ function CommentBody({ c, commentsOpen, pending, moderator, onReact, onAct }: {
       {c.body ? (
         <p className="whitespace-pre-wrap break-words text-[15px] font-medium leading-snug">{c.body}</p>
       ) : (
-        <p className="text-sm font-medium text-muted">{commentsOpen ? "" : "Answer the turn first. Comments can give it away."}</p>
+        <p className="text-sm font-medium text-muted">{commentsOpen ? "" : t("post.answerFirst")}</p>
       )}
       {c.body ? (
         <div className="flex flex-wrap items-center gap-1">
@@ -308,7 +312,7 @@ function CommentBody({ c, commentsOpen, pending, moderator, onReact, onAct }: {
         </div>
       ) : null}
       <div className="flex gap-3 text-xs font-medium text-muted">
-        {c.own ? <button type="button" onClick={() => onAct("delete")} className="underline hover:text-ink">Delete</button> : <button type="button" onClick={() => onAct("report")} className="underline hover:text-ink">Report</button>}
+        {c.own ? <button type="button" onClick={() => onAct("delete")} className="underline hover:text-ink">{t("post.delete")}</button> : <button type="button" onClick={() => onAct("report")} className="underline hover:text-ink">{t("post.report")}</button>}
         {moderator && !c.own ? <button type="button" onClick={() => onAct("hide")} className="underline hover:text-ink">Hide</button> : null}
       </div>
     </div>

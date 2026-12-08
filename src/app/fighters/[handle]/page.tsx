@@ -10,7 +10,8 @@ import { fightGhost, sparHouse } from "@/app/actions/daily";
 import { ScarBadges } from "@/components/scar-badges";
 import { ghostTells } from "@/lib/game/bots";
 import { personalityOf } from "@/lib/game/personality";
-import { getT } from "@/lib/i18n/server";
+import { getT, houseTell } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import type { Key } from "@/lib/i18n/dict";
 import { ghostIsReady } from "@/lib/game/opponents";
 import type { Scar } from "@/lib/types";
@@ -99,12 +100,13 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
         {fighter.vow ? <VowQuote vow={fighter.vow} at={fighter.vow_at} /> : null}
         {isMe && !fighter.vow ? <VowForm /> : null}
         <p className="mt-3 text-muted">
-          {online ? <span className="mr-2 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-win px-2 py-0.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-white" />In the gym now</span> : null}
+          {online ? <span className="mr-2 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-win px-2 py-0.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-white" />{t("prof.inGym")}</span> : null}
           @{fighter.handle}
           {chapter ? (
             <>
-              , {chapterRes.data?.role === "leader" ? "leads" : "fights for"}{" "}
-              <Link href={`/chapters/${chapter.slug}`} className="font-semibold text-ink hover:text-p2">{chapter.name}</Link>
+              , {rich(t(chapterRes.data?.role === "leader" ? "prof.leads" : "prof.fightsFor", { chapter: chapter.name }), [
+                (s) => <Link href={`/chapters/${chapter.slug}`} className="font-semibold text-ink hover:text-p2">{s}</Link>,
+              ])}
             </>
           ) : null}
         </p>
@@ -112,19 +114,25 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
         <dl className="card-game mt-8 grid grid-cols-2 gap-6 p-5 sm:grid-cols-4">
           {/* One fight rating up front; Blitz rating only once they've played Blitz (keep-or-cut: fold it into respect). */}
           <Stat
-            label="Respect"
+            label={t("prof.respect")}
             value={fighter.respect}
-            sub={fighter.is_house ? "House fighter" : `Ranked #${(rankRes.count ?? 0) + 1}${fighter.blitz_rating != null && fighter.blitz_rating !== 1000 ? `, Blitz ${fighter.blitz_rating}` : ""}`}
+            sub={
+              fighter.is_house
+                ? t("prof.house")
+                : fighter.blitz_rating != null && fighter.blitz_rating !== 1000
+                  ? t("prof.rankedBlitz", { n: (rankRes.count ?? 0) + 1, b: fighter.blitz_rating })
+                  : t("prof.ranked", { n: (rankRes.count ?? 0) + 1 })
+            }
           />
-          <Stat label="Record" value={`${fighter.wins}–${fighter.losses}–${fighter.draws}`} sub="Wins, losses, draws" />
-          <Stat label="Win rate" value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={`${total} fights`} />
+          <Stat label={t("prof.record")} value={`${fighter.wins}–${fighter.losses}–${fighter.draws}`} sub={t("prof.recordSub")} />
+          <Stat label={t("prof.winRate")} value={total ? `${Math.round((fighter.wins / total) * 100)}%` : "–"} sub={t("prof.fights", { n: total })} />
           <div>
-            <dt className="text-sm text-muted">Bruises</dt>
+            <dt className="text-sm text-muted">{t("prof.bruises")}</dt>
             <dd className="mt-2"><BruiseMeter bruises={bruises} /></dd>
-            <dd className="mt-1 text-sm text-muted">{maxHpFor(bruises)} max health</dd>
+            <dd className="mt-1 text-sm text-muted">{t("prof.maxHealth", { n: maxHpFor(bruises) })}</dd>
             {/* Bruises and the stable are one system: a bruised fighter rests while another goes in. */}
             {fighter.id === me.id && bruises > 0 && total >= 3 ? (
-              <dd className="mt-1 text-sm"><Link href="/stable" className="btn-link text-ink">Rest them: send another fighter in</Link></dd>
+              <dd className="mt-1 text-sm"><Link href="/stable" className="btn-link text-ink">{t("prof.rest")}</Link></dd>
             ) : null}
           </div>
         </dl>
@@ -159,7 +167,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                   </div>
                   <div>
                     <p className="text-xs font-bold">{t("persona.aggression")}</p>
-                    <div className="relative mt-1 h-3 rounded-full border-2 border-ink" style={{ background: "linear-gradient(90deg,#12a150,#ffd21f,#ff3341)" }} role="img" aria-label={`${Math.round(persona.aggression * 100)}% attacking actions`}>
+                    <div className="relative mt-1 h-3 rounded-full border-2 border-ink" style={{ background: "linear-gradient(90deg,#12a150,#ffd21f,#ff3341)" }} role="img" aria-label={t("prof.attacking", { n: Math.round(persona.aggression * 100) })}>
                       <span className="absolute -top-1 h-4 w-1.5 -translate-x-1/2 rounded bg-ink" style={{ left: `${Math.round(persona.aggression * 100)}%` }} />
                     </div>
                   </div>
@@ -173,24 +181,24 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
 
         {fighter.is_house && fighter.house_tell ? (
           <section className="mt-10" aria-labelledby="tell">
-            <h2 id="tell" className="panel">Scouting report</h2>
-            <p className="card-game p-4 text-lg font-medium" style={{ background: "#fff4c2" }}>{fighter.house_tell}</p>
+            <h2 id="tell" className="panel">{t("prof.scouting")}</h2>
+            <p className="card-game p-4 text-lg font-medium" style={{ background: "#fff4c2" }}>{houseTell(t, fighter.handle, fighter.house_tell)}</p>
           </section>
         ) : null}
 
         {!fighter.is_house ? (
           <section className="mt-10" aria-labelledby="scars">
-            <h2 id="scars" className="panel">Scars</h2>
+            <h2 id="scars" className="panel">{t("prof.scars")}</h2>
             <ScarBadges scars={scars} showLocked={isMe} />
           </section>
         ) : null}
 
         <section className="mt-12" aria-labelledby="history">
-          <h2 id="history" className="panel">Fight history</h2>
+          <h2 id="history" className="panel">{t("prof.history")}</h2>
           {finished.length ? (
             <ul className="space-y-3">{finished.map((f) => <FightRow key={f.id} fight={f} viewerId={fighter.id} people={people} />)}</ul>
           ) : (
-            <p className="mt-3 text-muted">No finished fights yet.</p>
+            <p className="mt-3 text-muted">{t("prof.noFights")}</p>
           )}
         </section>
       </div>
@@ -199,32 +207,32 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
         <aside className="space-y-8">
           {fighter.is_house ? (
             <section className="card-game p-4">
-              <h2 className="game text-lg">Spar with {name(fighter)}</h2>
-              <p className="mt-1 text-sm font-medium text-muted">House fighters answer straight away.</p>
+              <h2 className="game text-lg">{t("prof.sparWith", { name: name(fighter) })}</h2>
+              <p className="mt-1 text-sm font-medium text-muted">{t("prof.sparSub")}</p>
               <ActionForm action={sparHouse} className="mt-4">
                 <input type="hidden" name="handle" value={fighter.handle} />
-                <SubmitButton className="w-full" pending="Stepping in…">Spar</SubmitButton>
+                <SubmitButton className="w-full" pending={t("prof.steppingIn")}>{t("prof.spar")}</SubmitButton>
               </ActionForm>
             </section>
           ) : (
             <>
               {iBlocked || theyBlocked ? (
                 <section className="card-game p-4">
-                  <h2 className="game text-lg">{iBlocked ? "You blocked them" : "Not available"}</h2>
-                  <p className="mt-1 text-sm font-medium text-muted">{iBlocked ? "Unblock them below to fight again." : `${name(fighter)} isn't taking challenges from you.`}</p>
+                  <h2 className="game text-lg">{iBlocked ? t("prof.youBlocked") : t("prof.notAvailable")}</h2>
+                  <p className="mt-1 text-sm font-medium text-muted">{iBlocked ? t("prof.unblock") : t("prof.notTaking", { name: name(fighter) })}</p>
                 </section>
               ) : (
               <section className="card-game p-4">
-                <h2 className="game text-lg">Call {name(fighter)} out</h2>
-                <p className="mt-1 text-sm font-medium text-muted">They&apos;ll see it on their fights page and can accept whenever they&apos;re ready.</p>
+                <h2 className="game text-lg">{t("prof.callOut", { name: name(fighter) })}</h2>
+                <p className="mt-1 text-sm font-medium text-muted">{t("prof.callSub")}</p>
                 <ActionForm action={challenge} className="mt-4 space-y-2">
                   <input type="hidden" name="handle" value={fighter.handle} />
-                  <SubmitButton className="w-full" pending="Sending…">Send challenge</SubmitButton>
+                  <SubmitButton className="w-full" pending={t("prof.sending")}>{t("prof.send")}</SubmitButton>
                 </ActionForm>
                 {online ? (
                   <ActionForm action={quickFight} className="mt-2">
                     <input type="hidden" name="handle" value={fighter.handle} />
-                    <SubmitButton variant="quiet" className="w-full" pending="…">Blitz now (45 seconds a turn)</SubmitButton>
+                    <SubmitButton variant="quiet" className="w-full" pending="…">{t("prof.blitzNow")}</SubmitButton>
                   </ActionForm>
                 ) : null}
               </section>
@@ -233,44 +241,49 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
 
               {grudge ? (
                 <section className="card-game p-4" style={grudge.open ? { background: "#ffe0e3" } : undefined}>
-                  <h2 className="game text-lg">Grudge match</h2>
+                  <h2 className="game text-lg">{t("prof.grudge")}</h2>
                   {grudge.open ? (
                     <p className="mt-1 text-sm font-medium">
                       {grudge.open.status === "offered"
-                        ? grudge.open.a_id === me.id ? "Offer sent. Waiting on them." : "They offered. Answer it in your inbox."
-                        : `Running: ${grudge.open.a_id === me.id ? grudge.open.a_wins : grudge.open.b_wins}–${grudge.open.a_id === me.id ? grudge.open.b_wins : grudge.open.a_wins} to you. First to two.`}
+                        ? grudge.open.a_id === me.id ? t("prof.grudgeSent") : t("prof.grudgeOffered")
+                        : t("prof.grudgeRunning", {
+                            me: grudge.open.a_id === me.id ? grudge.open.a_wins : grudge.open.b_wins,
+                            them: grudge.open.a_id === me.id ? grudge.open.b_wins : grudge.open.a_wins,
+                          })}
                     </p>
                   ) : grudge.eligible ? (
                     <>
-                      <p className="mt-1 text-sm font-medium">You&apos;ve fought {grudge.fights} times. Settle it: best of three, and it goes in the Chronicle.</p>
+                      <p className="mt-1 text-sm font-medium">{t("prof.grudgeEligible", { n: grudge.fights })}</p>
                       <ActionForm action={offerGrudgeAction} className="mt-3">
                         <input type="hidden" name="them" value={fighter.id} />
-                        <SubmitButton className="w-full" pending="…">Offer a grudge match</SubmitButton>
+                        <SubmitButton className="w-full" pending="…">{t("prof.grudgeOffer")}</SubmitButton>
                       </ActionForm>
                     </>
                   ) : (
-                    <p className="mt-1 text-sm font-medium text-muted">Unlocks after {GRUDGE_AFTER} real fights between you ({grudge.fights} so far).</p>
+                    <p className="mt-1 text-sm font-medium text-muted">{t("prof.grudgeLocked", { need: GRUDGE_AFTER, n: grudge.fights })}</p>
                   )}
                 </section>
               ) : null}
 
               {mentorship ? (
                 <p className="card-game p-4 text-sm font-medium">
-                  {name(mentorPeople.get(mentorship.mentor_id))} {mentorship.status === "completed" ? "vouched for them, and they delivered." : mentorship.status === "active" ? "is vouching for them." : "has offered to vouch for them."}
+                  {t(mentorship.status === "completed" ? "prof.mentorDone" : mentorship.status === "active" ? "prof.mentorActive" : "prof.mentorOffered", {
+                    mentor: name(mentorPeople.get(mentorship.mentor_id)),
+                  })}
                 </p>
               ) : isUnblooded(fighter) ? (
                 <section className="card-game p-4">
-                  <h2 className="game text-lg">Vouch for them</h2>
+                  <h2 className="game text-lg">{t("prof.vouch")}</h2>
                   <p className="mt-1 text-sm font-medium">
-                    New here. If they win their first real fight with you behind them, you both earn a scar.
+                    {t("prof.vouchSub")}
                   </p>
                   {canMentor(me) ? (
                     <ActionForm action={vouchAction} className="mt-3">
                       <input type="hidden" name="mentee" value={fighter.id} />
-                      <SubmitButton variant="quiet" className="w-full" pending="…">Offer to vouch</SubmitButton>
+                      <SubmitButton variant="quiet" className="w-full" pending="…">{t("prof.vouchOffer")}</SubmitButton>
                     </ActionForm>
                   ) : (
-                    <p className="mt-2 text-xs font-bold text-muted">You need {MENTOR_MIN_WINS} real wins to vouch for anyone.</p>
+                    <p className="mt-2 text-xs font-bold text-muted">{t("prof.vouchNeed", { n: MENTOR_MIN_WINS })}</p>
                   )}
                 </section>
               ) : null}
@@ -279,16 +292,16 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                 <div className="flex items-center gap-3 border-b-[3px] border-ink bg-paper p-4">
                   <span className="opacity-60"><FighterAvatar handle={fighter.handle} face={fighter.avatar_style} size={44} /></span>
                   <div>
-                    <h2 className="game text-lg leading-tight">Their ghost</h2>
+                    <h2 className="game text-lg leading-tight">{t("prof.theirGhost")}</h2>
                     <p className="text-xs font-bold text-muted">
-                      Record {fighter.ghost_wins}–{fighter.ghost_losses}
+                      {t("prof.ghostRecord", { w: fighter.ghost_wins, l: fighter.ghost_losses })}
                     </p>
                   </div>
                 </div>
                 <div className="p-4">
                   {ghost?.ready ? (
                     <>
-                      <p className="text-sm font-medium">Fight a copy of how they play, right now, while they&apos;re away.</p>
+                      <p className="text-sm font-medium">{t("prof.ghostSub")}</p>
                       {tells.length ? (
                         <ul className="mt-3 space-y-1.5 text-sm font-medium">
                           {tells.map((t) => (
@@ -298,11 +311,11 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                       ) : null}
                       <ActionForm action={fightGhost} className="mt-4">
                         <input type="hidden" name="handle" value={fighter.handle} />
-                        <SubmitButton variant="quiet" className="w-full" pending="Summoning…">Fight their ghost</SubmitButton>
+                        <SubmitButton variant="quiet" className="w-full" pending={t("prof.summoning")}>{t("prof.fightGhost")}</SubmitButton>
                       </ActionForm>
                     </>
                   ) : (
-                    <p className="text-sm font-medium text-muted">Not enough fights yet to leave a ghost. It appears after a couple of fights.</p>
+                    <p className="text-sm font-medium text-muted">{t("prof.noGhost")}</p>
                   )}
                 </div>
               </section>
@@ -312,9 +325,9 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
       ) : (
         <aside>
           <section className="card-game p-4">
-            <h2 className="game text-lg">Your ghost</h2>
+            <h2 className="game text-lg">{t("prof.yourGhost")}</h2>
             <p className="mt-1 text-sm font-medium text-muted">
-              Record {fighter.ghost_wins}–{fighter.ghost_losses}. Others fight it while you&apos;re away, and it plays the way you do.
+              {t("prof.yourGhostSub", { w: fighter.ghost_wins, l: fighter.ghost_losses })}
             </p>
             {tells.length ? (
               <ul className="mt-3 space-y-1.5 text-sm font-medium">
@@ -323,7 +336,7 @@ export default async function FighterPage({ params }: { params: Promise<{ handle
                 ))}
               </ul>
             ) : (
-              <p className="mt-3 text-sm font-medium">Fight a few more rounds and your ghost will appear.</p>
+              <p className="mt-3 text-sm font-medium">{t("prof.yourGhostSoon")}</p>
             )}
           </section>
         </aside>

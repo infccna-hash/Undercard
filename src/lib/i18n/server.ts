@@ -2,7 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { getViewer } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { isLocale, translate, type Key, type Locale } from "./dict";
+import { isKey, isLocale, translate, type Key, type Locale } from "./dict";
 import { fromAcceptLanguage } from "./detect";
 
 /**
@@ -28,4 +28,11 @@ export async function getLocale(): Promise<Locale> {
 export async function getT() {
   const locale = await getLocale();
   return Object.assign((key: Key, vars?: Record<string, string | number>) => translate(locale, key, vars), { locale });
+}
+export type Translator = Awaited<ReturnType<typeof getT>>;
+
+/** A house fighter's tell: the one stored on their profile in English, a translation in French or Arabic when we have one. */
+export function houseTell(t: Translator, handle: string, stored: string | null): string | null {
+  const k = `tell.${handle}`;
+  return t.locale !== "en" && isKey(k) ? t(k) : stored;
 }

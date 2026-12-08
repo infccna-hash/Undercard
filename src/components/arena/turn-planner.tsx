@@ -35,6 +35,7 @@ import {
   type Why,
 } from "@/lib/game/engine";
 import { useT } from "@/lib/i18n/client";
+import { localizeMessage } from "@/lib/i18n/messages";
 import { narrateIn } from "@/lib/i18n/narrate";
 import type { Key } from "@/lib/i18n/dict";
 import { coachTip } from "@/lib/game/coach";
@@ -277,7 +278,7 @@ function TurnPlanner({
               {threat.dmg && threatText(t, threat.steps, threat.plan, edgesThem) ? <span className="block font-semibold">{threatText(t, threat.steps, threat.plan, edgesThem)}</span> : null}
             </p>
           ) : null}
-          {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{state.error}</p> : null}
+          {state?.error ? <p role="alert" className="text-sm font-bold text-blood">{localizeMessage(t.locale, state.error)}</p> : null}
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {plan.length ? (

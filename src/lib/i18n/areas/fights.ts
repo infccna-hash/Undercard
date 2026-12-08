@@ -1,0 +1,47 @@
+import { area } from "./define";
+
+/** Fight rows and fighter cards, wherever they're listed. */
+export const fights = area(
+  {
+    "row.win": "Win",
+    "row.draw": "Draw",
+    "row.loss": "Loss",
+    "row.won": "{name} won",
+    "row.vs": "vs {name}",
+    "row.vsGhost": "vs {name}'s ghost",
+    "row.pair": "{a} vs {b}",
+    "row.sparring": "Sparring",
+    "row.ghost": "Ghost",
+    "row.card": "Fight card",
+    "row.turn": "Turn {n}, ",
+    "card.profileOf": "{name}'s profile",
+  },
+  {
+    "row.win": "Victoire",
+    "row.draw": "Nul",
+    "row.loss": "Défaite",
+    "row.won": "{name} a gagné",
+    "row.vs": "contre {name}",
+    "row.vsGhost": "contre le fantôme de {name}",
+    "row.pair": "{a} contre {b}",
+    "row.sparring": "Entraînement",
+    "row.ghost": "Fantôme",
+    "row.card": "Carte de combats",
+    "row.turn": "Tour {n}, ",
+    "card.profileOf": "Profil de {name}",
+  },
+  {
+    "row.win": "فوز",
+    "row.draw": "تعادل",
+    "row.loss": "خسارة",
+    "row.won": "فاز {name}",
+    "row.vs": "ضد {name}",
+    "row.vsGhost": "ضد شبح {name}",
+    "row.pair": "{a} ضد {b}",
+    "row.sparring": "تدريب",
+    "row.ghost": "شبح",
+    "row.card": "بطاقة نزالات",
+    "row.turn": "الدور {n}، ",
+    "card.profileOf": "ملف {name}",
+  },
+);

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { removePushSubscription, savePushSubscription } from "@/app/actions/social";
+import { useT } from "@/lib/i18n/client";
 
 const KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
@@ -13,6 +14,7 @@ function keyBytes(base64: string) {
 
 /** Turn phone/desktop notifications on or off for this browser. Hidden when the deployment has no push keys. */
 export function PushToggle() {
+  const t = useT();
   const [state, setState] = useState<"unsupported" | "off" | "on" | "blocked" | "busy">("busy");
 
   useEffect(() => {
@@ -54,15 +56,15 @@ export function PushToggle() {
   return (
     <div className="card-game flex flex-wrap items-center justify-between gap-3 p-4">
       <div>
-        <p className="game text-base">Notifications on this device</p>
+        <p className="game text-base">{t("push.title")}</p>
         <p className="text-sm font-medium text-muted">
-          {state === "blocked" ? "Your browser is blocking them. Allow notifications for this site in its settings." : "Know the moment it's your turn, even with the app closed."}
+          {state === "blocked" ? t("push.blocked") : t("push.sub")}
         </p>
       </div>
       {state === "on" ? (
-        <button type="button" onClick={turnOff} className="btn-quiet px-3 py-2 text-sm">Turn off</button>
+        <button type="button" onClick={turnOff} className="btn-quiet px-3 py-2 text-sm">{t("push.off")}</button>
       ) : state !== "blocked" ? (
-        <button type="button" onClick={turnOn} disabled={state === "busy"} className="btn px-4 py-2 text-sm">Turn on</button>
+        <button type="button" onClick={turnOn} disabled={state === "busy"} className="btn px-4 py-2 text-sm">{t("push.on")}</button>
       ) : null}
     </div>
   );

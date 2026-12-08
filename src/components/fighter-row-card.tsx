@@ -10,16 +10,16 @@ export function FighterRow({
   p,
   online,
   chapter,
-  labels = { challenge: "Challenge", quick: "Blitz", around: "Around now" },
+  labels = { challenge: "Challenge", quick: "Blitz", around: "Around now", profileOf: "{name}'s profile" },
 }: {
   p: FighterHit;
   online: boolean;
   chapter: { name: string; slug: string } | null;
-  labels?: { challenge: string; quick: string; around: string };
+  labels?: { challenge: string; quick: string; around: string; profileOf: string };
 }) {
   return (
     <li className="card-game flex min-w-0 flex-wrap items-center gap-3 p-3">
-      <Link href={`/fighters/${p.handle}`} className="relative shrink-0" aria-label={`${p.display_name ?? p.handle}'s profile`}>
+      <Link href={`/fighters/${p.handle}`} className="relative shrink-0" aria-label={labels.profileOf.replace("{name}", () => p.display_name ?? p.handle)}>
         <FighterAvatar handle={p.handle} face={p.avatar_style} size={52} />
         {online ? <span title={labels.around} className="absolute -bottom-1 -right-1 size-3.5 rounded-full border-2 border-ink" style={{ background: "#12a150" }} /> : null}
       </Link>
